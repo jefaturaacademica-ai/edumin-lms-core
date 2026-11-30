@@ -990,9 +990,11 @@ export default function CertificacionesAdminPage() {
   const salirDelEditorConConfirmacion = (accion: () => void) => {
     if (hayCambiosSinGuardar()) {
       if (window.confirm('¿Deseas salir del editor de modelo? Los cambios no guardados se descartarán.')) {
+        actualizarUrlModelo(null);
         accion();
       }
     } else {
+      actualizarUrlModelo(null);
       accion();
     }
   };
@@ -1012,6 +1014,13 @@ export default function CertificacionesAdminPage() {
       // Ignorar errores de URL
     }
   }, []);
+
+  // Limpiar ?modelo=... automáticamente cuando no estamos en la pestaña del editor
+  useEffect(() => {
+    if (activeTab !== 'editor') {
+      actualizarUrlModelo(null);
+    }
+  }, [activeTab, actualizarUrlModelo]);
 
   // Cargar modelo seleccionado al editor visual
   const cargarModeloEnEditor = (modelo: ModeloCertificado) => {
@@ -1864,9 +1873,13 @@ export default function CertificacionesAdminPage() {
                     className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm hover:shadow-md transition-all flex flex-col group"
                   >
                     {/* Miniatura A4 del Modelo (refleja fielmente el diseño, fondo y coordenadas modificadas) */}
-                    <div className="p-4 bg-gradient-to-br from-slate-200/80 via-slate-100 to-indigo-100/60 dark:bg-none dark:bg-slate-950 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-center relative min-h-[195px] overflow-hidden">
+                    <div
+                      onClick={() => abrirPrevisualizacionModelo(modelo)}
+                      title="Clic para previsualizar el modelo"
+                      className="p-4 bg-gradient-to-br from-slate-200/80 via-slate-100 to-indigo-100/60 dark:bg-none dark:bg-slate-950 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-center relative min-h-[195px] overflow-hidden cursor-pointer group/cover"
+                    >
                       <div 
-                        className={`relative shadow-lg dark:shadow-xl pointer-events-none select-none transition-transform duration-300 ${
+                        className={`relative shadow-lg dark:shadow-xl pointer-events-none select-none transition-transform duration-300 group-hover/cover:scale-[1.03] ${
                           modelo.orientacion === 'vertical' ? 'w-[145px]' : 'w-[230px]'
                         }`}
                       >
@@ -1902,7 +1915,10 @@ export default function CertificacionesAdminPage() {
                         ) : (
                           <button
                             type="button"
-                            onClick={() => establecerComoPredeterminado(modelo)}
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              establecerComoPredeterminado(modelo);
+                            }}
                             className="bg-white/95 dark:bg-slate-900/90 hover:bg-emerald-600 text-slate-700 dark:text-slate-300 hover:text-white text-[9px] font-bold px-2 py-0.5 rounded-full shadow transition cursor-pointer flex items-center gap-1 border border-slate-300 dark:border-slate-700"
                             title="Establecer como la plantilla oficial activa para certificados automáticos"
                           >

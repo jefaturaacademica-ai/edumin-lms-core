@@ -26,16 +26,9 @@ export async function GET(request?: Request) {
       .select('*')
       .order('nombres', { ascending: true });
 
-    const solicitudes = (profiles || []).map((p, idx) => ({
-      id: `sol-${p.id.substring(0, 6)}`,
-      estudiante: `${p.nombres || ''} ${p.apellidos || ''}`.trim() || 'Estudiante',
-      dni: p.numero_documento || p.dni_ce,
-      email: p.email,
-      programa: p.diplomado_1 || 'DERECHO MINERO',
-      tipo: idx % 2 === 0 ? 'CIP (Nacional)' : 'MIAMI (Internacional)',
-      fecha: new Date().toISOString().split('T')[0],
-      estado: idx === 0 ? 'Pendiente' : 'Emitido'
-    }));
+    // Solo devolver certificaciones externas reales (CIP / MIAMI / EXTERNA) registradas en la tabla certificaciones,
+    // sin generar registros ficticios desde profiles.
+    const solicitudes: any[] = [];
 
     // 1. Consultar tabla certificaciones en Supabase
     let realEmitidos: any[] = [];
@@ -48,6 +41,21 @@ export async function GET(request?: Request) {
         .order('created_at', { ascending: false });
       if (cData && cData.length > 0) {
         cData.forEach(c => {
+          const tipoUpper = String(c.tipo || '').toUpperCase();
+          if (tipoUpper === 'CIP' || tipoUpper === 'MIAMI' || tipoUpper === 'EXTERNA') {
+            solicitudes.push({
+              id: c.id,
+              estudiante: c.nombre_estudiante || 'Estudiante',
+              dni: c.numero_documento || c.dni_ce,
+              email: c.email || '',
+              programa: c.programa_titulo || '',
+              tipo: tipoUpper === 'CIP' ? 'CIP (Nacional)' : (tipoUpper === 'MIAMI' ? 'MIAMI (Internacional)' : 'Externa'),
+              fecha: c.fecha_emision || (c.created_at ? String(c.created_at).split('T')[0] : ''),
+              estado: c.estado === 'PENDIENTE' ? 'Pendiente' : 'Emitido',
+              codigo: c.codigo_verificacion
+            });
+          }
+
           const cod = c.codigo_verificacion || String(c.id);
           codigosExistentes.add(cod);
           codigosExistentes.add(`${c.numero_documento || c.dni_ce}-${c.tipo}-${c.programa_titulo}-${c.modulo_titulo || 'GENERAL'}`);

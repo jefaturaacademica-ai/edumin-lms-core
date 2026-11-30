@@ -124,20 +124,24 @@ export function UserProfileCard({
             <div className="h-3.5 w-24 bg-white/20 rounded animate-pulse my-0.5" />
           ) : (
             <h4 className="text-xs font-bold text-white truncate group-hover:text-indigo-400 transition-colors">
-              {nombreParaMostrar || 'Mi Perfil'}
+              {nombreParaMostrar || 'Mi perfil'}
             </h4>
           )}
 
           {/* Fila 2: Badge del rol a la izquierda y Chevron a la derecha */}
           <div className="flex items-center justify-between gap-1.5 mt-0.5">
-            <span className={`inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-semibold rounded-md border ${
-              currentView === 'admin'
-                ? 'bg-indigo-500/15 text-indigo-300 border-indigo-500/25'
-                : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/25'
-            }`}>
-              <span className={`size-1.5 rounded-full shrink-0 ${currentView === 'admin' ? 'bg-indigo-400' : 'bg-emerald-400 animate-pulse'}`} />
-              {currentView === 'admin' ? rolLabel : 'Estudiante'}
-            </span>
+            {currentView === 'admin' && cargando && role === 'ESTUDIANTE' ? (
+              <div className="h-5 w-28 bg-indigo-500/20 border border-indigo-500/20 rounded-md animate-pulse" />
+            ) : (
+              <span className={`inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-semibold rounded-md border ${
+                currentView === 'admin'
+                  ? 'bg-indigo-500/15 text-indigo-300 border-indigo-500/25'
+                  : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/25'
+              }`}>
+                <span className={`size-1.5 rounded-full shrink-0 ${currentView === 'admin' ? 'bg-indigo-400' : 'bg-emerald-400 animate-pulse'}`} />
+                {currentView === 'admin' ? rolLabel : 'Estudiante'}
+              </span>
+            )}
 
             <ChevronDown
               className={`size-3.5 text-slate-400 group-hover:text-white transition-transform duration-200 shrink-0 ${
