@@ -372,6 +372,31 @@ export default function CertificacionesAdminPage() {
     return defecto;
   };
 
+  // Para elementos con caja de ancho máximo (estudiante, programa), `el.x` almacena el borde izquierdo de la caja.
+  // Estos helpers traducen entre el `x` almacenado y la coordenada del punto de anclaje según `alineacion`.
+  const getAnchoCajaPct = (campo: keyof DisenoCoordenadas, el: PosicionElemento): number => {
+    if (campo !== 'estudiante' && campo !== 'programa') return 0;
+    const defecto = campo === 'estudiante' ? 25.0 : 25.5;
+    return (getAnchoCm(el, defecto) / anchoHojaCm) * 100;
+  };
+
+  const getXAnclajePct = (campo: keyof DisenoCoordenadas, el: PosicionElemento): number => {
+    const anchoPct = getAnchoCajaPct(campo, el);
+    if (!anchoPct) return el.x;
+    if (el.alineacion === 'center') return el.x + anchoPct / 2;
+    if (el.alineacion === 'right') return el.x + anchoPct;
+    return el.x;
+  };
+
+  const anchorPctToStorageX = (campo: keyof DisenoCoordenadas, el: PosicionElemento, anchorPct: number): number => {
+    const anchoPct = getAnchoCajaPct(campo, el);
+    if (!anchoPct) return anchorPct;
+    let storageX = anchorPct;
+    if (el.alineacion === 'center') storageX = anchorPct - anchoPct / 2;
+    else if (el.alineacion === 'right') storageX = anchorPct - anchoPct;
+    return Math.max(-50, Math.min(100, Number(storageX.toFixed(3))));
+  };
+
   const actualizarPosicionElemento = (
     campo: keyof DisenoCoordenadas,
     cambios: Partial<PosicionElemento>
@@ -2341,14 +2366,16 @@ export default function CertificacionesAdminPage() {
                                   Posición X (horizontal):
                                 </span>
                                 <ControlPasoNumero
-                                  valor={pctToCmX(act.x)}
+                                  valor={pctToCmX(getXAnclajePct(elementoSeleccionado, act))}
                                   min={0}
                                   max={anchoHojaCm}
                                   paso={0.1}
                                   unidad="cm"
                                   precision={2}
                                   ancho="w-14"
-                                  alCambiar={(nuevoCm) => actualizarPosicionElemento(elementoSeleccionado, { x: cmToPctX(nuevoCm) })}
+                                  alCambiar={(nuevoCm) => actualizarPosicionElemento(elementoSeleccionado, {
+                                    x: anchorPctToStorageX(elementoSeleccionado, act, cmToPctX(nuevoCm))
+                                  })}
                                 />
                               </div>
 
