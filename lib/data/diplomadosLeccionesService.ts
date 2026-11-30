@@ -8,7 +8,7 @@ export interface LeccionRow {
   CodigoDiplomado: string;
   Diplomado: string;
   Modulo: string;
-  NombreModulo: string;
+  NombreModulo?: string;
   Docente: string;
   Tema: string;
   Sesion: string;
@@ -135,7 +135,6 @@ export function generarFilasMaestrasIniciales(): LeccionRow[] {
             CodigoDiplomado: codigoDip,
             Diplomado: tituloDip,
             Modulo: codigoMod,
-            NombreModulo: nombreMod || `MÓDULO ${(mIdx + 1).toString().padStart(2, '0')}`,
             Docente: docenteMod,
             Tema: temaFormateado,
             Sesion: sesionTitulo,
@@ -168,7 +167,6 @@ export function generarFilasMaestrasIniciales(): LeccionRow[] {
           CodigoDiplomado: codigoDip,
           Diplomado: tituloDip,
           Modulo: codigoMod,
-          NombreModulo: nombreMod || `MÓDULO ${(mIdx + 1).toString().padStart(2, '0')}`,
           Docente: docenteMod,
           Tema: '⭐ CLASE ADICIONAL',
           Sesion: caTitulo,
@@ -291,7 +289,22 @@ export function obtenerRecursosConLinks(row: LeccionRow, numClase: number) {
 }
 
 // Convierte las filas planas de la tabla lecciones en la estructura de módulos que usa el LMS
-export function convertirFilasAListaModulos(filas: LeccionRow[]) {
+export function convertirFilasAListaModulos(
+  filas: LeccionRow[],
+  modulosCatalogo?: Array<{ codigo?: string; nombre?: string; docente?: string }>
+) {
+  const catalogoMap = new Map<string, { nombre?: string; docente?: string }>();
+  if (Array.isArray(modulosCatalogo)) {
+    modulosCatalogo.forEach((mc, idx) => {
+      if (!mc) return;
+      const key = formatearCodigoModulo(mc.codigo, idx).trim().toUpperCase();
+      catalogoMap.set(key, {
+        nombre: mc.nombre ? String(mc.nombre).trim().toUpperCase() : undefined,
+        docente: mc.docente ? String(mc.docente).trim() : undefined
+      });
+    });
+  }
+
   const modulosMap = new Map<string, {
     codigo: string;
     nombre: string;
@@ -305,12 +318,13 @@ export function convertirFilasAListaModulos(filas: LeccionRow[]) {
   filas.forEach((f) => {
     const r = normalizeLeccionRow(f);
     const modKey = (r.Modulo || 'MÓDULO 01').trim().toUpperCase();
+    const catMeta = catalogoMap.get(modKey);
 
     if (!modulosMap.has(modKey)) {
       modulosMap.set(modKey, {
         codigo: modKey,
-        nombre: (r.NombreModulo || modKey).trim().toUpperCase(),
-        docente: r.Docente || '',
+        nombre: (catMeta?.nombre || r.NombreModulo || modKey).trim().toUpperCase(),
+        docente: catMeta?.docente || r.Docente || '',
         temasMap: new Map(),
         clasesAdicionales: []
       });
@@ -403,7 +417,6 @@ export function convertirModulosALeccionRows(codigoDiplomado: string, tituloDipl
           CodigoDiplomado: codigoDiplomado,
           Diplomado: tituloDiplomado,
           Modulo: codigoMod,
-          NombreModulo: nombreMod,
           Docente: docenteMod,
           Tema: tituloTema,
           Sesion: sesion,
@@ -437,7 +450,6 @@ export function convertirModulosALeccionRows(codigoDiplomado: string, tituloDipl
           CodigoDiplomado: codigoDiplomado,
           Diplomado: tituloDiplomado,
           Modulo: codigoMod,
-          NombreModulo: nombreMod,
           Docente: docenteMod,
           Tema: '⭐ CLASE ADICIONAL',
           Sesion: sesion,

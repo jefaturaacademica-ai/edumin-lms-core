@@ -76,7 +76,10 @@ export async function proxy(request: NextRequest) {
     }
 
     // Redirección de raíz (/) y de /login para usuarios con sesión activa
-    if (pathname === "/" || pathname === LOGIN_PATH) {
+    // No redirigir desde /login si está en curso una Server Action o el selector dual de perfiles
+    const isSelectingRole = request.cookies.get("edumin_selecting_role")?.value === "1";
+    const isServerAction = request.headers.has("next-action");
+    if (pathname === "/" || (pathname === LOGIN_PATH && !isSelectingRole && !isServerAction)) {
       const redirectUrl = request.nextUrl.clone();
       redirectUrl.pathname = targetHome;
       const redirectResponse = NextResponse.redirect(redirectUrl);

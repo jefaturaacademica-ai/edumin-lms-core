@@ -344,18 +344,18 @@ function reconstruirDiplomadosDesdeLecciones(leccionesRows: any[], cursosSupabas
       rows = maestras;
     }
 
-    const firstRow = rows[0] || ({} as LeccionRow);
-    const modulos = convertirFilasAListaModulos(rows);
-
-    const docentesList = Array.from(new Set(rows.map(r => r.Docente).filter(Boolean)));
-    const docenteDiplomado = docentesList.length > 0 ? docentesList.join(', ') : 'Reginaldo Andía';
-
     const numDigits = cod.replace(/[^0-9]/g, '');
     const id = `dip-${numDigits.padStart(2, '0')}`;
 
     // Buscar metadata en public.cursos si existe, priorizando ID oficial estándar (ej. dip-01) y evitando IDs duplicados (dip-dip)
     const cursoExistente = (cursosSupabase || []).find((c: any) => c.id === id) ||
       (cursosSupabase || []).find((c: any) => (c.codigo && c.codigo.toUpperCase() === cod.toUpperCase()) && !c.id.includes('dip-dip'));
+
+    const firstRow = rows[0] || ({} as LeccionRow);
+    const modulos = convertirFilasAListaModulos(rows, cursoExistente?.modulos);
+
+    const docentesList = Array.from(new Set(modulos.map((m: any) => m.docente).filter(Boolean)));
+    const docenteDiplomado = docentesList.length > 0 ? docentesList.join(', ') : 'Reginaldo Andía';
 
     // Buscar metadata en local si existe
     const localDip = (localDiplomados || []).find((d: any) => 
@@ -678,7 +678,14 @@ export async function POST(request: Request) {
       imagen: '/assets/images/daem/gestion-minera.webp',
       nivel: nivel !== undefined && nivel !== '' ? nivel : null,
       precio: Number(precio) || 150.00,
-      mostrar_en_catalogo: body.mostrar_en_catalogo !== undefined ? Boolean(body.mostrar_en_catalogo) : true
+      mostrar_en_catalogo: body.mostrar_en_catalogo !== undefined ? Boolean(body.mostrar_en_catalogo) : true,
+      ...(tipoNormalizado === 'diplomado' && Array.isArray(modulos) ? {
+        modulos: modulos.map((m: any, idx: number) => ({
+          codigo: m.codigo ? String(m.codigo).trim() : `Módulo ${String(idx + 1).padStart(2, '0')}`,
+          nombre: String(m.nombre || `Módulo ${String(idx + 1).padStart(2, '0')}`).trim().toUpperCase(),
+          docente: String(m.docente || '').trim()
+        }))
+      } : {})
     };
 
     let { data, error } = await admin
@@ -803,7 +810,7 @@ export async function PUT(request: Request) {
       }
     }
 
-    // Si es un diplomado y se proporcionaron módulos, sincronizar la tabla lecciones
+    // Si es un diplomado y se proporcionaron módulos, guardar definición en diplomados_y_cursos.modulos y sincronizar lecciones
     if (modulos !== undefined && Array.isArray(modulos)) {
       const { data: cursoActual } = await admin.from('diplomados_y_cursos').select('*').eq('id', id).maybeSingle();
       const cod = (codigo || cursoActual?.codigo || (id.startsWith('dip-') ? `DIP-${id.replace(/[^0-9]/g, '').padStart(2, '0')}` : 'DIP-99')).toUpperCase();
@@ -811,6 +818,13 @@ export async function PUT(request: Request) {
       const tipoProd = cursoActual?.tipo || (id.startsWith('dip-') ? 'diplomado' : 'curso');
 
       if (tipoProd === 'diplomado' || id.startsWith('dip-')) {
+        const modulosResumen = modulos.map((m: any, idx: number) => ({
+          codigo: m.codigo ? String(m.codigo).trim() : `Módulo ${String(idx + 1).padStart(2, '0')}`,
+          nombre: String(m.nombre || `Módulo ${String(idx + 1).padStart(2, '0')}`).trim().toUpperCase(),
+          docente: String(m.docente || '').trim()
+        }));
+        await admin.from('diplomados_y_cursos').update({ modulos: modulosResumen }).eq('id', id);
+
         const leccionRows = convertirModulosALeccionRows(cod, tit, modulos);
         await syncLeccionesEnSupabase(admin, cod, leccionRows);
       }

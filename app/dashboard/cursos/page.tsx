@@ -421,19 +421,19 @@ export default function CursosPage() {
             <div className="size-16 mx-auto rounded-2xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-500 grid place-items-center mb-4">
               <BookOpen className="size-8" />
             </div>
-            <h3 className={`text-xl font-bold ${esOscuro ? 'text-white' : 'text-slate-900'}`}>
-              Aún no tienes cursos matriculados en tu plan
+            <h3 className={`text-xl font-bold text-balance ${esOscuro ? 'text-white' : 'text-slate-900'}`}>
+              Aún no cuentas con cursos activos matriculados
             </h3>
-            <p className={`mt-2 max-w-md mx-auto text-sm ${esOscuro ? 'text-slate-400' : 'text-slate-500'}`}>
-              Explora nuestra oferta completa con los 76 cursos oficiales de alta especialización o adquiere nuevos cursos para potenciar tu perfil profesional.
+            <p className={`mt-2 max-w-md mx-auto text-sm text-balance ${esOscuro ? 'text-slate-400' : 'text-slate-500'}`}>
+              Explora nuestra oferta oficial con cursos de alta especialización o adquiere créditos para potenciar tu perfil profesional.
             </p>
             <div className="mt-6 flex justify-center gap-3">
-              <button
-                onClick={() => setMostrarCatalogoAdicional(true)}
-                className="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold px-5 py-3 rounded-xl transition shadow-sm inline-flex items-center gap-2 cursor-pointer"
+              <Link
+                href="/dashboard/canjear?tab=cursos"
+                className="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold px-5 py-3 rounded-xl transition shadow-sm inline-flex items-center gap-2"
               >
-                <ShoppingBag className="size-4" /> Explorar catálogo de cursos
-              </button>
+                <Sparkles className="size-4" /> Explorar catálogo
+              </Link>
             </div>
           </div>
         ) : (
@@ -507,18 +507,18 @@ export default function CursosPage() {
                 <div className="size-14 mx-auto rounded-2xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-500 grid place-items-center mb-4">
                   <ShoppingBag className="size-7" />
                 </div>
-                <h3 className={`text-lg sm:text-xl font-bold ${esOscuro ? 'text-white' : 'text-slate-900'}`}>
-                  {filtroEstadoMatriculados === 'progreso' ? '¡No tienes cursos pendientes en desarrollo!' : 'Aún no posees cursos completados'}
+                <h3 className={`text-lg sm:text-xl font-bold text-balance ${esOscuro ? 'text-white' : 'text-slate-900'}`}>
+                  {filtroEstadoMatriculados === 'progreso' ? '¡Has avanzado en todos tus cursos!' : 'Aún no cuentas con cursos completados'}
                 </h3>
-                <p className={`mt-2 max-w-md mx-auto text-xs sm:text-sm leading-relaxed ${esOscuro ? 'text-slate-400' : 'text-slate-500'}`}>
-                  Explora nuestra oferta completa con los 76 cursos oficiales de alta especialización y adquiere nuevos programas para continuar tu ruta de aprendizaje.
+                <p className={`mt-2 max-w-md mx-auto text-xs sm:text-sm leading-relaxed text-balance ${esOscuro ? 'text-slate-400' : 'text-slate-500'}`}>
+                  Explora nuestra oferta oficial con cursos de alta especialización y adquiere un nuevo programa para potenciar tu perfil profesional.
                 </p>
                 <div className="mt-6 flex justify-center gap-3">
                   <Link
                     href="/dashboard/canjear?tab=cursos"
                     className="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold px-5 py-3 rounded-xl transition shadow-sm inline-flex items-center gap-2 cursor-pointer"
                   >
-                    <ShoppingBag className="size-4" /> Explorar catálogo de cursos
+                    <ShoppingBag className="size-4" /> Explorar catálogo
                   </Link>
                 </div>
               </div>

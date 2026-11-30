@@ -66,7 +66,7 @@ export function UserProfileCard({
           ) : fotoPerfil ? (
             <img src={fotoPerfil} alt="Foto de perfil" className="w-full h-full object-cover" />
           ) : iniciales ? (
-            iniciales
+            <span className="leading-none text-center select-none">{iniciales}</span>
           ) : (
             ''
           )}
@@ -112,9 +112,9 @@ export function UserProfileCard({
           ) : fotoPerfil ? (
             <img src={fotoPerfil} alt="Foto de perfil" className="w-full h-full object-cover" />
           ) : iniciales ? (
-            iniciales
+            <span className="leading-none text-center select-none">{iniciales}</span>
           ) : (
-            'U'
+            <span className="leading-none text-center select-none">U</span>
           )}
         </div>
 

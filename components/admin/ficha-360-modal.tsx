@@ -95,7 +95,7 @@ export default function Ficha360Modal({
   const [editTelefono, setEditTelefono] = useState<string>('');
   const [editFechaNacimiento, setEditFechaNacimiento] = useState<string>('');
   const [editResidencia, setEditResidencia] = useState<string>('');
-  const [editPaquete, setEditPaquete] = useState<string>('FULL');
+  const [editPaquete, setEditPaquete] = useState<string>('');
   const [editBloqueado, setEditBloqueado] = useState<boolean>(false);
   const [editProrroga, setEditProrroga] = useState<string>('');
   const [guardandoPerfil, setGuardandoPerfil] = useState<boolean>(false);
@@ -271,7 +271,7 @@ export default function Ficha360Modal({
       setEditTelefono(alumnoSeleccionado.telefono && alumnoSeleccionado.telefono !== 'Sin teléfono' ? alumnoSeleccionado.telefono : '');
       setEditFechaNacimiento(alumnoSeleccionado.fecha_nacimiento || '');
       setEditResidencia(alumnoSeleccionado.residencia || '');
-      setEditPaquete(alumnoSeleccionado.paquete_adquirido || 'FULL');
+      setEditPaquete(alumnoSeleccionado.paquete_adquirido || '');
       setEditBloqueado(Boolean(alumnoSeleccionado.bloqueado));
       setEditProrroga(alumnoSeleccionado.prorroga_hasta || '');
       setExtraDip(alumnoSeleccionado.creditos_extra_diplomados || 0);
@@ -343,7 +343,7 @@ export default function Ficha360Modal({
           telefono: editTelefono.trim(),
           residencia: editResidencia.trim() || null,
           fecha_nacimiento: editFechaNacimiento.trim() || null,
-          paquete_adquirido: editPaquete,
+          paquete_adquirido: editPaquete || null,
           bloqueado: editBloqueado,
           prorroga_hasta: editProrroga || null
         })
@@ -565,7 +565,7 @@ export default function Ficha360Modal({
                 {alumnoSeleccionado.nombres} {alumnoSeleccionado.apellidos}
               </h3>
               <p className="text-xs text-slate-300 truncate mt-0.5">
-                {alumnoSeleccionado.email} • {alumnoSeleccionado.telefono || 'Sin teléfono'} • Paquete: <strong className="text-amber-400">{alumnoSeleccionado.paquete_adquirido}</strong>
+                {alumnoSeleccionado.email} • {alumnoSeleccionado.telefono || 'Sin teléfono'} • Paquete: <strong className="text-amber-400">{alumnoSeleccionado.paquete_adquirido || 'Sin paquete'}</strong>
               </p>
             </div>
           </div>
@@ -769,6 +769,7 @@ export default function Ficha360Modal({
                         onChange={(e) => setEditPaquete(e.target.value)}
                         className="w-full px-3.5 py-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-900 dark:text-white outline-none focus:border-indigo-500 transition-colors cursor-pointer"
                       >
+                        <option value="">Sin paquete asignado</option>
                         {Object.values(paquetesLocales).map((pkg) => (
                           <option key={pkg.id} value={pkg.id}>
                             {pkg.nombre || pkg.id} ({pkg.creditosDiplomados || 0} Dip. + {pkg.creditosCursos || 0} Cursos)
@@ -1981,10 +1982,12 @@ export default function Ficha360Modal({
               handleGuardarCursosYTalleresSubmit([...cursosRealesJson, ...talleresRestantes], 'talleres');
             };
 
-            // Créditos base según el paquete del alumno
-            const paqueteNombre = (alumnoSeleccionado.paquete_adquirido || 'FULL').toUpperCase();
-            const baseDip = paqueteNombre === 'ILIMITADO' ? 3 : 1;
-            const baseCur = paqueteNombre === 'ILIMITADO' ? 15 : (paqueteNombre === 'FULL' ? 5 : 3);
+            // Créditos base reales exclusivamente desde cupos_creditos de Supabase
+            const paqueteNombre = (alumnoSeleccionado.paquete_adquirido || 'SIN PAQUETE').toUpperCase();
+            const cuposDipObj = alumnoSeleccionado.cupos_creditos?.diplomados;
+            const cuposCurObj = alumnoSeleccionado.cupos_creditos?.cursos;
+            const baseDip = Number(cuposDipObj?.asignados ?? 0);
+            const baseCur = Number(cuposCurObj?.asignados ?? 0);
 
             const totalDipContratados = baseDip + extraDip;
             const totalCurContratados = baseCur + extraCur;

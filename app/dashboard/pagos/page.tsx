@@ -103,38 +103,11 @@ export default function PagosEstudiantePage() {
 
   // Construir cronograma real dinámicamente desde Supabase respetando fechas reales de vencimiento y pagos
   const cronogramaRealSupabase = useMemo(() => {
-    const nombrePrograma = profile?.diplomado_actual || profile?.diplomados_json?.[0]?.titulo || (typeof profile?.diplomado_1 === 'string' && !profile.diplomado_1.startsWith('DIPLOMADOS_LIST|') ? profile.diplomado_1 : 'DERECHO MINERO');
-
     if (!pagosSupabase || pagosSupabase.length === 0) {
-      // Fallback si no hay registros de pagos creados aún
-      const paquete = profile?.paquete_adquirido || 'FULL';
-      const montoTotal = paquete === 'ILIMITADO' ? 1500 : paquete === 'FULL' ? 900 : 540;
-      const totalCuotas: number = tipoPlan === 'contado' ? 1 : (paquete === 'ILIMITADO' ? 5 : 3);
-      const cuotaMonto = montoTotal / totalCuotas;
-      const fechaBase = profile?.created_at || new Date().toISOString();
-
-      return Array.from({ length: totalCuotas }).map((_, idx) => {
-        const fechaCalculada = resolverFechaVencimiento(idx, null, fechaBase);
-        const numCuota = idx + 1;
-        const nroFmt = String(numCuota).padStart(2, '0');
-        const estaVencida = esFechaVencida(fechaCalculada);
-
-        return {
-          id: `sim-${numCuota}`,
-          numCuota,
-          cuota: totalCuotas === 1 ? 'Cuota única' : `Cuota ${nroFmt} de ${String(totalCuotas).padStart(2, '0')}`,
-          concepto: totalCuotas === 1 ? `Cuota única - ${nombrePrograma}` : `Cuota ${nroFmt} - ${nombrePrograma}`,
-          monto: cuotaMonto,
-          fecha_vencimiento: formatearFechaVisual(fechaCalculada),
-          fecha_pago: '-',
-          comprobante: '-',
-          nro_operacion: null,
-          medio: '-',
-          estado: estaVencida ? 'Vencido' : 'Por vencer',
-          esPagada: false
-        };
-      });
+      return [];
     }
+
+    const nombrePrograma = profile?.diplomado_actual || profile?.diplomados_json?.[0]?.titulo || (typeof profile?.diplomado_1 === 'string' && !profile.diplomado_1.startsWith('DIPLOMADOS_LIST|') ? profile.diplomado_1 : 'Programa académico');
 
     const items: any[] = [];
 
@@ -267,7 +240,7 @@ export default function PagosEstudiantePage() {
         </div>
 
         {/* BANNERS DE ESTADO FINANCIERO REAL */}
-        {modoPrueba === 'al_dia' && (
+        {pagosSupabase.length > 0 && modoPrueba === 'al_dia' && (
           <div className={`rounded-2xl p-5 sm:p-6 text-white shadow-xl mb-6 border relative overflow-hidden transition-all ${
             esOscuro 
               ? 'bg-gradient-to-r from-slate-900 via-slate-900 to-slate-950 border-indigo-500/30' 
@@ -300,7 +273,7 @@ export default function PagosEstudiantePage() {
           </div>
         )}
 
-        {modoPrueba === 'completado' && (
+        {pagosSupabase.length > 0 && modoPrueba === 'completado' && (
           <div className={`rounded-2xl p-5 sm:p-6 text-white shadow-xl mb-6 border relative overflow-hidden transition-all ${
             esOscuro
               ? 'bg-gradient-to-r from-slate-900 via-emerald-950/80 to-slate-950 border-emerald-500/30'
@@ -391,7 +364,8 @@ export default function PagosEstudiantePage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-medium">
-                  {cronogramaActual.map((item) => (
+                  {cronogramaActual.length > 0 ? (
+                    cronogramaActual.map((item) => (
                     <tr key={item.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition">
                       <td className="py-4 px-4 font-bold text-slate-900 dark:text-white">{item.cuota}</td>
                       <td className="py-4 px-4 text-slate-700 dark:text-slate-300">{item.concepto}</td>
@@ -426,7 +400,14 @@ export default function PagosEstudiantePage() {
                         )}
                       </td>
                     </tr>
-                  ))}
+                    ))
+                  ) : (
+                    <tr>
+                      <td colSpan={6} className="text-center py-10 text-slate-400 italic">
+                        No cuentas con cuotas ni cronogramas de pago registrados aún.
+                      </td>
+                    </tr>
+                  )}
                 </tbody>
               </table>
             </div>

@@ -235,10 +235,34 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'No se enviaron filas para guardar' }, { status: 400 });
     }
 
+    // Extraer nombres de módulo y docentes para guardarlos en diplomados_y_cursos.modulos (fuente única)
+    const modulosPorDip = new Map<string, Map<string, { codigo: string; nombre: string; docente: string }>>();
+    rawFilas.forEach((r: any) => {
+      const norm = normalizeLeccionRow(r);
+      const codDip = norm.CodigoDiplomado?.trim().toUpperCase();
+      if (!codDip) return;
+      const modCod = norm.Modulo || 'Módulo 01';
+      if (!modulosPorDip.has(codDip)) modulosPorDip.set(codDip, new Map());
+      const mMap = modulosPorDip.get(codDip)!;
+      if (!mMap.has(modCod)) {
+        mMap.set(modCod, {
+          codigo: modCod,
+          nombre: (norm.NombreModulo || modCod).trim().toUpperCase(),
+          docente: (norm.Docente || '').trim()
+        });
+      }
+    });
+
+    for (const [codDip, mMap] of modulosPorDip.entries()) {
+      const modulosArr = Array.from(mMap.values());
+      await admin.from('diplomados_y_cursos').update({ modulos: modulosArr }).eq('codigo', codDip);
+    }
+
     const filasNormalizadas = rawFilas.map((r: any, idx: number) => {
       const norm = normalizeLeccionRow(r);
+      const { NombreModulo: _omitted, ...sinNombreModulo } = norm as any;
       return {
-        ...norm,
+        ...sinNombreModulo,
         orden: norm.orden || idx + 1
       };
     });

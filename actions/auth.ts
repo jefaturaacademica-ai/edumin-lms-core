@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { cookies } from "next/headers";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 
@@ -160,6 +161,12 @@ export async function loginWithDni(
 
     // Solo si tiene acceso dual (Administrador + Estudiante con matrícula) le sale el selector
     if (tienePerfilEstudiante) {
+      const cookieStore = await cookies();
+      cookieStore.set("edumin_selecting_role", "1", {
+        path: "/",
+        maxAge: 300,
+        sameSite: "lax",
+      });
       const nombreCompleto = `${profile.nombres || ''} ${profile.apellidos || ''}`.trim() || 'Usuario';
       const foto = await resolverFotoPerfil(admin, profile);
       return {
@@ -184,10 +191,14 @@ export async function loginWithDni(
     }
 
     // Si es personal administrativo puro (sin rol de estudiante), entra directo a /admin
+    const cookieStore = await cookies();
+    cookieStore.delete("edumin_selecting_role");
     redirect("/admin/catalogo");
   }
 
   // Si tiene un solo rol, redirige directamente sin mostrar selector
+  const cookieStore = await cookies();
+  cookieStore.delete("edumin_selecting_role");
   if (esDocente) {
     redirect("/admin/catalogo");
   }

@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useRef, useState, useEffect } from 'react';
-import { QrCode, FileImage } from 'lucide-react';
+import { FileImage } from 'lucide-react';
 import QRCode from 'qrcode';
 import { generarUrlQRValidacion } from '@/lib/utils/certificateUtils';
 
@@ -960,12 +960,15 @@ export default function AvanzaCertificateRenderer({
     window.addEventListener('touchend', handleMouseUp);
   };
 
+  const qrNecesario = Boolean(codigo && codigo !== 'EDUMIN-BLOQUEADO' && cfg.qr.visible);
+  const certificadoListo = !qrNecesario || Boolean(qrDataUrl);
+
   return (
     <div 
       ref={containerRef}
       className={`relative w-full ${a4AspectClass} bg-white text-slate-900 select-none overflow-hidden rounded-xl shadow-2xl ${
-        modoArrastrable ? 'transition-all duration-300' : ''
-      } border border-slate-200/80 ${className}`}
+        modoArrastrable ? 'transition-all duration-300' : 'transition-opacity duration-150'
+      } ${certificadoListo ? 'opacity-100' : 'opacity-0'} border border-slate-200/80 ${className}`}
       style={{
         containerType: 'inline-size',
         containerName: 'certificadoA4',
@@ -1209,14 +1212,12 @@ export default function AvanzaCertificateRenderer({
           }}
         >
           <div className="w-full h-full aspect-square grid place-items-center overflow-hidden">
-            {qrDataUrl ? (
+            {qrDataUrl && (
               <img
                 src={qrDataUrl}
                 alt={`QR Oficial ${codigo}`}
                 className="w-full h-full object-contain aspect-square pointer-events-none select-none"
               />
-            ) : (
-              <QrCode className="w-full h-full text-slate-950 aspect-square animate-pulse" />
             )}
           </div>
         </div>

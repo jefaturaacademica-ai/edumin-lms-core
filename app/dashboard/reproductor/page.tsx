@@ -46,8 +46,8 @@ function ReproductorContent() {
     moduloIndex?: number;
     completada?: boolean;
   }>({
-    titulo: 'MÓDULO 01: DERECHO MINERO',
-    subtitulo: 'Clase 1: Introducción y Marcos Regularios',
+    titulo: '',
+    subtitulo: '',
     iframe_url: '',
     pdf_url: '',
     excel_url: ''

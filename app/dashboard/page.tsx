@@ -82,16 +82,16 @@ export default async function DashboardPage() {
     numero_documento: docMeta || 'Sin documento',
     dni_ce: docMeta || 'Sin documento',
     email: user.email || '',
-    paquete_adquirido: 'FULL',
-    cuotas_pagadas: 1,
+    paquete_adquirido: null,
+    cuotas_pagadas: 0,
     cupos_creditos: {
-      diplomados: { asignados: 1, adicionales: 0, canjeados: 0 },
-      cursos: { asignados: 5, adicionales: 0, canjeados: 0 },
+      diplomados: { asignados: 0, adicionales: 0, canjeados: 0 },
+      cursos: { asignados: 0, adicionales: 0, canjeados: 0 },
       compras_directas: []
     },
     diplomados: null,
     cursos: null,
-    diplomado_1: 'DERECHO MINERO',
+    diplomado_1: null,
     diplomado_2: null
   };
 
@@ -101,8 +101,8 @@ export default async function DashboardPage() {
     obtenerConfiguracionBienvenida()
   ]);
 
-  const paqueteKey = (safeProfile.paquete_adquirido || 'FULL').toUpperCase();
-  const configPaqueteActual = paquetesConfig[paqueteKey] || paquetesConfig['FULL'];
+  const paqueteKey = (safeProfile.paquete_adquirido || '').toUpperCase();
+  const configPaqueteActual = paqueteKey ? (paquetesConfig[paqueteKey] || null) : null;
 
   // 1. DIPLOMADO DINÁMICO DEL ESTUDIANTE:
   const parsedDips = parseDiplomadosFromProfile(safeProfile);
@@ -258,7 +258,7 @@ export default async function DashboardPage() {
   });
 
   const eduminCredits = calculateEduminCredits({
-    paqueteAdquirido: safeProfile.paquete_adquirido || 'FULL',
+    paqueteAdquirido: safeProfile.paquete_adquirido || '',
     cuotasPagadas: paymentState.cuotasPagadas,
     cuotasTotales: paymentState.cuotasTotales,
     tipoPago: paymentState.tipoPago,
@@ -268,19 +268,18 @@ export default async function DashboardPage() {
     creditosExtraCursos: cupos.cursos.adicionales,
   });
 
-  // Motor Financiero Dinámico
+  // Motor Financiero Dinámico (solo montos reales de Supabase; 0 si no existen pagos registrados)
   const esContado = 
     safeProfile.tipo_pago === 'CONTADO' ||
     String(safeProfile.paquete_adquirido || '').toUpperCase().includes('CONTADO');
 
-  let totalCuotas = configPaqueteActual?.cuotasSugeridas || (paqueteKey === 'ILIMITADO' ? 5 : 3);
-  const precioBasePaquete = Number(safeProfile.monto_total || 0) > 0 
+  let totalCuotas = configPaqueteActual?.cuotasSugeridas ?? 0;
+  const precioBasePaquete = Number(safeProfile.monto_total || 0) > 0
     ? Number(safeProfile.monto_total)
-    : (configPaqueteActual?.precioContado || (paqueteKey === 'ILIMITADO' ? 1500 : paqueteKey === 'COMPLETO' ? 540 : 900));
-  let costoTotal = precioBasePaquete;
-
+    : (configPaqueteActual?.precioContado ?? 0);
+  let costoTotal = 0;
   let montoPagado = 0;
-  let saldoPendiente = costoTotal;
+  let saldoPendiente = 0;
   let proximaFechaVencimiento: string | null = null;
 
   if (pagosReales.length > 0) {
@@ -762,7 +761,12 @@ export default async function DashboardPage() {
           </div>
 
           <div className="mt-6 space-y-3">
-            {tieneDeudaVencida ? (
+            {pagosReales.length === 0 && !tieneDeudaVencida ? (
+              <div className="flex items-center gap-2 bg-slate-100 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 px-4 py-2.5 rounded-xl text-xs font-medium border border-slate-200 dark:border-slate-700/60">
+                <Wallet className="size-4 shrink-0 text-slate-400" />
+                <span>Sin pagos ni cronogramas registrados</span>
+              </div>
+            ) : tieneDeudaVencida ? (
               <div className="flex items-center gap-2 bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300 px-4 py-2.5 rounded-xl text-xs font-bold border border-red-200 dark:border-red-800/50">
                 <AlertCircle className="size-4 shrink-0 text-red-600 dark:text-red-400" />
                 <span>Cuota vencida ({estadoDeuda.primeraFechaVencida ? formatearFechaVisual(estadoDeuda.primeraFechaVencida) : 'Pendiente'}) - Acceso bloqueado</span>

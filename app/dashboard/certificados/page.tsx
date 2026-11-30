@@ -587,9 +587,26 @@ function CertificadosContent() {
     ? `${perfilEstudiante.nombres || ''} ${perfilEstudiante.apellidos || ''}`.trim()
     : 'Estudiante EDUMIN';
 
-  const paqueteUsuario = perfilEstudiante?.paquete_adquirido || 'COMPLETO';
-  const configPaqueteEstudiante = paquetesConfig[String(paqueteUsuario).toUpperCase()] || paquetesConfig['COMPLETO'] || null;
-  const incluyeDreambuilderEstudiante = configPaqueteEstudiante?.dreambuilder !== false;
+  const paqueteUsuario = perfilEstudiante?.paquete_adquirido || '';
+  const configPaqueteEstudiante = paqueteUsuario
+    ? (paquetesConfig[String(paqueteUsuario).toUpperCase()] || null)
+    : null;
+  const tieneActividadAcademica = Boolean(
+    perfilEstudiante &&
+    (
+      (perfilEstudiante.cupos_creditos?.diplomados?.asignados ?? 0) > 0 ||
+      (perfilEstudiante.cupos_creditos?.cursos?.asignados ?? 0) > 0 ||
+      parseDiplomadosFromProfile(perfilEstudiante).length > 0 ||
+      parseCursosFromProfile(perfilEstudiante).length > 0
+    )
+  );
+  const incluyeCipEstudiante = Boolean(configPaqueteEstudiante?.certCip) && tieneActividadAcademica;
+  const incluyeMiamiEstudiante = Boolean(configPaqueteEstudiante?.certInternacional) && tieneActividadAcademica;
+  const incluyeDreambuilderEstudiante = Boolean(configPaqueteEstudiante?.dreambuilder) && tieneActividadAcademica;
+  const totalCertificadosAdicionales =
+    (incluyeCipEstudiante ? 1 : 0) +
+    (incluyeMiamiEstudiante ? 1 : 0) +
+    (incluyeDreambuilderEstudiante ? 1 : 0);
   const dreambuilderUrl = process.env.NEXT_PUBLIC_DREAMBUILDER_URL ?? "https://dreambuilder.bluedrop.io/client/dreambuilder/?cl=program&lang=es";
 
   // Reglas financieras centralizadas para emisión de certificados (cuotas pagadas vs saldo pendiente)
@@ -1089,13 +1106,13 @@ function CertificadosContent() {
       id: 'CONVENIOS' as TabTipo,
       label: 'Certificados adicionales',
       icon: Globe,
-      badge: incluyeDreambuilderEstudiante ? 3 : 2,
+      badge: totalCertificadosAdicionales,
     };
     const tabTodos = {
       id: 'TODOS' as TabTipo,
       label: 'Todos',
       icon: LayoutGrid,
-      badge: diplomadosVisibles.length + totalModularesCount + totalCursosCount + (incluyeDreambuilderEstudiante ? 3 : 2),
+      badge: diplomadosVisibles.length + totalModularesCount + totalCursosCount + totalCertificadosAdicionales,
     };
 
     const tieneDiplomaCompleto = diplomadosVisibles.some(
@@ -1782,7 +1799,7 @@ function CertificadosContent() {
         {/* ==========================================
             SECCIÓN 4: CERTIFICADOS ADICIONALES
            ========================================== */}
-        {(tabActiva === 'TODOS' || tabActiva === 'CONVENIOS') && (
+        {(tabActiva === 'CONVENIOS' || (tabActiva === 'TODOS' && totalCertificadosAdicionales > 0)) && (
           <div className="space-y-5">
             <div className="pb-3 pt-1 px-1 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 select-none">
               <h2 className={`text-lg sm:text-xl font-bold tracking-tight ${esOscuro ? 'text-white' : 'text-slate-900'}`}>
@@ -1790,14 +1807,27 @@ function CertificadosContent() {
               </h2>
 
               <span className="text-xs sm:text-sm font-bold text-cyan-600 dark:text-cyan-400">
-                {incluyeDreambuilderEstudiante ? '3 certificaciones adicionales' : '2 convenios'}
+                {totalCertificadosAdicionales} {totalCertificadosAdicionales === 1 ? 'certificación adicional' : 'certificaciones adicionales'}
               </span>
             </div>
 
-            {/* Grid de Convenios y Certificaciones Adicionales en 3 columnas */}
+            {totalCertificadosAdicionales === 0 ? (
+              <div className={`rounded-3xl p-8 text-center border shadow-sm ${esOscuro ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'}`}>
+                <div className="size-16 mx-auto rounded-2xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-500 grid place-items-center mb-4">
+                  <Globe className="size-8" />
+                </div>
+                <h3 className={`text-xl font-bold text-balance ${esOscuro ? 'text-white' : 'text-slate-900'}`}>
+                  Aún no cuentas con certificados adicionales habilitados
+                </h3>
+                <p className={`mt-2 max-w-md mx-auto text-sm text-balance ${esOscuro ? 'text-slate-400' : 'text-slate-500'}`}>
+                  Los convenios y certificaciones adicionales se muestran aquí cuando cuentas con un plan o programa activo que los incluya.
+                </p>
+              </div>
+            ) : (
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-2">
               
               {/* Tarjeta CIP */}
+              {incluyeCipEstudiante && (
               <div className={`rounded-2xl overflow-hidden border flex flex-col justify-between transition-all ${
                 tieneDiplomaGeneral 
                   ? (esOscuro 
@@ -1848,8 +1878,10 @@ function CertificadosContent() {
                   </button>
                 </div>
               </div>
+              )}
 
               {/* Tarjeta MIAMI */}
+              {incluyeMiamiEstudiante && (
               <div className={`rounded-2xl overflow-hidden border flex flex-col justify-between transition-all ${
                 tieneDiplomaGeneral 
                   ? (esOscuro 
@@ -1906,6 +1938,7 @@ function CertificadosContent() {
                   )}
                 </div>
               </div>
+              )}
 
               {/* Tarjeta Dreambuilder (Incluido según tipo de paquete del alumno) */}
               {incluyeDreambuilderEstudiante && (
@@ -1942,6 +1975,7 @@ function CertificadosContent() {
               )}
 
             </div>
+            )}
           </div>
         )}
 

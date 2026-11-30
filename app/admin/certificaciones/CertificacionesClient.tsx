@@ -1926,23 +1926,11 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
 
               {/* Grid de Modelos de Certificados */}
               {cargando && modelosCertificados.length === 0 ? (
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                  {[0, 1, 2].map((idx) => (
-                    <div
-                      key={idx}
-                      className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm animate-pulse flex flex-col"
-                    >
-                      <div className="h-[195px] bg-slate-100 dark:bg-slate-800/70 border-b border-slate-200/80 dark:border-slate-800" />
-                      <div className="p-5 space-y-3">
-                        <div className="h-4 w-3/4 bg-slate-200 dark:bg-slate-800 rounded-lg" />
-                        <div className="h-3 w-1/2 bg-slate-100 dark:bg-slate-800/70 rounded-lg" />
-                        <div className="pt-2 flex gap-2">
-                          <div className="h-8 flex-1 bg-slate-100 dark:bg-slate-800 rounded-xl" />
-                          <div className="h-8 w-20 bg-slate-100 dark:bg-slate-800 rounded-xl" />
-                        </div>
-                      </div>
-                    </div>
-                  ))}
+                <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-16 flex flex-col items-center justify-center text-center shadow-sm">
+                  <Loader2 className="w-7 h-7 animate-spin text-indigo-600 mb-3" />
+                  <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                    Cargando modelos de certificados...
+                  </p>
                 </div>
               ) : modelosCertificados.length === 0 ? (
                 <div className="bg-white dark:bg-slate-900 rounded-3xl border border-dashed border-slate-300 dark:border-slate-700 p-12 text-center">

@@ -446,6 +446,7 @@ export function AnimatedLoginForm({ className = "" }: AnimatedLoginFormProps) {
                 key={rol.id}
                 type="button"
                 onClick={() => {
+                  document.cookie = 'edumin_selecting_role=; path=/; max-age=0; SameSite=Lax';
                   document.cookie = `edumin_active_view=${esEstudiante ? 'estudiante' : 'admin'}; path=/; max-age=31536000; SameSite=Lax`;
                   router.push(rol.ruta);
                 }}
@@ -476,6 +477,7 @@ export function AnimatedLoginForm({ className = "" }: AnimatedLoginFormProps) {
             disabled={cerrandoSesion}
             onClick={async () => {
               setCerrandoSesion(true);
+              document.cookie = 'edumin_selecting_role=; path=/; max-age=0; SameSite=Lax';
               await cerrarSesionUsuario();
               window.location.href = '/login';
             }}

@@ -369,23 +369,21 @@ export default function DiplomadosPage() {
         {/* ZONA DIPLOMADOS ACTIVOS O ESTADO SIN DIPLOMADO */}
         {diplomadosActivosFinales.length === 0 ? (
           <div className={`rounded-3xl p-8 text-center border shadow-sm ${esOscuro ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'}`}>
-            <div className="size-16 mx-auto rounded-2xl bg-amber-500/10 border border-amber-500/20 text-amber-500 grid place-items-center mb-4">
-              <Award className="size-8" />
+            <div className="size-16 mx-auto rounded-2xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-500 grid place-items-center mb-4">
+              <GraduationCap className="size-8" />
             </div>
-            <h3 className={`text-xl font-bold ${esOscuro ? 'text-white' : 'text-slate-900'}`}>
+            <h3 className={`text-xl font-bold text-balance ${esOscuro ? 'text-white' : 'text-slate-900'}`}>
               Aún no cuentas con diplomados activos matriculados
             </h3>
-            <p className={`mt-2 max-w-md mx-auto text-sm ${esOscuro ? 'text-slate-400' : 'text-slate-500'}`}>
-              {creditosDipDisponibles > 0
-                ? `Tu cuenta posee ${creditosDipDisponibles} ${creditosDipDisponibles === 1 ? 'crédito disponible' : 'créditos disponibles'} para habilitar tus diplomados de especialización. Explora nuestro catálogo oficial y canjea tu cupo activo.`
-                : 'Explora nuestra oferta oficial con diplomados de alta especialización o adquiere créditos para potenciar tu perfil profesional.'}
+            <p className={`mt-2 max-w-md mx-auto text-sm text-balance ${esOscuro ? 'text-slate-400' : 'text-slate-500'}`}>
+              Explora nuestra oferta oficial con diplomados de alta especialización o adquiere créditos para potenciar tu perfil profesional.
             </p>
             <div className="mt-6 flex justify-center gap-3">
               <Link
                 href="/dashboard/canjear?tab=diplomados"
                 className="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold px-5 py-3 rounded-xl transition shadow-sm inline-flex items-center gap-2"
               >
-                <Sparkles className="size-4" /> {creditosDipDisponibles > 0 ? 'Canjear cupo disponible' : 'Explorar catálogo'}
+                <Sparkles className="size-4" /> Explorar catálogo
               </Link>
             </div>
           </div>
@@ -460,18 +458,18 @@ export default function DiplomadosPage() {
                 <div className="size-14 mx-auto rounded-2xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-500 grid place-items-center mb-4">
                   <ShoppingBag className="size-7" />
                 </div>
-                <h3 className={`text-lg sm:text-xl font-bold ${esOscuro ? 'text-white' : 'text-slate-900'}`}>
-                  {filtroEstadoMatriculados === 'progreso' ? '¡Has avanzado en todos tus programas!' : 'Aún no posees diplomados completados'}
+                <h3 className={`text-lg sm:text-xl font-bold text-balance ${esOscuro ? 'text-white' : 'text-slate-900'}`}>
+                  {filtroEstadoMatriculados === 'progreso' ? '¡Has avanzado en todos tus diplomados!' : 'Aún no cuentas con diplomados completados'}
                 </h3>
-                <p className={`mt-2 max-w-md mx-auto text-xs sm:text-sm leading-relaxed ${esOscuro ? 'text-slate-400' : 'text-slate-500'}`}>
-                  Explora nuestra oferta oficial con 22 diplomados de alta especialización y adquiere un nuevo programa para potenciar tu perfil profesional.
+                <p className={`mt-2 max-w-md mx-auto text-xs sm:text-sm leading-relaxed text-balance ${esOscuro ? 'text-slate-400' : 'text-slate-500'}`}>
+                  Explora nuestra oferta oficial con diplomados de alta especialización y adquiere un nuevo programa para potenciar tu perfil profesional.
                 </p>
                 <div className="mt-6 flex justify-center gap-3">
                   <Link
                     href="/dashboard/canjear?tab=diplomados"
                     className="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold px-5 py-3 rounded-xl transition shadow-sm inline-flex items-center gap-2 cursor-pointer"
                   >
-                    <ShoppingBag className="size-4" /> Explorar catálogo de diplomados
+                    <ShoppingBag className="size-4" /> Explorar catálogo
                   </Link>
                 </div>
               </div>
