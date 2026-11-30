@@ -385,6 +385,41 @@ export default function CertificacionesAdminPage() {
     }));
   };
 
+  /**
+   * Actualiza el ancho físico máximo manteniendo el punto de anclaje según la alineación:
+   * - center: crece/encoge simétricamente hacia ambos lados
+   * - right: crece/encoge hacia la izquierda manteniendo fijo el borde derecho
+   * - left: crece/encoge hacia la derecha manteniendo fijo el borde izquierdo
+   */
+  const actualizarAnchoMaximoCm = (
+    campo: 'estudiante' | 'programa',
+    nuevoCm: number,
+    defectoCm: number
+  ) => {
+    setEditorDisenoCoordenadas(prev => {
+      const actual = prev[campo];
+      const anchoAnteriorCm = getAnchoCm(actual, defectoCm);
+      const deltaPct = ((nuevoCm - anchoAnteriorCm) / anchoHojaCm) * 100;
+      let nuevoX = actual.x;
+      if (actual.alineacion === 'center') {
+        nuevoX = actual.x - deltaPct / 2;
+      } else if (actual.alineacion === 'right') {
+        nuevoX = actual.x - deltaPct;
+      }
+      nuevoX = Math.max(0, Math.min(100, Number(nuevoX.toFixed(2))));
+
+      return {
+        ...prev,
+        [campo]: {
+          ...actual,
+          x: nuevoX,
+          anchoMaximoCm: nuevoCm,
+          anchoMaximo: Number(((nuevoCm / anchoHojaCm) * 100).toFixed(1))
+        }
+      };
+    });
+  };
+
   const ajustarCoordenadaDelta = (
     campo: keyof DisenoCoordenadas,
     deltaX: number,
@@ -1876,10 +1911,10 @@ export default function CertificacionesAdminPage() {
                     <div
                       onClick={() => abrirPrevisualizacionModelo(modelo)}
                       title="Clic para previsualizar el modelo"
-                      className="p-4 bg-gradient-to-br from-slate-200/80 via-slate-100 to-indigo-100/60 dark:bg-none dark:bg-slate-950 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-center relative min-h-[195px] overflow-hidden cursor-pointer group/cover"
+                      className="p-4 bg-gradient-to-br from-slate-200/80 via-slate-100 to-indigo-100/60 dark:bg-none dark:bg-slate-950 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-center relative min-h-[195px] overflow-hidden cursor-pointer"
                     >
                       <div 
-                        className={`relative shadow-lg dark:shadow-xl pointer-events-none select-none transition-transform duration-300 group-hover/cover:scale-[1.03] ${
+                        className={`relative shadow-lg dark:shadow-xl pointer-events-none select-none ${
                           modelo.orientacion === 'vertical' ? 'w-[145px]' : 'w-[230px]'
                         }`}
                       >
@@ -2565,12 +2600,7 @@ export default function CertificacionesAdminPage() {
                                   unidad="cm"
                                   precision={1}
                                   ancho="w-14"
-                                  alCambiar={(cmVal) => {
-                                    actualizarPosicionElemento('estudiante', { 
-                                      anchoMaximoCm: cmVal,
-                                      anchoMaximo: Number(((cmVal / anchoHojaCm) * 100).toFixed(1))
-                                    });
-                                  }}
+                                  alCambiar={(cmVal) => actualizarAnchoMaximoCm('estudiante', cmVal, 25.0)}
                                 />
                               </div>
 
@@ -2611,12 +2641,7 @@ export default function CertificacionesAdminPage() {
                                   unidad="cm"
                                   precision={1}
                                   ancho="w-14"
-                                  alCambiar={(cmVal) => {
-                                    actualizarPosicionElemento('programa', { 
-                                      anchoMaximoCm: cmVal,
-                                      anchoMaximo: Number(((cmVal / anchoHojaCm) * 100).toFixed(1))
-                                    });
-                                  }}
+                                  alCambiar={(cmVal) => actualizarAnchoMaximoCm('programa', cmVal, 25.5)}
                                 />
                               </div>
 
