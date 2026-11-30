@@ -68,10 +68,13 @@ export function calculateEduminCredits(params: {
   creditosDiplomadosBase?: number;
   creditosCursosBase?: number;
 }): EduminCreditsCalculation {
-  const rawPkg = (params.paqueteAdquirido || 'COMPLETO').toUpperCase();
-  const paquete: PaqueteAdquirido = (PAQUETES_ADQUIRIDOS as readonly string[]).includes(rawPkg)
+  const rawPkg = (params.paqueteAdquirido || 'COMPLETO').toUpperCase().trim();
+  const esPaqueteBase = (PAQUETES_ADQUIRIDOS as readonly string[]).includes(rawPkg);
+  const paquete: PaqueteAdquirido = esPaqueteBase
     ? (rawPkg as PaqueteAdquirido)
     : 'COMPLETO';
+  const tieneConfigPersonalizada =
+    params.creditosDiplomadosBase !== undefined || params.creditosCursosBase !== undefined;
 
   const cuotasPagadas = Math.max(0, Number(params.cuotasPagadas ?? 1));
   const cuotasTotales = Math.max(1, Number(params.cuotasTotales ?? (paquete === 'ILIMITADO' ? 5 : (params.tipoPago === 'CONTADO' ? 1 : 3))));
@@ -85,7 +88,55 @@ export function calculateEduminCredits(params: {
   let dipLiberados = 0;
   let curLiberados = 0;
 
-  if (paquete === 'COMPLETO') {
+  if (paquete === 'ILIMITADO' || params.diplomadosRenovables) {
+    const baseDip = Math.max(0, Number(params.creditosDiplomadosBase ?? (paquete === 'ILIMITADO' ? 3 : 1)));
+    const baseCur = Math.max(0, Number(params.creditosCursosBase ?? (paquete === 'ILIMITADO' ? 15 : 3)));
+    curContratados = baseCur;
+    dipContratados = baseDip;
+
+    if (cuotasPagadas === 0) {
+      dipLiberados = 0;
+      curLiberados = 0;
+    } else if (esContado) {
+      curLiberados = baseCur;
+      dipLiberados = baseDip;
+
+      // Regla de renovación automática (tipo ILIMITADO): al consumir el bloque inicial de diplomados, se renuevan bloques sucesivos
+      if (baseDip > 0 && dipConsumidos >= baseDip) {
+        const tramosExtras = Math.floor((dipConsumidos - baseDip) / baseDip) + 1;
+        dipLiberados += tramosExtras * baseDip;
+        dipContratados = Math.max(dipContratados, dipLiberados);
+      }
+    } else {
+      curLiberados = baseCur > 0 ? Math.min(baseCur, Math.max(Math.min(5, baseCur), cuotasPagadas * 3)) : 0;
+      dipLiberados = Math.min(baseDip, cuotasPagadas * 1);
+
+      if (baseDip > 0 && dipConsumidos >= baseDip) {
+        const tramosExtras = Math.floor((dipConsumidos - baseDip) / baseDip) + 1;
+        dipLiberados += tramosExtras * baseDip;
+      }
+      dipContratados = Math.max(dipContratados, dipLiberados);
+    }
+  } else if (tieneConfigPersonalizada || !esPaqueteBase) {
+    // Paquete personalizado (incluyendo paquetes solo de cursos con 0 diplomados) o configuración dinámica desde BD
+    const baseDip = Math.max(0, Number(params.creditosDiplomadosBase ?? (paquete === 'FULL' ? 1 : 1)));
+    const baseCur = Math.max(0, Number(params.creditosCursosBase ?? (paquete === 'FULL' ? 5 : 3)));
+    dipContratados = baseDip;
+    curContratados = baseCur;
+
+    if (cuotasPagadas === 0) {
+      dipLiberados = 0;
+      curLiberados = 0;
+    } else if (esContado) {
+      dipLiberados = baseDip;
+      curLiberados = baseCur;
+    } else {
+      dipLiberados = Math.min(baseDip, cuotasPagadas * 1);
+      curLiberados = baseCur > 0
+        ? Math.min(baseCur, Math.max(1, Math.ceil((baseCur * cuotasPagadas) / cuotasTotales)))
+        : 0;
+    }
+  } else if (paquete === 'COMPLETO') {
     dipContratados = 1;
     curContratados = 3;
 
@@ -107,35 +158,6 @@ export function calculateEduminCredits(params: {
       dipLiberados = 1;
       curLiberados = 5;
     }
-  } else if (paquete === 'ILIMITADO' || params.diplomadosRenovables) {
-    const baseDip = Math.max(1, Number(params.creditosDiplomadosBase ?? (paquete === 'ILIMITADO' ? 3 : 1)));
-    const baseCur = Math.max(0, Number(params.creditosCursosBase ?? (paquete === 'ILIMITADO' ? 15 : 3)));
-    curContratados = baseCur;
-    dipContratados = baseDip;
-
-    if (cuotasPagadas === 0) {
-      dipLiberados = 0;
-      curLiberados = 0;
-    } else if (esContado) {
-      curLiberados = baseCur;
-      dipLiberados = baseDip;
-
-      // Regla de renovación automática (tipo ILIMITADO): al consumir el bloque inicial de diplomados, se renuevan bloques sucesivos
-      if (dipConsumidos >= baseDip) {
-        const tramosExtras = Math.floor((dipConsumidos - baseDip) / baseDip) + 1;
-        dipLiberados += tramosExtras * baseDip;
-        dipContratados = Math.max(dipContratados, dipLiberados);
-      }
-    } else {
-      curLiberados = baseCur > 0 ? Math.min(baseCur, Math.max(Math.min(5, baseCur), cuotasPagadas * 3)) : 0;
-      dipLiberados = Math.min(baseDip, cuotasPagadas * 1);
-
-      if (dipConsumidos >= baseDip) {
-        const tramosExtras = Math.floor((dipConsumidos - baseDip) / baseDip) + 1;
-        dipLiberados += tramosExtras * baseDip;
-      }
-      dipContratados = Math.max(dipContratados, dipLiberados);
-    }
   }
 
   const extraDip = Math.max(0, Number(params.creditosExtraDiplomados ?? 0));
@@ -150,13 +172,14 @@ export function calculateEduminCredits(params: {
   const curDisponibles = Math.max(0, curLiberados - curConsumidos);
 
   const curHabilitados = getCursosHabilitadosPorCuotas({
-    paquete,
+    paquete: rawPkg,
     tipoPago: params.tipoPago,
     cuotasPagadas,
-    cuotasTotales
+    cuotasTotales,
+    totalCreditos: curContratados,
   });
   let dipHabilitados = getDiplomadosHabilitadosPorCuotas({
-    paquete,
+    paquete: rawPkg,
     tipoPago: params.tipoPago,
     cuotasPagadas,
     cuotasTotales,
@@ -223,6 +246,7 @@ export function getCursosHabilitadosPorCuotas(params: {
   tipoPago?: string | null;
   cuotasPagadas?: number | null;
   cuotasTotales?: number | null;
+  totalCreditos?: number | null;
 }): number {
   const paquete = (params.paquete || 'COMPLETO').toUpperCase();
   const cuotasPagadas = params.cuotasPagadas === 0 ? 0 : Math.max(1, Number(params.cuotasPagadas ?? 1));
@@ -238,6 +262,10 @@ export function getCursosHabilitadosPorCuotas(params: {
     return Math.min(5, cuotasPagadas * 2);
   } else if (paquete === 'ILIMITADO') {
     return Math.min(15, cuotasPagadas * 3);
+  }
+  if (params.totalCreditos !== undefined && params.totalCreditos !== null) {
+    const total = Math.max(0, Number(params.totalCreditos));
+    return total > 0 ? Math.min(total, Math.max(1, Math.ceil((total * cuotasPagadas) / cuotasTotales))) : 0;
   }
   return cuotasPagadas * 2;
 }

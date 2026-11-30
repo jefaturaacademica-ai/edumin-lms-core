@@ -455,22 +455,38 @@ export default function DiplomadosPage() {
             {/* LISTA DE DIPLOMADOS FILTRADOS */}
             {diplomadosMatriculadosMostrar.length === 0 ? (
               <div className={`rounded-3xl p-8 sm:p-10 text-center border shadow-sm ${esOscuro ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'}`}>
-                <div className="size-14 mx-auto rounded-2xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-500 grid place-items-center mb-4">
-                  <ShoppingBag className="size-7" />
+                <div className={`size-14 mx-auto rounded-2xl border grid place-items-center mb-4 ${
+                  filtroEstadoMatriculados === 'progreso'
+                    ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-500'
+                    : 'bg-indigo-500/10 border-indigo-500/20 text-indigo-500'
+                }`}>
+                  {filtroEstadoMatriculados === 'progreso' ? <Award className="size-7" /> : <CheckCircle2 className="size-7" />}
                 </div>
                 <h3 className={`text-lg sm:text-xl font-bold text-balance ${esOscuro ? 'text-white' : 'text-slate-900'}`}>
-                  {filtroEstadoMatriculados === 'progreso' ? '¡Has avanzado en todos tus diplomados!' : 'Aún no cuentas con diplomados completados'}
+                  {filtroEstadoMatriculados === 'progreso' ? '¡Has completado todos tus diplomados!' : 'Aún no cuentas con diplomados completados'}
                 </h3>
                 <p className={`mt-2 max-w-md mx-auto text-xs sm:text-sm leading-relaxed text-balance ${esOscuro ? 'text-slate-400' : 'text-slate-500'}`}>
-                  Explora nuestra oferta oficial con diplomados de alta especialización y adquiere un nuevo programa para potenciar tu perfil profesional.
+                  {filtroEstadoMatriculados === 'progreso'
+                    ? 'Explora nuestra oferta oficial con diplomados de alta especialización y adquiere un nuevo programa para potenciar tu perfil profesional.'
+                    : 'Cuando completes tus módulos y apruebes las evaluaciones correspondientes, aparecerán aquí.'}
                 </p>
                 <div className="mt-6 flex justify-center gap-3">
-                  <Link
-                    href="/dashboard/canjear?tab=diplomados"
-                    className="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold px-5 py-3 rounded-xl transition shadow-sm inline-flex items-center gap-2 cursor-pointer"
-                  >
-                    <ShoppingBag className="size-4" /> Explorar catálogo
-                  </Link>
+                  {filtroEstadoMatriculados === 'progreso' ? (
+                    <Link
+                      href="/dashboard/canjear?tab=diplomados"
+                      className="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold px-5 py-3 rounded-xl transition shadow-sm inline-flex items-center gap-2 cursor-pointer"
+                    >
+                      <Sparkles className="size-4" /> Explorar catálogo
+                    </Link>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setFiltroEstadoMatriculados('progreso')}
+                      className="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold px-5 py-3 rounded-xl transition shadow-sm inline-flex items-center gap-2 cursor-pointer"
+                    >
+                      <Clock className="size-4" /> Ver diplomados en progreso
+                    </button>
+                  )}
                 </div>
               </div>
             ) : (
@@ -862,11 +878,11 @@ export default function DiplomadosPage() {
               <h3 className="text-xl font-bold">
                 {creditosDipDisponibles > 0 
                   ? `Tienes ${creditosDipDisponibles} ${creditosDipDisponibles === 1 ? 'diplomado disponible' : 'diplomados disponibles'} para canjear`
-                  : '¿Deseas adquirir más diplomados oficiales?'}
+                  : '¿Deseas adquirir más diplomados de alta especialización?'}
               </h3>
               <p className="text-xs text-slate-300">
                 {creditosDipDisponibles > 0
-                  ? `Explora el catálogo oficial de los ${listaDiplomadosCatalogo.length || 22} diplomados de alta especialización y elige tu próximo programa sin costo adicional.`
+                  ? 'Explora el catálogo oficial de diplomados de alta especialización y elige tu próximo programa sin costo adicional.'
                   : 'Amplía tu paquete adquiriendo nuevos créditos de diplomados de alta especialización para potenciar tu perfil profesional.'}
               </p>
             </div>

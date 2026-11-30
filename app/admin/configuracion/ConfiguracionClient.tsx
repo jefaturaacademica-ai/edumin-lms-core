@@ -393,9 +393,9 @@ export default function ConfiguracionRolesPage({ initialTab }: { initialTab?: 'r
       descripcion: nuevoPkgDescripcion.trim() || 'Paquete personalizado configurado desde administración.',
       precioContado: Number(nuevoPkgPrecioContado) || 0,
       precioCuotas: Number(nuevoPkgPrecioCuotas) || 0,
-      cuotasSugeridas: Number(nuevoPkgCuotas) || 1,
-      creditosDiplomados: Number(nuevoPkgCreditosDip) || 1,
-      creditosCursos: Number(nuevoPkgCreditosCur) || 0,
+      cuotasSugeridas: Math.max(1, Number(nuevoPkgCuotas) || 1),
+      creditosDiplomados: Math.max(0, Number.isFinite(Number(nuevoPkgCreditosDip)) ? Number(nuevoPkgCreditosDip) : 0),
+      creditosCursos: Math.max(0, Number.isFinite(Number(nuevoPkgCreditosCur)) ? Number(nuevoPkgCreditosCur) : 0),
       duracionMeses: Math.max(1, Number(nuevoPkgDuracionMeses) || 12),
       diplomadosRenovables: Boolean(nuevoPkgDiplomadosRenovables),
       incluyeModulares: Boolean(nuevoPkgIncluyeModulares),
@@ -432,6 +432,8 @@ export default function ConfiguracionRolesPage({ initialTab }: { initialTab?: 'r
       setNuevoPkgDescripcion('');
       setNuevoPkgPrecioContado(0);
       setNuevoPkgPrecioCuotas(0);
+      setNuevoPkgCreditosDip(1);
+      setNuevoPkgCreditosCur(3);
       setNuevoPkgDuracionMeses(12);
       setNuevoPkgDiplomadosRenovables(false);
       setNuevoPkgIncluyeModulares(true);
@@ -1094,194 +1096,204 @@ export default function ConfiguracionRolesPage({ initialTab }: { initialTab?: 'r
 
       {/* Modal para Crear Nuevo Paquete Personalizado */}
       {mostrarModalNuevoPaquete && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200">
-          <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-lg w-full p-6 sm:p-8 shadow-2xl relative">
-            <h3 className="text-xl font-black text-slate-900 dark:text-white mb-2">
-              Crear Nuevo Paquete Personalizado
-            </h3>
-            <p className="text-xs text-slate-500 mb-6">
-              Configura un paquete para becas especiales, ventas corporativas o convenios empresariales.
-            </p>
+        <div
+          onClick={() => setMostrarModalNuevoPaquete(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-lg w-full shadow-2xl relative max-h-[90vh] flex flex-col overflow-hidden"
+          >
+            <div className="px-6 pt-6 pb-4 sm:px-8 sm:pt-7 border-b border-slate-100 dark:border-slate-800 shrink-0">
+              <h3 className="text-xl font-black text-slate-900 dark:text-white mb-1">
+                Crear nuevo paquete personalizado
+              </h3>
+              <p className="text-xs text-slate-500">
+                Configura un paquete para becas especiales, ventas corporativas o convenios empresariales.
+              </p>
+            </div>
 
-            <form onSubmit={handleCrearNuevoPaquete} className="space-y-4">
-              <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Código Identificador * (Ej: BECA, CORPORATIVO_CHINALCO)
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="Ej: BECA"
-                  value={nuevoPkgId}
-                  onChange={(e) => setNuevoPkgId(e.target.value.toUpperCase())}
-                  className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-bold font-mono uppercase"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Nombre descriptivo *
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="Ej: Beca de Excelencia 100%"
-                  value={nuevoPkgNombre}
-                  onChange={(e) => setNuevoPkgNombre(e.target.value)}
-                  className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-semibold"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Descripción breve
-                </label>
-                <input
-                  type="text"
-                  placeholder="Ej: Acceso a 1 diplomado y 2 cursos para estudiantes destacados."
-                  value={nuevoPkgDescripcion}
-                  onChange={(e) => setNuevoPkgDescripcion(e.target.value)}
-                  className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
+            <form onSubmit={handleCrearNuevoPaquete} className="flex flex-col flex-1 min-h-0">
+              <div className="p-6 sm:px-8 space-y-4 overflow-y-auto flex-1 min-h-0">
                 <div>
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Precio Contado (S/)
+                    Código identificador * (Ej: BECA, CORPORATIVO_CHINALCO)
                   </label>
                   <input
-                    type="number"
-                    value={nuevoPkgPrecioContado}
-                    onChange={(e) => setNuevoPkgPrecioContado(Number(e.target.value))}
-                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-bold"
+                    type="text"
+                    required
+                    placeholder="Ej: BECA"
+                    value={nuevoPkgId}
+                    onChange={(e) => setNuevoPkgId(e.target.value.toUpperCase())}
+                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-bold font-mono uppercase"
                   />
                 </div>
 
                 <div>
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Cuotas Sugeridas
+                    Nombre descriptivo *
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="Ej: Beca de excelencia 100%"
+                    value={nuevoPkgNombre}
+                    onChange={(e) => setNuevoPkgNombre(e.target.value)}
+                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-semibold"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    Descripción breve
+                  </label>
+                  <input
+                    type="text"
+                    placeholder="Ej: Acceso a 1 diplomado y 2 cursos para estudiantes destacados."
+                    value={nuevoPkgDescripcion}
+                    onChange={(e) => setNuevoPkgDescripcion(e.target.value)}
+                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs"
+                  />
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                      Precio contado (S/)
+                    </label>
+                    <input
+                      type="number"
+                      value={nuevoPkgPrecioContado}
+                      onChange={(e) => setNuevoPkgPrecioContado(Number(e.target.value))}
+                      className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-bold"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                      Cuotas sugeridas
+                    </label>
+                    <input
+                      type="number"
+                      min={1}
+                      max={6}
+                      value={nuevoPkgCuotas}
+                      onChange={(e) => setNuevoPkgCuotas(Number(e.target.value))}
+                      className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-bold"
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-4">
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                      Créditos diplomados
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={nuevoPkgCreditosDip}
+                      onChange={(e) => setNuevoPkgCreditosDip(Number(e.target.value))}
+                      className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-bold"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                      Créditos cursos libres
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      value={nuevoPkgCreditosCur}
+                      onChange={(e) => setNuevoPkgCreditosCur(Number(e.target.value))}
+                      className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-bold"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                    Duración predeterminada de acceso (meses)
                   </label>
                   <input
                     type="number"
                     min={1}
-                    max={6}
-                    value={nuevoPkgCuotas}
-                    onChange={(e) => setNuevoPkgCuotas(Number(e.target.value))}
+                    value={nuevoPkgDuracionMeses}
+                    onChange={(e) => setNuevoPkgDuracionMeses(Math.max(1, Number(e.target.value) || 1))}
                     className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-bold"
                   />
                 </div>
-              </div>
 
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Créditos Diplomados
+                {/* Checkboxes de beneficios */}
+                <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
+                  <label className="flex items-center gap-2 font-bold text-purple-700 dark:text-purple-300 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={nuevoPkgDiplomadosRenovables}
+                      onChange={(e) => setNuevoPkgDiplomadosRenovables(e.target.checked)}
+                      className="rounded text-purple-600"
+                    />
+                    <span>Créditos de diplomados renovables (tipo ilimitado)</span>
                   </label>
-                  <input
-                    type="number"
-                    min={0}
-                    value={nuevoPkgCreditosDip}
-                    onChange={(e) => setNuevoPkgCreditosDip(Number(e.target.value))}
-                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-bold"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Créditos Cursos Libres
+                  <label className="flex items-center gap-2 font-bold text-indigo-700 dark:text-indigo-300 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={nuevoPkgIncluyeModulares}
+                      onChange={(e) => setNuevoPkgIncluyeModulares(e.target.checked)}
+                      className="rounded text-indigo-600"
+                    />
+                    <span>Incluye certificados modulares (desmarca para solo diploma general)</span>
                   </label>
-                  <input
-                    type="number"
-                    min={0}
-                    value={nuevoPkgCreditosCur}
-                    onChange={(e) => setNuevoPkgCreditosCur(Number(e.target.value))}
-                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-bold"
-                  />
+                  <label className="flex items-center gap-2 font-medium cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={nuevoPkgCertCip}
+                      onChange={(e) => setNuevoPkgCertCip(e.target.checked)}
+                      className="rounded text-indigo-600"
+                    />
+                    <span>Certificación CIP incluida</span>
+                  </label>
+                  <label className="flex items-center gap-2 font-medium cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={nuevoPkgCertInternacional}
+                      onChange={(e) => setNuevoPkgCertInternacional(e.target.checked)}
+                      className="rounded text-indigo-600"
+                    />
+                    <span>Certificación internacional</span>
+                  </label>
+                  <label className="flex items-center gap-2 font-medium cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={nuevoPkgBolsaRegular}
+                      onChange={(e) => setNuevoPkgBolsaRegular(e.target.checked)}
+                      className="rounded text-emerald-600"
+                    />
+                    <span>Bolsa de trabajo regular</span>
+                  </label>
+                  <label className="flex items-center gap-2 font-medium cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={nuevoPkgBolsaExclusiva}
+                      onChange={(e) => setNuevoPkgBolsaExclusiva(e.target.checked)}
+                      className="rounded text-emerald-600"
+                    />
+                    <span>Bolsa de trabajo exclusiva</span>
+                  </label>
+                  <label className="flex items-center gap-2 font-medium cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={nuevoPkgDreambuilder}
+                      onChange={(e) => setNuevoPkgDreambuilder(e.target.checked)}
+                      className="rounded text-violet-600"
+                    />
+                    <span>Portal Dreambuilder</span>
+                  </label>
                 </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                  Duración predeterminada de acceso (meses)
-                </label>
-                <input
-                  type="number"
-                  min={1}
-                  value={nuevoPkgDuracionMeses}
-                  onChange={(e) => setNuevoPkgDuracionMeses(Math.max(1, Number(e.target.value) || 1))}
-                  className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-bold"
-                />
-              </div>
-
-              {/* Checkboxes de beneficios */}
-              <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
-                <label className="flex items-center gap-2 font-bold text-purple-700 dark:text-purple-300 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={nuevoPkgDiplomadosRenovables}
-                    onChange={(e) => setNuevoPkgDiplomadosRenovables(e.target.checked)}
-                    className="rounded text-purple-600"
-                  />
-                  <span>Créditos de diplomados renovables (tipo Ilimitado)</span>
-                </label>
-                <label className="flex items-center gap-2 font-bold text-indigo-700 dark:text-indigo-300 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={nuevoPkgIncluyeModulares}
-                    onChange={(e) => setNuevoPkgIncluyeModulares(e.target.checked)}
-                    className="rounded text-indigo-600"
-                  />
-                  <span>Incluye certificados modulares (desmarca para solo diploma general)</span>
-                </label>
-                <label className="flex items-center gap-2 font-medium cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={nuevoPkgCertCip}
-                    onChange={(e) => setNuevoPkgCertCip(e.target.checked)}
-                    className="rounded text-indigo-600"
-                  />
-                  <span>Certificación CIP Incluida</span>
-                </label>
-                <label className="flex items-center gap-2 font-medium cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={nuevoPkgCertInternacional}
-                    onChange={(e) => setNuevoPkgCertInternacional(e.target.checked)}
-                    className="rounded text-indigo-600"
-                  />
-                  <span>Certificación Internacional</span>
-                </label>
-                <label className="flex items-center gap-2 font-medium cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={nuevoPkgBolsaRegular}
-                    onChange={(e) => setNuevoPkgBolsaRegular(e.target.checked)}
-                    className="rounded text-emerald-600"
-                  />
-                  <span>Bolsa de Trabajo Regular</span>
-                </label>
-                <label className="flex items-center gap-2 font-medium cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={nuevoPkgBolsaExclusiva}
-                    onChange={(e) => setNuevoPkgBolsaExclusiva(e.target.checked)}
-                    className="rounded text-emerald-600"
-                  />
-                  <span>Bolsa de Trabajo Exclusiva</span>
-                </label>
-                <label className="flex items-center gap-2 font-medium cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={nuevoPkgDreambuilder}
-                    onChange={(e) => setNuevoPkgDreambuilder(e.target.checked)}
-                    className="rounded text-violet-600"
-                  />
-                  <span>Portal Dreambuilder</span>
-                </label>
-              </div>
-
-              <div className="flex justify-end gap-3 pt-4 border-t border-slate-100 dark:border-slate-800">
+              <div className="flex justify-end gap-3 px-6 py-4 sm:px-8 border-t border-slate-100 dark:border-slate-800 shrink-0 bg-white dark:bg-slate-900">
                 <button
                   type="button"
                   onClick={() => setMostrarModalNuevoPaquete(false)}
@@ -1293,7 +1305,7 @@ export default function ConfiguracionRolesPage({ initialTab }: { initialTab?: 'r
                   type="submit"
                   className="bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2 rounded-xl text-xs font-bold shadow-md cursor-pointer"
                 >
-                  Guardar y Habilitar Paquete
+                  Guardar y habilitar paquete
                 </button>
               </div>
             </form>

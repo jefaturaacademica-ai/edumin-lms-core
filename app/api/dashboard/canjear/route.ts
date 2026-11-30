@@ -86,7 +86,10 @@ export async function POST(request: Request) {
       diplomadosConsumidos: diplomadosActuales.length,
       cursosConsumidos: filtrarCursosReales(cursosPerfilActuales).length,
       creditosExtraDiplomados: cuposActuales.diplomados.adicionales,
-      creditosExtraCursos: cuposActuales.cursos.adicionales
+      creditosExtraCursos: cuposActuales.cursos.adicionales,
+      diplomadosRenovables: pkgCfg?.diplomadosRenovables,
+      creditosDiplomadosBase: pkgCfg?.creditosDiplomados,
+      creditosCursosBase: pkgCfg?.creditosCursos,
     });
 
     const esCurso = tipo === 'CURSO';
@@ -183,7 +186,10 @@ export async function POST(request: Request) {
         diplomadosConsumidos: diplomadosActuales.length,
         cursosConsumidos: filtrarCursosReales(cursosNuevos).length,
         creditosExtraDiplomados: cuposActuales.diplomados.adicionales,
-        creditosExtraCursos: cuposActuales.cursos.adicionales
+        creditosExtraCursos: cuposActuales.cursos.adicionales,
+        diplomadosRenovables: pkgCfg?.diplomadosRenovables,
+        creditosDiplomadosBase: pkgCfg?.creditosDiplomados,
+        creditosCursosBase: pkgCfg?.creditosCursos,
       });
 
       return NextResponse.json({
@@ -312,7 +318,10 @@ export async function POST(request: Request) {
       diplomadosConsumidos: diplomadosNuevos.length,
       cursosConsumidos: filtrarCursosReales(cursosNuevos).length,
       creditosExtraDiplomados: cuposActuales.diplomados.adicionales,
-      creditosExtraCursos: cuposActuales.cursos.adicionales
+      creditosExtraCursos: cuposActuales.cursos.adicionales,
+      diplomadosRenovables: pkgCfg?.diplomadosRenovables,
+      creditosDiplomadosBase: pkgCfg?.creditosDiplomados,
+      creditosCursosBase: pkgCfg?.creditosCursos,
     });
 
     return NextResponse.json({

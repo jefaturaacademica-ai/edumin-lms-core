@@ -1289,7 +1289,7 @@ function CertificadosContent() {
                               </span>
                             )}
                           </div>
-                          <h3 title={limpiarTituloDiplomado(dip.titulo)} className={`text-sm font-bold uppercase leading-snug line-clamp-2 min-h-[2.45rem] ${esOscuro ? 'text-white' : 'text-slate-900'}`}>
+                          <h3 title={limpiarTituloDiplomado(dip.titulo)} className={`text-sm font-bold uppercase leading-snug text-balance line-clamp-2 min-h-[2.45rem] ${esOscuro ? 'text-white' : 'text-slate-900'}`}>
                             {limpiarTituloDiplomado(dip.titulo)}
                           </h3>
                           <div className={`text-[11px] space-y-1 ${esOscuro ? 'text-slate-400' : 'text-slate-500'}`}>
@@ -1372,7 +1372,7 @@ function CertificadosContent() {
                               </span>
                             )}
                           </div>
-                          <h3 title={limpiarTituloDiplomado(dip.titulo)} className={`text-sm font-bold uppercase leading-snug line-clamp-2 min-h-[2.45rem] ${esOscuro ? 'text-white' : 'text-slate-900'}`}>
+                          <h3 title={limpiarTituloDiplomado(dip.titulo)} className={`text-sm font-bold uppercase leading-snug text-balance line-clamp-2 min-h-[2.45rem] ${esOscuro ? 'text-white' : 'text-slate-900'}`}>
                             {limpiarTituloDiplomado(dip.titulo)}
                           </h3>
                           <div className={`text-[11px] space-y-1 ${esOscuro ? 'text-slate-400' : 'text-slate-500'}`}>
@@ -1415,7 +1415,7 @@ function CertificadosContent() {
                           {dip.modularesAprobados} / {dip.modularesTotales} módulos
                         </span>
                       </div>
-                      <h3 title={limpiarTituloDiplomado(dip.titulo)} className={`text-sm font-bold uppercase leading-snug line-clamp-2 min-h-[2.45rem] ${esOscuro ? 'text-white' : 'text-slate-900'}`}>
+                      <h3 title={limpiarTituloDiplomado(dip.titulo)} className={`text-sm font-bold uppercase leading-snug text-balance line-clamp-2 min-h-[2.45rem] ${esOscuro ? 'text-white' : 'text-slate-900'}`}>
                         {limpiarTituloDiplomado(dip.titulo)}
                       </h3>
                       
@@ -1579,7 +1579,7 @@ function CertificadosContent() {
                                     )}
                                   </div>
 
-                                  <h3 title={cert.modulo} className={`text-sm font-bold uppercase leading-snug line-clamp-2 min-h-[2.45rem] ${esOscuro ? 'text-white' : 'text-slate-900'}`}>
+                                  <h3 title={cert.modulo} className={`text-sm font-bold uppercase leading-snug text-balance line-clamp-2 min-h-[2.45rem] ${esOscuro ? 'text-white' : 'text-slate-900'}`}>
                                     {cert.modulo}
                                   </h3>
 
@@ -1747,7 +1747,7 @@ function CertificadosContent() {
                               </span>
                             )}
                           </div>
-                          <h3 title={curso.titulo} className={`text-sm font-bold uppercase leading-snug line-clamp-2 min-h-[2.45rem] ${esOscuro ? 'text-white' : 'text-slate-900'}`}>
+                          <h3 title={curso.titulo} className={`text-sm font-bold uppercase leading-snug text-balance line-clamp-2 min-h-[2.45rem] ${esOscuro ? 'text-white' : 'text-slate-900'}`}>
                             {curso.titulo}
                           </h3>
 
@@ -1849,7 +1849,7 @@ function CertificadosContent() {
                       </span>
                     )}
                   </div>
-                  <h3 className={`text-sm font-bold uppercase leading-snug line-clamp-2 min-h-[2.45rem] ${esOscuro ? 'text-white' : 'text-slate-900'}`}>
+                  <h3 className={`text-sm font-bold uppercase leading-snug text-balance line-clamp-2 min-h-[2.45rem] ${esOscuro ? 'text-white' : 'text-slate-900'}`}>
                     Colegio de Ingenieros del Perú (CIP)
                   </h3>
                   <p className={`text-xs leading-relaxed ${esOscuro ? 'text-slate-400' : 'text-slate-600'}`}>
@@ -1903,7 +1903,7 @@ function CertificadosContent() {
                       </span>
                     )}
                   </div>
-                  <h3 className={`text-sm font-bold uppercase leading-snug line-clamp-2 min-h-[2.45rem] ${esOscuro ? 'text-white' : 'text-slate-900'}`}>
+                  <h3 className={`text-sm font-bold uppercase leading-snug text-balance line-clamp-2 min-h-[2.45rem] ${esOscuro ? 'text-white' : 'text-slate-900'}`}>
                     San Ignacio University (Miami, FL)
                   </h3>
                   <p className={`text-xs leading-relaxed ${esOscuro ? 'text-slate-400' : 'text-slate-600'}`}>
@@ -1953,7 +1953,7 @@ function CertificadosContent() {
                         <CheckCircle2 className="size-3 text-emerald-600 dark:text-emerald-400" /> Habilitado
                       </span>
                     </div>
-                    <h3 className={`text-sm font-bold uppercase leading-snug line-clamp-2 min-h-[2.45rem] ${esOscuro ? 'text-white' : 'text-slate-900'}`}>
+                    <h3 className={`text-sm font-bold uppercase leading-snug text-balance line-clamp-2 min-h-[2.45rem] ${esOscuro ? 'text-white' : 'text-slate-900'}`}>
                       Programa Dreambuilder (Thunderbird School)
                     </h3>
                     <p className={`text-xs leading-relaxed ${esOscuro ? 'text-slate-400' : 'text-slate-600'}`}>

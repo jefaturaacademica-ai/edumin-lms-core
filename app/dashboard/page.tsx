@@ -251,7 +251,11 @@ export default async function DashboardPage() {
   const tieneDeudaVencida = estadoDeuda.tieneDeudaVencida;
 
   // Cálculos de Créditos EDUMIN centralizados con `profiles.cupos_creditos` y estado real de pagos
-  const cupos = parseCuposCreditosFromProfile(safeProfile);
+  const cupos = parseCuposCreditosFromProfile(safeProfile, configPaqueteActual ? {
+    diplomadosRenovables: configPaqueteActual.diplomadosRenovables,
+    creditosDiplomadosBase: configPaqueteActual.creditosDiplomados,
+    creditosCursosBase: configPaqueteActual.creditosCursos,
+  } : undefined);
   const paymentState = derivePaymentStateForCredits({
     pagos: pagosReales,
     profile: safeProfile,
@@ -266,6 +270,9 @@ export default async function DashboardPage() {
     cursosConsumidos: filtrarCursosReales(parsedCursos).length,
     creditosExtraDiplomados: cupos.diplomados.adicionales,
     creditosExtraCursos: cupos.cursos.adicionales,
+    diplomadosRenovables: configPaqueteActual?.diplomadosRenovables,
+    creditosDiplomadosBase: configPaqueteActual?.creditosDiplomados,
+    creditosCursosBase: configPaqueteActual?.creditosCursos,
   });
 
   // Motor Financiero Dinámico (solo montos reales de Supabase; 0 si no existen pagos registrados)

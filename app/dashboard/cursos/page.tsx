@@ -504,22 +504,38 @@ export default function CursosPage() {
             {/* GRILLA DE CURSOS FILTRADOS POR LA PÍLDORA SELECCIONADA */}
             {cursosMatriculadosMostrar.length === 0 ? (
               <div className={`rounded-3xl p-8 sm:p-10 text-center border shadow-sm ${esOscuro ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'}`}>
-                <div className="size-14 mx-auto rounded-2xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-500 grid place-items-center mb-4">
-                  <ShoppingBag className="size-7" />
+                <div className={`size-14 mx-auto rounded-2xl border grid place-items-center mb-4 ${
+                  filtroEstadoMatriculados === 'progreso'
+                    ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-500'
+                    : 'bg-indigo-500/10 border-indigo-500/20 text-indigo-500'
+                }`}>
+                  {filtroEstadoMatriculados === 'progreso' ? <Award className="size-7" /> : <CheckCircle2 className="size-7" />}
                 </div>
                 <h3 className={`text-lg sm:text-xl font-bold text-balance ${esOscuro ? 'text-white' : 'text-slate-900'}`}>
-                  {filtroEstadoMatriculados === 'progreso' ? '¡Has avanzado en todos tus cursos!' : 'Aún no cuentas con cursos completados'}
+                  {filtroEstadoMatriculados === 'progreso' ? '¡Has completado todos tus cursos!' : 'Aún no cuentas con cursos completados'}
                 </h3>
                 <p className={`mt-2 max-w-md mx-auto text-xs sm:text-sm leading-relaxed text-balance ${esOscuro ? 'text-slate-400' : 'text-slate-500'}`}>
-                  Explora nuestra oferta oficial con cursos de alta especialización y adquiere un nuevo programa para potenciar tu perfil profesional.
+                  {filtroEstadoMatriculados === 'progreso'
+                    ? 'Explora nuestra oferta oficial con cursos de alta especialización y adquiere un nuevo programa para potenciar tu perfil profesional.'
+                    : 'Cuando completes todas las sesiones y apruebes la evaluación de un curso, aparecerá aquí.'}
                 </p>
                 <div className="mt-6 flex justify-center gap-3">
-                  <Link
-                    href="/dashboard/canjear?tab=cursos"
-                    className="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold px-5 py-3 rounded-xl transition shadow-sm inline-flex items-center gap-2 cursor-pointer"
-                  >
-                    <ShoppingBag className="size-4" /> Explorar catálogo
-                  </Link>
+                  {filtroEstadoMatriculados === 'progreso' ? (
+                    <Link
+                      href="/dashboard/canjear?tab=cursos"
+                      className="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold px-5 py-3 rounded-xl transition shadow-sm inline-flex items-center gap-2 cursor-pointer"
+                    >
+                      <Sparkles className="size-4" /> Explorar catálogo
+                    </Link>
+                  ) : (
+                    <button
+                      type="button"
+                      onClick={() => setFiltroEstadoMatriculados('progreso')}
+                      className="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold px-5 py-3 rounded-xl transition shadow-sm inline-flex items-center gap-2 cursor-pointer"
+                    >
+                      <Clock className="size-4" /> Ver cursos en progreso
+                    </button>
+                  )}
                 </div>
               </div>
             ) : (
@@ -816,12 +832,12 @@ export default function CursosPage() {
               <h3 className="text-xl font-bold">
                 {creditosCursosDisponibles > 0 
                   ? `Tienes ${creditosCursosDisponibles} ${creditosCursosDisponibles === 1 ? 'curso disponible' : 'cursos disponibles'} para canjear`
-                  : '¿Deseas adquirir más cursos de especialización?'}
+                  : '¿Deseas adquirir más cursos de alta especialización?'}
               </h3>
               <p className="text-xs text-slate-300">
                 {creditosCursosDisponibles > 0
-                  ? 'Explora el catálogo oficial de los 76 cursos de especialización y elige el que impulse tu crecimiento profesional.'
-                  : 'Amplía tu paquete adquiriendo nuevos créditos de cursos de alta especialización para continuar tu ruta de aprendizaje.'}
+                  ? 'Explora el catálogo oficial de cursos de alta especialización y elige tu próximo programa sin costo adicional.'
+                  : 'Amplía tu paquete adquiriendo nuevos créditos de cursos de alta especialización para potenciar tu perfil profesional.'}
               </p>
             </div>
             
@@ -830,7 +846,11 @@ export default function CursosPage() {
               className="bg-indigo-600 hover:bg-indigo-500 text-white font-bold px-6 py-3.5 rounded-2xl transition-all shadow-lg shadow-indigo-600/30 flex items-center gap-2 text-sm shrink-0 cursor-pointer"
             >
               <ShoppingBag className="w-4 h-4" />
-              <span>{creditosCursosDisponibles > 0 ? 'Canjear mis cursos' : 'Adquirir más cursos'}</span>
+              <span>
+                {creditosCursosDisponibles > 0
+                  ? (creditosCursosDisponibles === 1 ? 'Canjear mi curso' : 'Canjear mis cursos')
+                  : 'Adquirir más cursos'}
+              </span>
               <ArrowRight className="w-4 h-4" />
             </Link>
           </div>

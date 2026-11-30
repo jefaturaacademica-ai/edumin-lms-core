@@ -381,8 +381,8 @@ export function parseCuposCreditosFromProfile(
       : Math.max(0, Number(existing.diplomados?.canjeados ?? 0));
 
     // Regla de renovación automática de diplomados en bloques sucesivos (ej. ILIMITADO o paquetes con diplomadosRenovables)
-    const bloqueBase = Math.max(1, Number(options?.creditosDiplomadosBase ?? (pkg === 'ILIMITADO' ? 3 : defaultDip)));
-    if (esRenovable && canjeadosDip >= bloqueBase) {
+    const bloqueBase = Math.max(0, Number(options?.creditosDiplomadosBase ?? (pkg === 'ILIMITADO' ? 3 : defaultDip)));
+    if (esRenovable && bloqueBase > 0 && canjeadosDip >= bloqueBase) {
       const tramosExtras = Math.floor((canjeadosDip - bloqueBase) / bloqueBase) + 1;
       asignadosDip = Math.max(asignadosDip, bloqueBase + tramosExtras * bloqueBase);
     }
@@ -405,8 +405,8 @@ export function parseCuposCreditosFromProfile(
   }
 
   let fallbackDip = Math.max(0, Number(profile?.cupos_diplomados ?? defaultDip));
-  const bloqueBaseFallback = Math.max(1, Number(options?.creditosDiplomadosBase ?? (pkg === 'ILIMITADO' ? 3 : defaultDip)));
-  if (esRenovable && parsedDipCount >= bloqueBaseFallback) {
+  const bloqueBaseFallback = Math.max(0, Number(options?.creditosDiplomadosBase ?? (pkg === 'ILIMITADO' ? 3 : defaultDip)));
+  if (esRenovable && bloqueBaseFallback > 0 && parsedDipCount >= bloqueBaseFallback) {
     const tramosExtras = Math.floor((parsedDipCount - bloqueBaseFallback) / bloqueBaseFallback) + 1;
     fallbackDip = Math.max(fallbackDip, bloqueBaseFallback + tramosExtras * bloqueBaseFallback);
   }
