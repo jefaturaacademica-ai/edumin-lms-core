@@ -426,9 +426,9 @@ export default function PerfilEstudiante() {
                   <span className="size-1.5 rounded-full bg-emerald-400 animate-pulse shrink-0" />
                   <span>Estudiante</span>
                 </span>
-                {paqueteContratado && (
+                {(perfil?.paquete_nombre || paqueteContratado) && (
                   <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold text-indigo-300 bg-indigo-500/15 rounded-md border border-indigo-500/25">
-                    <span>{paqueteContratado}</span>
+                    <span>{perfil?.paquete_nombre || paqueteContratado}</span>
                   </span>
                 )}
               </div>
@@ -595,7 +595,10 @@ export default function PerfilEstudiante() {
               <div 
                 className={`w-full border rounded-xl px-4 py-3 cursor-default select-text font-medium min-h-[48px] flex items-center ${esOscuro ? 'bg-slate-950/60 border-slate-800 text-slate-200' : 'bg-slate-50 border-slate-200 text-slate-700'}`}
               >
-                <span>{formatearFechaSlash(perfil?.fecha_nacimiento) || 'No registrada'}</span>
+                <span>{(() => {
+                  const f = formatearFechaSlash(perfil?.fecha_nacimiento);
+                  return f && f !== '-' ? f : 'No registrado';
+                })()}</span>
               </div>
             </div>
 

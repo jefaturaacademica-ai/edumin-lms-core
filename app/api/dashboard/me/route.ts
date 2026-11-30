@@ -606,6 +606,7 @@ export async function GET() {
         cuotas_pagadas: paymentState.cuotasPagadas,
         cuotas_totales: paymentState.cuotasTotales,
         tipo_pago: paymentState.tipoPago,
+        paquete_nombre: effectivePkgCfg?.nombre || profile.paquete_adquirido || null,
         diplomados_json,
         cursos_json
       },

@@ -54,6 +54,7 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
   const [busqueda, setBusqueda] = useState('');
   const [filtroEstado, setFiltroEstado] = useState('todos');
   const [filtroRiesgo, setFiltroRiesgo] = useState('todos');
+  const [filtroPaquete, setFiltroPaquete] = useState('todos');
   
   // Modal Ficha 360°
   const [alumnoSeleccionado, setAlumnoSeleccionado] = useState<EstudianteCompleto | null>(null);
@@ -366,6 +367,7 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
   const [nuevoMontoTotal, setNuevoMontoTotal] = useState(540);
   const [nuevoMontoCuota, setNuevoMontoCuota] = useState(180);
   const [nuevoDiplomado1, setNuevoDiplomado1] = useState(DIPLOMADOS_EDUMIN[0]);
+  const [nuevoCursoDefectoId, setNuevoCursoDefectoId] = useState('');
   const [guardandoNuevo, setGuardandoNuevo] = useState(false);
   const [mensajeNuevo, setMensajeNuevo] = useState<{ texto: string; tipo: 'exito' | 'error' } | null>(null);
 
@@ -419,6 +421,12 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
       precioCuotas: 540,
       cuotasSugeridas: 3
     };
+
+    if ('cursoPorDefecto' in def && def.cursoPorDefecto?.id) {
+      setNuevoCursoDefectoId(def.cursoPorDefecto.id);
+    } else {
+      setNuevoCursoDefectoId('');
+    }
 
     const precioBase = nuevoTipoPago === 'CONTADO' ? def.precioContado : def.precioCuotas;
     setNuevoMontoTotal(precioBase);
@@ -503,6 +511,10 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
 
     try {
       const defPaquete = paquetesDisponibles[nuevoPaquete] || PAQUETES_DEFAULT[nuevoPaquete];
+      const esSoloCursos = Number(defPaquete?.creditosDiplomados ?? 1) === 0;
+      const cursoSeleccionado = esSoloCursos && nuevoCursoDefectoId
+        ? (catalogoFull || []).find((c: any) => String(c.id || c.codigo) === nuevoCursoDefectoId)
+        : null;
 
       const res = await fetch('/api/admin/estudiantes', {
         method: 'POST',
@@ -521,7 +533,14 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
           cuotas_totales: nuevoCuotasTotales,
           monto_total: nuevoMontoTotal,
           monto_cuota: nuevoMontoCuota,
-          diplomado_1: nuevoDiplomado1,
+          diplomado_1: esSoloCursos ? null : nuevoDiplomado1,
+          curso_por_defecto: cursoSeleccionado
+            ? {
+                id: String(cursoSeleccionado.id || cursoSeleccionado.codigo),
+                codigo: cursoSeleccionado.codigo ? String(cursoSeleccionado.codigo) : undefined,
+                titulo: String(cursoSeleccionado.titulo || cursoSeleccionado.nombre).trim(),
+              }
+            : null,
           cupos_diplomados_personalizados: defPaquete?.creditosDiplomados,
           cupos_cursos_personalizados: defPaquete?.creditosCursos
         })
@@ -746,8 +765,10 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
 
     const coincideEstado = filtroEstado === 'todos' || est.estado === filtroEstado;
     const coincideRiesgo = filtroRiesgo === 'todos' || est.nivel_riesgo_churn === filtroRiesgo;
+    const paqueteEst = String(est.paquete_adquirido || 'COMPLETO').toUpperCase().trim();
+    const coincidePaquete = filtroPaquete === 'todos' || paqueteEst === filtroPaquete;
 
-    return coincideBusqueda && coincideEstado && coincideRiesgo;
+    return coincideBusqueda && coincideEstado && coincideRiesgo && coincidePaquete;
   });
 
   return (
@@ -836,7 +857,7 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
             <div className="space-y-6">
               {/* Filtros de búsqueda */}
               <div className="bg-white dark:bg-slate-900 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm grid grid-cols-1 sm:grid-cols-12 gap-4">
-                <div className="sm:col-span-6 relative">
+                <div className="sm:col-span-4 relative">
                   <span className="absolute inset-y-0 left-0 flex items-center pl-3.5 pointer-events-none text-slate-400">
                     <Search className="size-4" />
                   </span>
@@ -847,6 +868,21 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
                     onChange={(e) => setBusqueda(e.target.value)}
                     className="w-full pl-10 pr-4 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-600 text-slate-900 dark:text-slate-100"
                   />
+                </div>
+
+                <div className="sm:col-span-3">
+                  <select
+                    value={filtroPaquete}
+                    onChange={(e) => setFiltroPaquete(e.target.value)}
+                    className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-semibold text-slate-800 dark:text-slate-200"
+                  >
+                    <option value="todos">Todos los paquetes</option>
+                    {Object.values(paquetesDisponibles).map((pkg) => (
+                      <option key={pkg.id} value={String(pkg.id).toUpperCase()}>
+                        {pkg.nombre || pkg.id}
+                      </option>
+                    ))}
+                  </select>
                 </div>
 
                 <div className="sm:col-span-3">
@@ -863,7 +899,7 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
                   </select>
                 </div>
 
-                <div className="sm:col-span-3">
+                <div className="sm:col-span-2">
                   <select
                     value={filtroRiesgo}
                     onChange={(e) => setFiltroRiesgo(e.target.value)}
@@ -1236,33 +1272,73 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
                     })}
                   </div>
 
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                      Diplomado inicial de ingreso (elegido en ventas) *
-                    </label>
-                    <div className="relative">
-                      <BookOpen className="w-4 h-4 text-slate-400 absolute left-3 top-3 pointer-events-none" />
-                      <select
-                        value={nuevoDiplomado1}
-                        onChange={(e) => setNuevoDiplomado1(e.target.value)}
-                        className="w-full pl-9 pr-3 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-semibold text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-600"
-                      >
-                        {(() => {
-                          const dipsCatalogo = (catalogoFull || [])
-                            .filter((d: any) => d && (d.tipo === 'diplomado' || String(d.codigo || d.id || '').toUpperCase().startsWith('DIP-')))
-                            .map((d: any) => String(d.titulo || d.nombre || '').trim().toUpperCase())
-                            .filter(Boolean);
-                          const opciones = dipsCatalogo.length > 0 ? dipsCatalogo : DIPLOMADOS_EDUMIN;
-                          return opciones.map((dip, idx) => (
-                            <option key={idx} value={dip}>{dip}</option>
-                          ));
-                        })()}
-                      </select>
-                    </div>
-                    <p className="text-[11px] text-slate-400 mt-1">
-                      Este diplomado consumirá el primer crédito de diplomado asignado. Los créditos de cursos libres quedarán disponibles para que el alumno se autogestione desde su módulo de canje.
-                    </p>
-                  </div>
+                  {(() => {
+                    const defPaqActual = paquetesDisponibles[nuevoPaquete] || PAQUETES_DEFAULT[nuevoPaquete];
+                    const esSoloCursos = Number(defPaqActual?.creditosDiplomados ?? 1) === 0;
+                    if (esSoloCursos) {
+                      const cursosOpc = (catalogoFull || []).filter(
+                        (c: any) =>
+                          c &&
+                          c.tipo === 'curso' &&
+                          !String(c.codigo || '').toUpperCase().startsWith('TAL-') &&
+                          !String(c.codigo || '').toUpperCase().startsWith('DIP-')
+                      );
+                      return (
+                        <div>
+                          <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                            Curso inicial de ingreso (paquete solo de cursos)
+                          </label>
+                          <div className="relative">
+                            <BookOpen className="w-4 h-4 text-slate-400 absolute left-3 top-3 pointer-events-none" />
+                            <select
+                              value={nuevoCursoDefectoId}
+                              onChange={(e) => setNuevoCursoDefectoId(e.target.value)}
+                              className="w-full pl-9 pr-3 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-semibold text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-600"
+                            >
+                              <option value="">Sin curso inicial (el alumno lo canjeará desde su portal)</option>
+                              {cursosOpc.map((c: any) => (
+                                <option key={String(c.id || c.codigo)} value={String(c.id || c.codigo)}>
+                                  {String(c.titulo || c.nombre).trim()}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                          <p className="text-[11px] text-slate-400 mt-1">
+                            Si seleccionas un curso inicial, consumirá 1 crédito de curso al crear el estudiante.
+                          </p>
+                        </div>
+                      );
+                    }
+                    return (
+                      <div>
+                        <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                          Diplomado inicial de ingreso (elegido en ventas) *
+                        </label>
+                        <div className="relative">
+                          <BookOpen className="w-4 h-4 text-slate-400 absolute left-3 top-3 pointer-events-none" />
+                          <select
+                            value={nuevoDiplomado1}
+                            onChange={(e) => setNuevoDiplomado1(e.target.value)}
+                            className="w-full pl-9 pr-3 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-semibold text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-600"
+                          >
+                            {(() => {
+                              const dipsCatalogo = (catalogoFull || [])
+                                .filter((d: any) => d && (d.tipo === 'diplomado' || String(d.codigo || d.id || '').toUpperCase().startsWith('DIP-')))
+                                .map((d: any) => String(d.titulo || d.nombre || '').trim().toUpperCase())
+                                .filter(Boolean);
+                              const opciones = dipsCatalogo.length > 0 ? dipsCatalogo : DIPLOMADOS_EDUMIN;
+                              return opciones.map((dip, idx) => (
+                                <option key={idx} value={dip}>{dip}</option>
+                              ));
+                            })()}
+                          </select>
+                        </div>
+                        <p className="text-[11px] text-slate-400 mt-1">
+                          Este diplomado consumirá el primer crédito de diplomado asignado. Los créditos de cursos libres quedarán disponibles para que el alumno se autogestione desde su módulo de canje.
+                        </p>
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 {/* Sección 3: Modalidad financiera y cuotas */}

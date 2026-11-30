@@ -1181,6 +1181,7 @@ export async function POST(request: Request) {
       monto_total, 
       monto_cuota, 
       diplomado_1,
+      curso_por_defecto,
       cupos_diplomados_personalizados,
       cupos_cursos_personalizados
     } = body;
@@ -1238,71 +1239,97 @@ export async function POST(request: Request) {
       studentId = authUser.user.id;
     }
 
-    // 3. Preparar diplomado inicial usando el título oficial sin prefijo redundante
-    const rawDipTitulo = String(diplomado_1 || 'DERECHO MINERO').trim();
-    const dipData = getDiplomadoByTitleOrSlug(rawDipTitulo);
-    const dipTitulo = dipData?.titulo || rawDipTitulo.replace(/^DIPLOMADO EN\s+/i, '').trim().toUpperCase();
-    const modulosList = dipData?.modulos && dipData.modulos.length > 0
-      ? dipData.modulos.map((m: any, mIdx: number) => {
-          const modCod = m.codigo || `MÓDULO ${(mIdx + 1).toString().padStart(2, '0')}`;
-          return {
-            id: modCod,
-            codigo: modCod,
-            nombre: m.nombre || modCod,
-            nota: 0,
-            completado: false
-          };
-        })
-      : [
-          { id: 'MÓDULO 01', codigo: 'MÓDULO 01', nombre: `MÓDULO 01 DE ${dipTitulo}`, nota: 0, completado: false },
-          { id: 'MÓDULO 02', codigo: 'MÓDULO 02', nombre: `MÓDULO 02 DE ${dipTitulo}`, nota: 0, completado: false },
-          { id: 'MÓDULO 03', codigo: 'MÓDULO 03', nombre: `MÓDULO 03 DE ${dipTitulo}`, nota: 0, completado: false }
-        ];
-
-    const diplomadosJson = [
-      {
-        id: dipData?.slug || dipTitulo.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
-        slug: dipData?.slug || dipTitulo.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
-        titulo: dipTitulo,
-        avance: 0,
-        modulos: modulosList
-      }
-    ];
-
-    const diplomadosSerialized = `DIPLOMADOS_LIST|${JSON.stringify(diplomadosJson)}`;
-
-    // Taller de regalo asignado según el diplomado matriculado
-    const tallerRegalo = obtenerTallerParaDiplomado(dipTitulo);
-    const cursosJson = [
-      {
-        id: tallerRegalo.id,
-        codigo: tallerRegalo.codigo,
-        titulo: tallerRegalo.titulo,
-        avance: 0,
-        nota: 0,
-        completado: false,
-        categoria: tallerRegalo.categoria,
-        duracion: tallerRegalo.duracion,
-        horas: tallerRegalo.horas,
-        tipo: 'TALLER',
-        esRegalo: true
-      }
-    ];
-    const cursosSerialized = `CURSOS_LIST|${JSON.stringify(cursosJson)}`;
-
     const paqueteInput = (paquete_adquirido || 'COMPLETO').toUpperCase().trim();
     const paqueteFinal = paqueteInput || 'COMPLETO';
 
+    const { obtenerConfiguracionPaquetes } = await import('@/lib/services/paquetesService');
+    const paquetesMap = await obtenerConfiguracionPaquetes().catch(() => ({} as Record<string, any>));
+    const pkgConfig = paquetesMap[paqueteFinal];
+
     const esContado = tipo_pago === 'CONTADO';
-    const numCuotasTotales = esContado ? 1 : Number(cuotas_totales || (paqueteInput === 'ILIMITADO' ? 5 : 3));
-    const montoTotalNum = Number(monto_total || (paqueteInput === 'ILIMITADO' ? 1500 : (paqueteInput === 'FULL' ? 900 : 540)));
+    const numCuotasTotales = esContado ? 1 : Number(cuotas_totales || pkgConfig?.cuotasSugeridas || (paqueteInput === 'ILIMITADO' ? 5 : 3));
+    const montoTotalNum = Number(monto_total ?? pkgConfig?.precioContado ?? (paqueteInput === 'ILIMITADO' ? 1500 : (paqueteInput === 'FULL' ? 900 : 540)));
     const montoCuotaNum = esContado 
       ? montoTotalNum 
       : Number(monto_cuota || (paqueteInput === 'ILIMITADO' ? 300 : 180));
 
     // Determinar cupos según el paquete elegido
-    const cuposDiplomadosFinal = Number(cupos_diplomados_personalizados ?? (paqueteInput === 'ILIMITADO' ? 3 : 1));
-    const cuposCursosFinal = Number(cupos_cursos_personalizados ?? (paqueteInput === 'ILIMITADO' ? 15 : (paqueteInput === 'FULL' ? 5 : 3)));
+    const cuposDiplomadosFinal = Number(cupos_diplomados_personalizados ?? pkgConfig?.creditosDiplomados ?? (paqueteInput === 'ILIMITADO' ? 3 : 1));
+    const cuposCursosFinal = Number(cupos_cursos_personalizados ?? pkgConfig?.creditosCursos ?? (paqueteInput === 'ILIMITADO' ? 15 : (paqueteInput === 'FULL' ? 5 : 3)));
+    const esSoloCursos = cuposDiplomadosFinal === 0;
+
+    let diplomadosJson: any[] = [];
+    let cursosJson: any[] = [];
+
+    if (esSoloCursos) {
+      const cursoDef = curso_por_defecto || pkgConfig?.cursoPorDefecto;
+      if (cursoDef && cursoDef.id && cursoDef.titulo) {
+        cursosJson = [
+          {
+            id: String(cursoDef.id),
+            codigo: String(cursoDef.codigo || cursoDef.id),
+            titulo: String(cursoDef.titulo).trim(),
+            avance: 0,
+            nota: 0,
+            completado: false,
+            tipo: 'CURSO',
+          },
+        ];
+      }
+    } else {
+      // 3. Preparar diplomado inicial usando el título oficial sin prefijo redundante
+      const rawDipTitulo = String(diplomado_1 || 'DERECHO MINERO').trim();
+      const dipData = getDiplomadoByTitleOrSlug(rawDipTitulo);
+      const dipTitulo = dipData?.titulo || rawDipTitulo.replace(/^DIPLOMADO EN\s+/i, '').trim().toUpperCase();
+      const modulosList = dipData?.modulos && dipData.modulos.length > 0
+        ? dipData.modulos.map((m: any, mIdx: number) => {
+            const modCod = m.codigo || `MÓDULO ${(mIdx + 1).toString().padStart(2, '0')}`;
+            return {
+              id: modCod,
+              codigo: modCod,
+              nombre: m.nombre || modCod,
+              nota: 0,
+              completado: false
+            };
+          })
+        : [
+            { id: 'MÓDULO 01', codigo: 'MÓDULO 01', nombre: `MÓDULO 01 DE ${dipTitulo}`, nota: 0, completado: false },
+            { id: 'MÓDULO 02', codigo: 'MÓDULO 02', nombre: `MÓDULO 02 DE ${dipTitulo}`, nota: 0, completado: false },
+            { id: 'MÓDULO 03', codigo: 'MÓDULO 03', nombre: `MÓDULO 03 DE ${dipTitulo}`, nota: 0, completado: false }
+          ];
+
+      diplomadosJson = [
+        {
+          id: dipData?.slug || dipTitulo.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+          slug: dipData?.slug || dipTitulo.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+          titulo: dipTitulo,
+          avance: 0,
+          modulos: modulosList
+        }
+      ];
+
+      // Taller de regalo asignado según el diplomado matriculado
+      const tallerRegalo = obtenerTallerParaDiplomado(dipTitulo);
+      cursosJson = [
+        {
+          id: tallerRegalo.id,
+          codigo: tallerRegalo.codigo,
+          titulo: tallerRegalo.titulo,
+          avance: 0,
+          nota: 0,
+          completado: false,
+          categoria: tallerRegalo.categoria,
+          duracion: tallerRegalo.duracion,
+          horas: tallerRegalo.horas,
+          tipo: 'TALLER',
+          esRegalo: true
+        }
+      ];
+    }
+
+    const diplomadosSerialized = `DIPLOMADOS_LIST|${JSON.stringify(diplomadosJson)}`;
+    const cursosSerialized = `CURSOS_LIST|${JSON.stringify(cursosJson)}`;
+    const cursosCanjeadosInicial = esSoloCursos ? cursosJson.length : 0;
 
     // 4. Insertar en profiles usando `roles` y `cupos_creditos` JSONB
     const insertPayload: Record<string, any> = {
@@ -1318,7 +1345,7 @@ export async function POST(request: Request) {
       cuotas_pagadas: 1,
       cupos_creditos: {
         diplomados: { asignados: cuposDiplomadosFinal, adicionales: 0, canjeados: diplomadosJson.length },
-        cursos: { asignados: cuposCursosFinal, adicionales: 0, canjeados: 0 },
+        cursos: { asignados: cuposCursosFinal, adicionales: 0, canjeados: cursosCanjeadosInicial },
         compras_directas: []
       },
       diplomados: diplomadosSerialized,
@@ -1393,28 +1420,34 @@ export async function POST(request: Request) {
       console.error('Advertencia insertando pago:', pagErr);
     }
 
-    // 5.1. Registrar matrículas iniciales de Diplomado y Taller de Regalo
+    // 5.1. Registrar matrículas iniciales (Diplomado + Taller de Regalo, o Curso inicial para paquetes solo de cursos)
     try {
-      await admin.from('matriculas').insert([
-        {
+      const matriculasIniciales: any[] = [];
+      for (const dip of diplomadosJson) {
+        matriculasIniciales.push({
           profile_id: studentId,
           dni_ce: normalizedDni,
-          item_id: dipData?.slug || dipTitulo.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+          item_id: dip.slug || dip.id,
           tipo: 'DIPLOMADO',
-          titulo: dipTitulo,
+          titulo: dip.titulo,
           avance_porcentaje: 0,
           estado: 'EN_CURSO'
-        },
-        {
+        });
+      }
+      for (const cur of cursosJson) {
+        matriculasIniciales.push({
           profile_id: studentId,
           dni_ce: normalizedDni,
-          item_id: tallerRegalo.id,
-          tipo: 'TALLER',
-          titulo: tallerRegalo.titulo,
+          item_id: cur.id,
+          tipo: cur.tipo === 'TALLER' ? 'TALLER' : 'CURSO',
+          titulo: cur.titulo,
           avance_porcentaje: 0,
           estado: 'EN_CURSO'
-        }
-      ]);
+        });
+      }
+      if (matriculasIniciales.length > 0) {
+        await admin.from('matriculas').insert(matriculasIniciales);
+      }
     } catch (matErr) {
       console.warn('Advertencia insertando en matriculas:', matErr);
     }
@@ -1431,7 +1464,8 @@ export async function POST(request: Request) {
           email: normalizedEmail,
           paquete: paqueteInput,
           tipo_pago: esContado ? 'CONTADO' : 'CUOTAS',
-          diplomado_1: dipTitulo,
+          diplomado_1: diplomadosJson[0]?.titulo || null,
+          curso_inicial: cursosJson[0]?.titulo || null,
           fecha_nacimiento: fecha_nacimiento || null
         }
       });

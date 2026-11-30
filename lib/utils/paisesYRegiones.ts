@@ -84,7 +84,7 @@ export function formatearCelularGuardar(dialCode: string, numero: string): strin
 export function formatearCelularVisual(rawCelular?: string | null): string {
   if (!rawCelular) return 'No registrado';
   const str = String(rawCelular).trim();
-  if (!str) return 'No registrado';
+  if (!str || str === '-') return 'No registrado';
   const { dialCode, numero } = parsearCelular(str);
   if (!numero) return str;
   return `${dialCode} ${numero}`;
@@ -99,7 +99,7 @@ export function parsearResidencia(rawResidencia?: string | null): {
   departamento: string;
   ciudad: string;
 } {
-  if (!rawResidencia || rawResidencia.trim() === '') {
+  if (!rawResidencia || rawResidencia.trim() === '' || rawResidencia.trim() === '-') {
     return { pais: '', departamento: '', ciudad: '' };
   }
 

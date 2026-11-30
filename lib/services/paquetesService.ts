@@ -28,6 +28,7 @@ function rowToPaquete(row: any): PaqueteDefinicion {
     dreambuilder: row.dreambuilder !== false,
     esPersonalizado: Boolean(row.es_personalizado),
     colorTag: String(row.color_tag || (row.es_personalizado ? 'emerald' : 'indigo')),
+    ...(row.curso_por_defecto ? { cursoPorDefecto: row.curso_por_defecto } : {}),
   };
 }
 
@@ -74,6 +75,27 @@ export async function obtenerConfiguracionPaquetes(): Promise<Record<string, Paq
       const dict: Record<string, PaqueteDefinicion> = {};
       for (const r of rows) {
         dict[r.id] = rowToPaquete(r);
+      }
+      // Enriquecer con campos extendidos (como cursoPorDefecto) desde el último respaldo de audit_logs o JSON local
+      try {
+        const { data: auditData } = await admin
+          .from('audit_logs')
+          .select('detalles')
+          .eq('accion', 'CONFIGURACION_PAQUETES')
+          .order('created_at', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+
+        const extraPaquetes = auditData?.detalles?.paquetes;
+        if (extraPaquetes && typeof extraPaquetes === 'object') {
+          for (const id of Object.keys(dict)) {
+            if (!dict[id].cursoPorDefecto && extraPaquetes[id]?.cursoPorDefecto) {
+              dict[id].cursoPorDefecto = extraPaquetes[id].cursoPorDefecto;
+            }
+          }
+        }
+      } catch {
+        // Ignorar si audit_logs no está disponible
       }
       return dict;
     }

@@ -54,6 +54,8 @@ export default function ConfiguracionRolesPage({ initialTab }: { initialTab?: 'r
   const [nuevoPkgBolsaRegular, setNuevoPkgBolsaRegular] = useState(true);
   const [nuevoPkgBolsaExclusiva, setNuevoPkgBolsaExclusiva] = useState(false);
   const [nuevoPkgDreambuilder, setNuevoPkgDreambuilder] = useState(true);
+  const [nuevoPkgCursoDefectoId, setNuevoPkgCursoDefectoId] = useState('');
+  const [cursosCatalogo, setCursosCatalogo] = useState<Array<{ id: string; codigo?: string; titulo: string }>>([]);
 
   // Configuración de bienvenida para el Dashboard de estudiantes
   const [bienvenidaPlantilla, setBienvenidaPlantilla] = useState('¡Hola, {nombre}, bienvenido a tu portal de especialización ejecutiva!');
@@ -71,7 +73,31 @@ export default function ConfiguracionRolesPage({ initialTab }: { initialTab?: 'r
     cargarConfigRoles();
     cargarConfigPaquetes();
     cargarConfigBienvenida();
+    cargarCursosCatalogo();
   }, []);
+
+  const cargarCursosCatalogo = async () => {
+    try {
+      const res = await fetch('/api/admin/catalogo');
+      if (res.ok) {
+        const data = await res.json();
+        const lista = Array.isArray(data.cursosEspecializacion)
+          ? data.cursosEspecializacion
+          : (Array.isArray(data.cursos) ? data.cursos : []);
+        setCursosCatalogo(
+          lista
+            .filter((c: any) => c && (c.id || c.codigo) && (c.titulo || c.nombre))
+            .map((c: any) => ({
+              id: String(c.id || c.codigo),
+              codigo: c.codigo ? String(c.codigo) : undefined,
+              titulo: String(c.titulo || c.nombre).trim(),
+            }))
+        );
+      }
+    } catch (e) {
+      console.error('Error cargando catálogo de cursos:', e);
+    }
+  };
 
   const cargarConfigBienvenida = async () => {
     try {
@@ -387,6 +413,12 @@ export default function ConfiguracionRolesPage({ initialTab }: { initialTab?: 'r
       return;
     }
 
+    const dipNum = Math.max(0, Number.isFinite(Number(nuevoPkgCreditosDip)) ? Number(nuevoPkgCreditosDip) : 0);
+    const curNum = Math.max(0, Number.isFinite(Number(nuevoPkgCreditosCur)) ? Number(nuevoPkgCreditosCur) : 0);
+    const cursoDefObj = dipNum === 0 && curNum > 0 && nuevoPkgCursoDefectoId
+      ? cursosCatalogo.find((c) => c.id === nuevoPkgCursoDefectoId) || null
+      : null;
+
     const nuevoPaquete: PaqueteDefinicion = {
       id: cleanId,
       nombre: nuevoPkgNombre.trim() || `Paquete ${cleanId}`,
@@ -394,8 +426,8 @@ export default function ConfiguracionRolesPage({ initialTab }: { initialTab?: 'r
       precioContado: Number(nuevoPkgPrecioContado) || 0,
       precioCuotas: Number(nuevoPkgPrecioCuotas) || 0,
       cuotasSugeridas: Math.max(1, Number(nuevoPkgCuotas) || 1),
-      creditosDiplomados: Math.max(0, Number.isFinite(Number(nuevoPkgCreditosDip)) ? Number(nuevoPkgCreditosDip) : 0),
-      creditosCursos: Math.max(0, Number.isFinite(Number(nuevoPkgCreditosCur)) ? Number(nuevoPkgCreditosCur) : 0),
+      creditosDiplomados: dipNum,
+      creditosCursos: curNum,
       duracionMeses: Math.max(1, Number(nuevoPkgDuracionMeses) || 12),
       diplomadosRenovables: Boolean(nuevoPkgDiplomadosRenovables),
       incluyeModulares: Boolean(nuevoPkgIncluyeModulares),
@@ -405,7 +437,8 @@ export default function ConfiguracionRolesPage({ initialTab }: { initialTab?: 'r
       bolsaTrabajoExclusiva: Boolean(nuevoPkgBolsaExclusiva),
       dreambuilder: Boolean(nuevoPkgDreambuilder),
       esPersonalizado: true,
-      colorTag: 'emerald'
+      colorTag: 'emerald',
+      ...(cursoDefObj ? { cursoPorDefecto: cursoDefObj } : {}),
     };
 
     const updated = {
@@ -437,6 +470,7 @@ export default function ConfiguracionRolesPage({ initialTab }: { initialTab?: 'r
       setNuevoPkgDuracionMeses(12);
       setNuevoPkgDiplomadosRenovables(false);
       setNuevoPkgIncluyeModulares(true);
+      setNuevoPkgCursoDefectoId('');
 
       setMensajeExito(`¡Paquete ${cleanId} creado y guardado con éxito!`);
       setTimeout(() => setMensajeExito(null), 4000);
@@ -838,6 +872,32 @@ export default function ConfiguracionRolesPage({ initialTab }: { initialTab?: 'r
                             />
                           </div>
 
+                          {pkg.creditosDiplomados === 0 && pkg.creditosCursos > 0 && (
+                            <div className="pt-1 space-y-1">
+                              <span className="block text-slate-600 dark:text-slate-300 font-bold">
+                                Curso por defecto (solo cursos):
+                              </span>
+                              <select
+                                value={pkg.cursoPorDefecto?.id || ''}
+                                onChange={(e) => {
+                                  const selected = cursosCatalogo.find((c) => c.id === e.target.value) || null;
+                                  setPaquetesConfig({
+                                    ...paquetesConfig,
+                                    [pkg.id]: { ...pkg, cursoPorDefecto: selected }
+                                  });
+                                }}
+                                className="w-full px-2.5 py-1.5 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 rounded-lg text-[11px] font-semibold text-slate-800 dark:text-slate-200"
+                              >
+                                <option value="">Sin curso por defecto (el alumno elige)</option>
+                                {cursosCatalogo.map((c) => (
+                                  <option key={c.id} value={c.id}>
+                                    {c.titulo}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                          )}
+
                           <div className="flex justify-between items-center">
                             <span className="text-slate-600 dark:text-slate-300 font-bold">Duración de acceso (meses):</span>
                             <input 
@@ -1224,6 +1284,26 @@ export default function ConfiguracionRolesPage({ initialTab }: { initialTab?: 'r
                     className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-bold"
                   />
                 </div>
+
+                {Number(nuevoPkgCreditosDip) === 0 && Number(nuevoPkgCreditosCur) > 0 && (
+                  <div>
+                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                      Curso por defecto (paquete solo de cursos)
+                    </label>
+                    <select
+                      value={nuevoPkgCursoDefectoId}
+                      onChange={(e) => setNuevoPkgCursoDefectoId(e.target.value)}
+                      className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-semibold text-slate-800 dark:text-slate-200"
+                    >
+                      <option value="">Sin curso por defecto (el alumno elige)</option>
+                      {cursosCatalogo.map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.titulo}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
 
                 {/* Checkboxes de beneficios */}
                 <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">

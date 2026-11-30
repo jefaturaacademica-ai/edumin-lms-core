@@ -17,6 +17,11 @@ export interface PaqueteDefinicion {
   dreambuilder?: boolean; // Portal Dreambuilder (los 3 por defecto)
   esPersonalizado?: boolean;
   colorTag?: string; // ej: 'indigo', 'amber', 'purple', 'emerald'
+  cursoPorDefecto?: {
+    id: string;
+    codigo?: string;
+    titulo: string;
+  } | null;
 }
 
 export const PAQUETES_DEFAULT: Record<string, PaqueteDefinicion> = {
