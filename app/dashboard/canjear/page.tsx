@@ -478,7 +478,7 @@ export default function CanjearBeneficiosPage() {
   };
 
   if (loading) {
-    return <DashboardLoader minHeight="min-h-screen" />;
+    return <DashboardLoader />;
   }
 
   return (

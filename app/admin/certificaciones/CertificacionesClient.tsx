@@ -2462,10 +2462,16 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                                 centroVY = Math.max(0, Number(((100 - qrPct) / 2).toFixed(3)));
                               }
 
+                              const actualXCm = Number(pctToCmX(getXAnclajePct(elementoSeleccionado, act)).toFixed(2));
+                              const centroHAnchorPct = getXAnclajePct(elementoSeleccionado, { ...act, x: centroHX, alineacion: 'center' });
+                              const centroHCm = Number(pctToCmX(centroHAnchorPct).toFixed(2));
                               const estaCentradoH =
-                                Math.abs((act.x ?? 0) - centroHX) <= 0.08 &&
+                                actualXCm === centroHCm &&
                                 (elementoSeleccionado === 'qr' || act.alineacion === 'center');
-                              const estaCentradoV = Math.abs((act.y ?? 0) - centroVY) <= 0.08;
+
+                              const actualYCm = Number(pctToCmY(act.y ?? 0).toFixed(2));
+                              const centroVCm = Number(pctToCmY(centroVY).toFixed(2));
+                              const estaCentradoV = actualYCm === centroVCm;
 
                               return (
                                 <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">

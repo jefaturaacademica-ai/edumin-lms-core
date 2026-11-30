@@ -219,7 +219,7 @@ function ReproductorContent() {
   };
 
   if (loading || !diplomadoObj) {
-    return <DashboardLoader minHeight="min-h-screen" />;
+    return <DashboardLoader />;
   }
 
   return (
@@ -608,7 +608,7 @@ function ReproductorContent() {
 
 export default function DerechoMineroReproductorPage() {
   return (
-    <Suspense fallback={<DashboardLoader minHeight="min-h-screen" />}>
+    <Suspense fallback={<DashboardLoader />}>
       <ReproductorContent />
     </Suspense>
   );

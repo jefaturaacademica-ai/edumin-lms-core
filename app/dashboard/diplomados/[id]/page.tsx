@@ -1484,7 +1484,7 @@ export default function ReproductorClasesPage() {
   };
 
   if (loading || !claseActual || !parteActiva) {
-    return <DashboardLoader minHeight="min-h-screen" />;
+    return <DashboardLoader />;
   }
 
   const moduloActualObj = diplomadoActual.modulos.find((m: any) => m.id === moduloActivo) || diplomadoActual.modulos[0];

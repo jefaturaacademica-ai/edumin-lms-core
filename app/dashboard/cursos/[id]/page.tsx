@@ -990,7 +990,7 @@ export default function ReproductorCursoPage() {
   };
 
   if (loading || !temaActual || !parteActiva) {
-    return <DashboardLoader minHeight="min-h-screen" />;
+    return <DashboardLoader />;
   }
 
   const esTaller = cursoEstructurado.titulo.toUpperCase().includes('TALLER') || (cursoCatalogo?.tipo || '').toLowerCase().includes('taller');

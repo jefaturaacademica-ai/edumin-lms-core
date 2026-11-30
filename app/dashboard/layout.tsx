@@ -263,7 +263,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
         className="flex-1 flex flex-col overflow-hidden min-w-0 bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 transition-colors duration-200"
         suppressHydrationWarning
       >
-        <div className="flex-1 min-h-0 overflow-y-auto">
+        <div className="flex-1 min-h-0 overflow-y-auto flex flex-col">
           {children}
         </div>
       </div>
