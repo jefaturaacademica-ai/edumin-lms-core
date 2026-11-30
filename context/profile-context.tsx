@@ -129,8 +129,22 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
         setEstadoDeuda(null);
         limpiarSesionLocal();
       }
-    } catch (e) {
-      console.error('Error al cargar perfil desde Supabase en ProfileProvider:', e);
+    } catch (e: any) {
+      const msg = String(e?.message || '');
+      if (msg.includes('HTTP 401') || msg.includes('HTTP 404')) {
+        console.warn('Sesión o perfil no disponible en ProfileProvider:', msg);
+        setFotoPerfil(null);
+        setNombres('');
+        setApellidos('');
+        setDni('');
+        setPaqueteContratado('');
+        setRole('ESTUDIANTE');
+        setTieneDeudaVencida(false);
+        setEstadoDeuda(null);
+        limpiarSesionLocal();
+      } else {
+        console.error('Error al cargar perfil desde Supabase en ProfileProvider:', e);
+      }
     } finally {
       setCargando(false);
     }

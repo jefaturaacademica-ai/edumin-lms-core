@@ -418,7 +418,7 @@ export async function GET() {
 
     const admin = createAdminClient();
 
-    // 1. Obtener Perfil del estudiante (por ID o por Email)
+    // 1. Obtener Perfil del estudiante (por ID, Email o documento en metadata)
     let { data: profile } = await admin
       .from('profiles')
       .select('*')
@@ -429,13 +429,40 @@ export async function GET() {
       const { data: pByEmail } = await admin
         .from('profiles')
         .select('*')
-        .eq('email', user.email)
+        .ilike('email', user.email.trim())
         .maybeSingle();
       profile = pByEmail;
     }
 
     if (!profile) {
-      return NextResponse.json({ error: 'Perfil de estudiante no encontrado en Supabase.' }, { status: 404 });
+      const metaDoc = String(
+        user.user_metadata?.numero_documento ||
+        user.user_metadata?.dni_ce ||
+        user.user_metadata?.dni ||
+        ''
+      ).trim();
+      if (metaDoc) {
+        const { data: pByDoc } = await admin
+          .from('profiles')
+          .select('*')
+          .eq('numero_documento', metaDoc)
+          .maybeSingle();
+        profile = pByDoc;
+      }
+    }
+
+    if (!profile) {
+      return NextResponse.json({
+        user,
+        profile: null,
+        pagos: [],
+        rawPagos: [],
+        matriculas: [],
+        solicitudes: [],
+        releasedCredits: 0,
+        availableCredits: 0,
+        eduminCredits: null
+      });
     }
 
     const docNum = profile.numero_documento || profile.dni_ce || '';
