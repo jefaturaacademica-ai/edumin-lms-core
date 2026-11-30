@@ -132,7 +132,7 @@ function ControlPasoNumero({
         <input
           type="number"
           value={Number(valor.toFixed(precision))}
-          step={paso}
+          step={precision >= 2 ? 0.01 : paso}
           min={min}
           max={max}
           onKeyDown={(e) => {
@@ -361,10 +361,10 @@ export default function CertificacionesAdminPage() {
   const anchoHojaCm = editorOrientacion === 'vertical' ? 21.0 : 29.7;
   const altoHojaCm = editorOrientacion === 'vertical' ? 29.7 : 21.0;
 
-  const pctToCmX = (pct: number) => Number(((pct / 100) * anchoHojaCm).toFixed(1));
-  const cmToPctX = (cm: number) => Number(Math.max(0, Math.min(100, (cm / anchoHojaCm) * 100)).toFixed(1));
-  const pctToCmY = (pct: number) => Number(((pct / 100) * altoHojaCm).toFixed(1));
-  const cmToPctY = (cm: number) => Number(Math.max(0, Math.min(100, (cm / altoHojaCm) * 100)).toFixed(1));
+  const pctToCmX = (pct: number) => Number(((pct / 100) * anchoHojaCm).toFixed(2));
+  const cmToPctX = (cm: number) => Number(Math.max(0, Math.min(100, (cm / anchoHojaCm) * 100)).toFixed(3));
+  const pctToCmY = (pct: number) => Number(((pct / 100) * altoHojaCm).toFixed(2));
+  const cmToPctY = (cm: number) => Number(Math.max(0, Math.min(100, (cm / altoHojaCm) * 100)).toFixed(3));
 
   const getAnchoCm = (el: PosicionElemento, defecto: number = 25.0) => {
     if (el.anchoMaximoCm) return el.anchoMaximoCm;
@@ -2346,7 +2346,7 @@ export default function CertificacionesAdminPage() {
                                   max={anchoHojaCm}
                                   paso={0.1}
                                   unidad="cm"
-                                  precision={1}
+                                  precision={2}
                                   ancho="w-14"
                                   alCambiar={(nuevoCm) => actualizarPosicionElemento(elementoSeleccionado, { x: cmToPctX(nuevoCm) })}
                                 />
@@ -2363,7 +2363,7 @@ export default function CertificacionesAdminPage() {
                                   max={altoHojaCm}
                                   paso={0.1}
                                   unidad="cm"
-                                  precision={1}
+                                  precision={2}
                                   ancho="w-14"
                                   alCambiar={(nuevoCm) => actualizarPosicionElemento(elementoSeleccionado, { y: cmToPctY(nuevoCm) })}
                                 />
