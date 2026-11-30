@@ -1,11 +1,15 @@
 import { NextResponse } from 'next/server';
-import { createAdminClient } from '@/lib/supabase/admin';
+import { requireAdminSession } from '@/lib/utils/modelosCertificados';
 
 export const runtime = 'nodejs';
 
 export async function POST(request: Request) {
   try {
-    const admin = createAdminClient();
+    const auth = await requireAdminSession();
+    if (!auth.ok) {
+      return NextResponse.json({ error: auth.error }, { status: auth.status });
+    }
+    const { admin } = auth;
 
     // 1. Asegurar existencia de bucket público 'certificados'
     const { data: buckets } = await admin.storage.listBuckets();

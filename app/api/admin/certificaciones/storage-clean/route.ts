@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { obtenerModelosCertificados } from '@/lib/utils/modelosCertificados';
 
 export const runtime = 'nodejs';
 
@@ -45,25 +46,16 @@ export async function POST() {
       console.warn('Error leyendo certificaciones para depuración:', e);
     }
 
-    // b) Modelos activos en audit_logs o tabla modelos_certificados
+    // b) Modelos activos en tabla modelos_certificados (o audit_logs durante transición)
     try {
-      const { data: logData } = await admin
-        .from('audit_logs')
-        .select('detalles')
-        .eq('accion', 'CONFIG_MODELOS_CERTIFICADOS')
-        .order('created_at', { ascending: false })
-        .limit(1)
-        .maybeSingle();
-
-      if (logData?.detalles?.modelos && Array.isArray(logData.detalles.modelos)) {
-        logData.detalles.modelos.forEach((m: any) => {
-          if (m.imagenFondoUrl) {
-            urlsProtegidas.add(m.imagenFondoUrl);
-            const fileNameOnly = m.imagenFondoUrl.split('/').pop()?.split('?')[0];
-            if (fileNameOnly) urlsProtegidas.add(fileNameOnly);
-          }
-        });
-      }
+      const { modelos } = await obtenerModelosCertificados(admin);
+      modelos.forEach((m: any) => {
+        if (m.imagenFondoUrl) {
+          urlsProtegidas.add(m.imagenFondoUrl);
+          const fileNameOnly = m.imagenFondoUrl.split('/').pop()?.split('?')[0];
+          if (fileNameOnly) urlsProtegidas.add(fileNameOnly);
+        }
+      });
     } catch (e) {
       console.warn('Error leyendo modelos para depuración:', e);
     }

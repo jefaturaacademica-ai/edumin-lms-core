@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { parseDiplomadosFromProfile, parseCursosFromProfile } from '@/lib/utils/profileParser';
 import { generarCodigoUnicoCertificado, formatearNombreCertificado, normalizarCodigoCertificado, capitalizarPalabras, formatearHorasModulo } from '@/lib/utils/certificateUtils';
+import { obtenerModelosCertificados } from '@/lib/utils/modelosCertificados';
 
 export async function GET(request?: Request) {
   try {
@@ -83,24 +84,8 @@ export async function GET(request?: Request) {
       try {
         let modelosConfig: any[] = [];
         try {
-          const { data: tableModelos, error: tErr } = await admin
-            .from('modelos_certificados')
-            .select('*')
-            .order('created_at', { ascending: false });
-          if (!tErr && Array.isArray(tableModelos) && tableModelos.length > 0) {
-            modelosConfig = tableModelos;
-          } else {
-            const { data: logData } = await admin
-              .from('audit_logs')
-              .select('detalles')
-              .eq('accion', 'CONFIG_MODELOS_CERTIFICADOS')
-              .order('created_at', { ascending: false })
-              .limit(1)
-              .maybeSingle();
-            if (logData?.detalles?.modelos && Array.isArray(logData.detalles.modelos)) {
-              modelosConfig = logData.detalles.modelos;
-            }
-          }
+          const { modelos } = await obtenerModelosCertificados(admin);
+          modelosConfig = modelos;
         } catch {
           // Ignorar fallback de modelos
         }
