@@ -254,6 +254,7 @@ export async function POST(request: Request) {
     });
 
     for (const [codDip, mMap] of modulosPorDip.entries()) {
+      if (!codDip.startsWith('DIP-')) continue;
       const modulosArr = Array.from(mMap.values());
       await admin.from('diplomados_y_cursos').update({ modulos: modulosArr }).eq('codigo', codDip);
     }
