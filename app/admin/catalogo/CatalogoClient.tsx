@@ -648,7 +648,7 @@ export default function CatalogoAdminPage({ initialTab }: { initialTab?: 'diplom
         f.Diplomado,
         f.Modulo,
         f.NombreModulo || f.Modulo || '',
-        f.Docente,
+        f.Docente || '',
         f.Tema,
         f.Sesion,
         f.VideoUrl || '',

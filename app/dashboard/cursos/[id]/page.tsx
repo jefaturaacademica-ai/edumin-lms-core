@@ -392,7 +392,7 @@ export default function ReproductorCursoPage() {
     if (leccionesTabla && leccionesTabla.length > 0) {
       const temasMap = new Map<string, LeccionRow[]>();
       let tituloOficial = leccionesTabla[0].Diplomado || cursoCatalogo?.titulo || fallback.titulo;
-      let docenteOficial = leccionesTabla[0].Docente || cursoCatalogo?.docente || '';
+      let docenteOficial = cursoCatalogo?.docente || leccionesTabla[0].Docente || '';
 
       leccionesTabla.forEach(f => {
         const r = normalizeLeccionRow(f);

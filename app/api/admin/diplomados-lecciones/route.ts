@@ -260,9 +260,9 @@ export async function POST(request: Request) {
 
     const filasNormalizadas = rawFilas.map((r: any, idx: number) => {
       const norm = normalizeLeccionRow(r);
-      const { NombreModulo: _omitted, ...sinNombreModulo } = norm as any;
+      const { NombreModulo: _omittedMod, Docente: _omittedDoc, ...sinColumnasRedundantes } = norm as any;
       return {
-        ...sinNombreModulo,
+        ...sinColumnasRedundantes,
         orden: norm.orden || idx + 1
       };
     });

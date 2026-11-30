@@ -9,7 +9,7 @@ export interface LeccionRow {
   Diplomado: string;
   Modulo: string;
   NombreModulo?: string;
-  Docente: string;
+  Docente?: string;
   Tema: string;
   Sesion: string;
   VideoUrl?: string | null;
@@ -135,7 +135,6 @@ export function generarFilasMaestrasIniciales(): LeccionRow[] {
             CodigoDiplomado: codigoDip,
             Diplomado: tituloDip,
             Modulo: codigoMod,
-            Docente: docenteMod,
             Tema: temaFormateado,
             Sesion: sesionTitulo,
             VideoUrl: driveVideo || null,
@@ -167,7 +166,6 @@ export function generarFilasMaestrasIniciales(): LeccionRow[] {
           CodigoDiplomado: codigoDip,
           Diplomado: tituloDip,
           Modulo: codigoMod,
-          Docente: docenteMod,
           Tema: '⭐ CLASE ADICIONAL',
           Sesion: caTitulo,
           VideoUrl: driveVideo || null,
@@ -417,7 +415,6 @@ export function convertirModulosALeccionRows(codigoDiplomado: string, tituloDipl
           CodigoDiplomado: codigoDiplomado,
           Diplomado: tituloDiplomado,
           Modulo: codigoMod,
-          Docente: docenteMod,
           Tema: tituloTema,
           Sesion: sesion,
           VideoUrl: videoUrl || null,
@@ -450,7 +447,6 @@ export function convertirModulosALeccionRows(codigoDiplomado: string, tituloDipl
           CodigoDiplomado: codigoDiplomado,
           Diplomado: tituloDiplomado,
           Modulo: codigoMod,
-          Docente: docenteMod,
           Tema: '⭐ CLASE ADICIONAL',
           Sesion: sesion,
           VideoUrl: videoUrl || null,
