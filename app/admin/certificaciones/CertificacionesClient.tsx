@@ -9,7 +9,7 @@ import {
   Edit3, Trash2, LayoutTemplate, Palette, BookmarkCheck, Upload, Image as ImageIcon,
   ArrowLeft, FileCheck, Building2, Bell, Loader2,
   Sliders, Move, AlignCenter, AlignLeft, AlignRight, RotateCcw, ChevronUp, ChevronDown, ChevronLeft, ChevronRight,
-  Shuffle, Type, Bold, Italic, Underline
+  Shuffle, Type, Bold, Italic, Underline, Save
 } from 'lucide-react';
 import AdminSidebar from '@/components/admin/admin-sidebar';
 import { useTabSlug } from '@/lib/hooks/useTabSlug';
@@ -248,37 +248,8 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
   const [nuevoExternoNotificar, setNuevoExternoNotificar] = useState(true);
   const [nuevoExternoArchivo, setNuevoExternoArchivo] = useState<File | null>(null);
 
-  // Galería de modelos de certificados (superplantillas y asignaciones)
-  const [modelosCertificados, setModelosCertificados] = useState<ModeloCertificado[]>([
-    {
-      id: 'mod-avanza-dip',
-      nombre: 'Superplantilla Oficial Avanza y EDUMIN - Diploma de Alta Especialización',
-      tipo: 'DIPLOMA',
-      orientacion: 'horizontal',
-      horas: '325 horas académicas y 13 créditos académicos',
-      firmas: ['Italo Carrera Yepez (Gerente General)', 'Alejandra Alva Porto (Coordinadora Académica)'],
-      incluyeQr: true,
-      esPredeterminado: true,
-      fechaCreacion: '2026-10-15',
-      imagenFondoUrl: '/assets/certificates/plantilla_avanza_diploma_bg.png',
-      asignacionAlcance: 'SUPERPLANTILLA_GLOBAL',
-      recursoAsignadoNombre: 'Todos los diplomados oficiales Avanza - EDUMIN'
-    },
-    {
-      id: 'mod-avanza-mod',
-      nombre: 'Superplantilla Oficial Avanza y EDUMIN - Certificado Modular',
-      tipo: 'MODULAR',
-      orientacion: 'horizontal',
-      horas: '108 horas académicas',
-      firmas: ['Italo Carrera Yepez (Gerente General)', 'Alejandra Alva Porto (Coordinadora Académica)'],
-      incluyeQr: true,
-      esPredeterminado: true,
-      fechaCreacion: '2026-10-15',
-      imagenFondoUrl: '/assets/certificates/plantilla_avanza_modular_bg.png',
-      asignacionAlcance: 'SUPERPLANTILLA_GLOBAL',
-      recursoAsignadoNombre: 'Todos los módulos de diplomados Avanza - EDUMIN'
-    }
-  ]);
+  // Galería de modelos de certificados (cargados exclusivamente desde Supabase)
+  const [modelosCertificados, setModelosCertificados] = useState<ModeloCertificado[]>([]);
 
   // Estado del editor de certificados (se inicia limpio o con la plantilla elegida)
   const [editorNombre, setEditorNombre] = useState('Nuevo modelo de certificado A4');
@@ -538,36 +509,28 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
 
   useEffect(() => {
     cargarDatosIniciales();
-    if (typeof window !== 'undefined') {
-      try {
-        const guardados = localStorage.getItem('edumin_modelos_certificados_v2');
-        if (guardados) {
-          const parsed = JSON.parse(guardados);
-          if (Array.isArray(parsed) && parsed.length > 0) {
-            setModelosCertificados(parsed);
-          }
-        }
-      } catch (e) {
-        console.error('Error recuperando modelos de localStorage:', e);
-      }
-    }
   }, []);
 
   const cargarDatosIniciales = async () => {
     setCargando(true);
     try {
+      const [certRes, catRes, estRes, modRes] = await Promise.allSettled([
+        fetch('/api/admin/certificaciones'),
+        fetch('/api/admin/catalogo'),
+        fetch('/api/admin/estudiantes'),
+        fetch('/api/admin/certificaciones/modelos')
+      ]);
+
       // 1. Cargar certificaciones y emitidos
-      const resCert = await fetch('/api/admin/certificaciones');
-      if (resCert.ok) {
-        const data = await resCert.json();
+      if (certRes.status === 'fulfilled' && certRes.value.ok) {
+        const data = await certRes.value.json();
         if (data.solicitudes) setSolicitudesCip(data.solicitudes);
         if (data.emitidos) setCertificadosEmitidos(data.emitidos);
       }
 
       // 2. Cargar catálogo de productos
-      const resCat = await fetch('/api/admin/catalogo');
-      if (resCat.ok) {
-        const dataCat = await resCat.json();
+      if (catRes.status === 'fulfilled' && catRes.value.ok) {
+        const dataCat = await catRes.value.json();
         const dips = dataCat.diplomados || [];
         setCatalogoDiplomados(dips);
         setCatalogoCursos(dataCat.cursosEspecializacion || []);
@@ -577,33 +540,28 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
         }
       }
 
-      // Cargar estudiantes registrados para selector de emisión manual
-      try {
-        const resEst = await fetch('/api/admin/estudiantes');
-        if (resEst.ok) {
-          const dataEst = await resEst.json();
+      // 3. Cargar estudiantes registrados para selector de emisión manual
+      if (estRes.status === 'fulfilled' && estRes.value.ok) {
+        try {
+          const dataEst = await estRes.value.json();
           if (Array.isArray(dataEst.estudiantes)) {
             setListaEstudiantesPlataforma(dataEst.estudiantes);
           }
+        } catch (errEst) {
+          console.warn('Error cargando estudiantes para emision manual:', errEst);
         }
-      } catch (errEst) {
-        console.warn('Error cargando estudiantes para emision manual:', errEst);
       }
 
-      // 3. Cargar modelos de certificados guardados permanentemente en Supabase
-      try {
-        const resModelos = await fetch('/api/admin/certificaciones/modelos');
-        if (resModelos.ok) {
-          const dataModelos = await resModelos.json();
-          if (Array.isArray(dataModelos.modelos) && dataModelos.modelos.length > 0) {
+      // 4. Cargar modelos de certificados reales desde Supabase
+      if (modRes.status === 'fulfilled' && modRes.value.ok) {
+        try {
+          const dataModelos = await modRes.value.json();
+          if (Array.isArray(dataModelos.modelos)) {
             setModelosCertificados(dataModelos.modelos);
-            if (typeof window !== 'undefined') {
-              localStorage.setItem('edumin_modelos_certificados_v2', JSON.stringify(dataModelos.modelos));
-            }
           }
+        } catch (errM) {
+          console.warn('Error cargando modelos desde Supabase:', errM);
         }
-      } catch (errM) {
-        console.warn('Error cargando modelos desde Supabase:', errM);
       }
     } catch (e) {
       console.error('Error cargando datos de certificaciones y catálogo:', e);
@@ -1236,8 +1194,8 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
     }
   };
 
-  const guardarModeloEnGaleria = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const guardarModeloEnGaleria = async (e?: React.FormEvent, permanecerEnEditor: boolean = false) => {
+    if (e) e.preventDefault();
     if (!editorNombre.trim()) return;
 
     let urlFondoFinal = editorImagenFondo;
@@ -1362,7 +1320,9 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
     }
     sincronizarModelosEnSupabase(listaActualizada);
 
-    setActiveTab('modelos');
+    if (!permanecerEnEditor) {
+      setActiveTab('modelos');
+    }
     setTimeout(() => setMensajeExito(null), 4000);
   };
 
@@ -1965,6 +1925,36 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
               </div>
 
               {/* Grid de Modelos de Certificados */}
+              {cargando && modelosCertificados.length === 0 ? (
+                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                  {[0, 1, 2].map((idx) => (
+                    <div
+                      key={idx}
+                      className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 overflow-hidden shadow-sm animate-pulse flex flex-col"
+                    >
+                      <div className="h-[195px] bg-slate-100 dark:bg-slate-800/70 border-b border-slate-200/80 dark:border-slate-800" />
+                      <div className="p-5 space-y-3">
+                        <div className="h-4 w-3/4 bg-slate-200 dark:bg-slate-800 rounded-lg" />
+                        <div className="h-3 w-1/2 bg-slate-100 dark:bg-slate-800/70 rounded-lg" />
+                        <div className="pt-2 flex gap-2">
+                          <div className="h-8 flex-1 bg-slate-100 dark:bg-slate-800 rounded-xl" />
+                          <div className="h-8 w-20 bg-slate-100 dark:bg-slate-800 rounded-xl" />
+                        </div>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              ) : modelosCertificados.length === 0 ? (
+                <div className="bg-white dark:bg-slate-900 rounded-3xl border border-dashed border-slate-300 dark:border-slate-700 p-12 text-center">
+                  <Award className="w-10 h-10 text-slate-300 dark:text-slate-600 mx-auto mb-3" />
+                  <p className="text-sm font-bold text-slate-700 dark:text-slate-200">
+                    No hay modelos de certificados registrados
+                  </p>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
+                    Crea un nuevo modelo para guardarlo en tu base de datos.
+                  </p>
+                </div>
+              ) : (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                 {modelosCertificados.map((modelo) => (
                   <div 
@@ -1975,11 +1965,11 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                     <div
                       onClick={() => abrirPrevisualizacionModelo(modelo)}
                       title="Clic para previsualizar el modelo"
-                      className="p-4 bg-gradient-to-br from-slate-200/80 via-slate-100 to-indigo-100/60 dark:bg-none dark:bg-slate-950 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-center relative min-h-[195px] overflow-hidden cursor-pointer"
+                      className="p-4 bg-gradient-to-br from-slate-200/80 via-slate-100 to-indigo-100/60 dark:bg-none dark:bg-slate-950 border-b border-slate-200/80 dark:border-slate-800 flex items-center justify-center relative h-[230px] overflow-hidden cursor-pointer"
                     >
                       <div 
                         className={`relative shadow-lg dark:shadow-xl pointer-events-none select-none ${
-                          modelo.orientacion === 'vertical' ? 'w-[145px]' : 'w-[230px]'
+                          modelo.orientacion === 'vertical' ? 'w-[132px]' : 'w-[230px]'
                         }`}
                       >
                         <AvanzaCertificateRenderer
@@ -2118,6 +2108,7 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                   </div>
                 ))}
               </div>
+              )}
             </div>
           )}
 
@@ -2453,46 +2444,65 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                             </div>
 
                             {/* Atajos de centrado esenciales */}
-                            <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
-                              <span className="text-[10px] font-bold text-slate-400">Esquina sup. izq. (0,0):</span>
-                              <div className="flex items-center gap-1.5">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    let nuevoX = 50;
-                                    if (elementoSeleccionado === 'estudiante' || elementoSeleccionado === 'programa') {
-                                      const anchoPct = getAnchoCajaPct(elementoSeleccionado, act);
-                                      nuevoX = Math.max(0, Number(((100 - anchoPct) / 2).toFixed(3)));
-                                    } else if (elementoSeleccionado === 'qr') {
-                                      const qrCm = act.tamanoCm || 2.0;
-                                      const qrPct = (qrCm / anchoHojaCm) * 100;
-                                      nuevoX = Math.max(0, Number(((100 - qrPct) / 2).toFixed(3)));
-                                    }
-                                    actualizarPosicionElemento(elementoSeleccionado, { x: nuevoX, alineacion: 'center' });
-                                  }}
-                                  className="px-2 py-1 bg-slate-50 dark:bg-slate-800 hover:bg-indigo-50 hover:text-indigo-600 dark:hover:bg-indigo-950/60 border border-slate-200 dark:border-slate-700 rounded-lg text-[10px] font-bold transition cursor-pointer"
-                                  title="Centrar horizontalmente"
-                                >
-                                  Centrar H
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    let nuevoY = 50;
-                                    if (elementoSeleccionado === 'qr') {
-                                      const qrCm = act.tamanoCm || 2.0;
-                                      const qrPct = (qrCm / altoHojaCm) * 100;
-                                      nuevoY = Math.max(0, Number(((100 - qrPct) / 2).toFixed(3)));
-                                    }
-                                    actualizarPosicionElemento(elementoSeleccionado, { y: nuevoY });
-                                  }}
-                                  className="px-2 py-1 bg-slate-50 dark:bg-slate-800 hover:bg-indigo-50 hover:text-indigo-600 dark:hover:bg-indigo-950/60 border border-slate-200 dark:border-slate-700 rounded-lg text-[10px] font-bold transition cursor-pointer"
-                                  title="Centrar verticalmente"
-                                >
-                                  Centrar V
-                                </button>
-                              </div>
-                            </div>
+                            {(() => {
+                              let centroHX = 50;
+                              if (elementoSeleccionado === 'estudiante' || elementoSeleccionado === 'programa') {
+                                const anchoPct = getAnchoCajaPct(elementoSeleccionado, act);
+                                centroHX = Math.max(0, Number(((100 - anchoPct) / 2).toFixed(3)));
+                              } else if (elementoSeleccionado === 'qr') {
+                                const qrCm = act.tamanoCm || 2.0;
+                                const qrPct = (qrCm / anchoHojaCm) * 100;
+                                centroHX = Math.max(0, Number(((100 - qrPct) / 2).toFixed(3)));
+                              }
+
+                              let centroVY = 50;
+                              if (elementoSeleccionado === 'qr') {
+                                const qrCm = act.tamanoCm || 2.0;
+                                const qrPct = (qrCm / altoHojaCm) * 100;
+                                centroVY = Math.max(0, Number(((100 - qrPct) / 2).toFixed(3)));
+                              }
+
+                              const estaCentradoH =
+                                Math.abs((act.x ?? 0) - centroHX) <= 0.08 &&
+                                (elementoSeleccionado === 'qr' || act.alineacion === 'center');
+                              const estaCentradoV = Math.abs((act.y ?? 0) - centroVY) <= 0.08;
+
+                              return (
+                                <div className="pt-2 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between">
+                                  <span className="text-[10px] font-bold text-slate-400">Esquina sup. izq. (0,0):</span>
+                                  <div className="flex items-center gap-1.5">
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        actualizarPosicionElemento(elementoSeleccionado, { x: centroHX, alineacion: 'center' });
+                                      }}
+                                      className={`px-2 py-1 border rounded-lg text-[10px] font-bold transition cursor-pointer ${
+                                        estaCentradoH
+                                          ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                                          : 'bg-slate-50 dark:bg-slate-800 hover:bg-indigo-50 hover:text-indigo-600 dark:hover:bg-indigo-950/60 border-slate-200 dark:border-slate-700'
+                                      }`}
+                                      title={estaCentradoH ? 'Centrado horizontalmente (exacto)' : 'Centrar horizontalmente'}
+                                    >
+                                      Centrar H
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        actualizarPosicionElemento(elementoSeleccionado, { y: centroVY });
+                                      }}
+                                      className={`px-2 py-1 border rounded-lg text-[10px] font-bold transition cursor-pointer ${
+                                        estaCentradoV
+                                          ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs'
+                                          : 'bg-slate-50 dark:bg-slate-800 hover:bg-indigo-50 hover:text-indigo-600 dark:hover:bg-indigo-950/60 border-slate-200 dark:border-slate-700'
+                                      }`}
+                                      title={estaCentradoV ? 'Centrado verticalmente (exacto)' : 'Centrar verticalmente'}
+                                    >
+                                      Centrar V
+                                    </button>
+                                  </div>
+                                </div>
+                              );
+                            })()}
                           </div>
 
                           {/* Alineación de texto respecto al punto de anclaje (solo para variables de texto) */}
@@ -3021,13 +3031,23 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                     })()}
                   </div>
 
-                  <div className="pt-2 flex items-center justify-end gap-2.5">
+                  <div className="pt-2 flex flex-wrap items-center justify-end gap-2">
                     <button
                       type="button"
                       onClick={() => salirDelEditorConConfirmacion(() => setActiveTab('modelos'))}
-                      className="px-4 py-2.5 rounded-xl font-bold text-xs border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+                      className="px-3.5 py-2.5 rounded-xl font-bold text-xs border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
                     >
                       Descartar cambios
+                    </button>
+                    <button
+                      type="button"
+                      disabled={subiendoFondo || !editorNombre.trim()}
+                      onClick={() => guardarModeloEnGaleria(undefined, true)}
+                      className="px-4 py-2.5 rounded-xl font-bold text-xs border border-indigo-200 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 transition flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                      title="Guarda los cambios actuales sin salir del editor"
+                    >
+                      {subiendoFondo ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+                      <span>Guardar progreso</span>
                     </button>
                     <button
                       type="submit"
