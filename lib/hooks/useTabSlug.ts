@@ -1,6 +1,8 @@
 'use client';
 
-import { useState, useEffect, useCallback, useRef } from 'react';
+import { useState, useEffect, useLayoutEffect, useCallback, useRef } from 'react';
+
+const useIsomorphicLayoutEffect = typeof window !== 'undefined' ? useLayoutEffect : useEffect;
 
 /**
  * Hook para sincronizar el estado de pestañas activas con la URL (query param / slug),
@@ -14,7 +16,8 @@ import { useState, useEffect, useCallback, useRef } from 'react';
 export function useTabSlug<T extends string>(
   defaultTab: T,
   allowedTabs: readonly T[],
-  paramKey: string = 'tab'
+  paramKey: string = 'tab',
+  initialTab?: T
 ): [T, (tab: T) => void] {
   // Función para extraer la pestaña actual de la URL (query param o hash)
   const getTabFromUrl = useCallback((): T => {
@@ -36,11 +39,11 @@ export function useTabSlug<T extends string>(
     return defaultTab;
   }, [defaultTab, allowedTabs, paramKey]);
 
-  const [activeTab, setActiveTabState] = useState<T>(defaultTab);
+  const [activeTab, setActiveTabState] = useState<T>(initialTab ?? defaultTab);
   const isMountedRef = useRef(false);
 
-  // Al montar en el cliente, sincronizar con la URL
-  useEffect(() => {
+  // Al montar en el cliente, sincronizar síncronamente antes del pintado para evitar parpadeo visual
+  useIsomorphicLayoutEffect(() => {
     const tabFromUrl = getTabFromUrl();
     if (tabFromUrl !== activeTab) {
       setActiveTabState(tabFromUrl);
