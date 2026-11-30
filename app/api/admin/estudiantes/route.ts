@@ -475,10 +475,10 @@ export async function GET(request?: Request) {
         foto_perfil: p.foto_perfil || (avatarUserIds.has(p.id) ? `${supabaseUrl}/storage/v1/object/public/avatars/${p.id}/avatar.jpg` : null),
         role: getPrimaryRoleFromProfile(p),
         roles: p.roles || null,
-        paquete_adquirido: p.paquete_adquirido || 'FULL',
+        paquete_adquirido: p.paquete_adquirido || null,
         cuotas_pagadas: cuotasPagadas,
         cuotas_totales: totalCuotasAplicables,
-        monto_cuota: creditosAlumno[0] ? (creditosAlumno[0].monto / Math.max(1, creditosAlumno[0].cuotas.filter(x => x !== 'no corresponde').length)) : 180,
+        monto_cuota: creditosAlumno[0] ? (creditosAlumno[0].monto / Math.max(1, creditosAlumno[0].cuotas.filter(x => x !== 'no corresponde').length)) : 0,
         monto_total_programa: montoTotalPrograma,
         monto_total_pagado: montoTotalPagado,
         deuda_total_pendiente: deudaTotalPendiente,
@@ -487,7 +487,11 @@ export async function GET(request?: Request) {
         bloqueado: Boolean(p.bloqueado),
         prorroga_hasta: p.prorroga_hasta || null,
         nivel_riesgo_churn: nivelRiesgoChurn,
-        diplomado_actual: parsedDiplomados[0]?.titulo || 'DERECHO MINERO',
+        diplomado_actual:
+          parsedDiplomados[0]?.titulo ||
+          parsedCursos.find((c: any) => !c?.esRegalo)?.titulo ||
+          parsedCursos[0]?.titulo ||
+          null,
         diplomados_json: parsedDiplomados,
         cursos_json: parsedCursos,
         diplomados_lista: diplomadosLista,
@@ -1262,20 +1266,26 @@ export async function POST(request: Request) {
     let cursosJson: any[] = [];
 
     if (esSoloCursos) {
-      const cursoDef = curso_por_defecto || pkgConfig?.cursoPorDefecto;
-      if (cursoDef && cursoDef.id && cursoDef.titulo) {
-        cursosJson = [
-          {
-            id: String(cursoDef.id),
-            codigo: String(cursoDef.codigo || cursoDef.id),
-            titulo: String(cursoDef.titulo).trim(),
-            avance: 0,
-            nota: 0,
-            completado: false,
-            tipo: 'CURSO',
-          },
-        ];
-      }
+      const cursosDefList: any[] = curso_por_defecto
+        ? [curso_por_defecto]
+        : Array.isArray(pkgConfig?.itemsPorDefecto?.cursos) && pkgConfig.itemsPorDefecto.cursos.length > 0
+          ? pkgConfig.itemsPorDefecto.cursos
+          : pkgConfig?.cursoPorDefecto
+            ? [pkgConfig.cursoPorDefecto]
+            : [];
+
+      cursosJson = cursosDefList
+        .filter((c) => c && c.id && c.titulo)
+        .slice(0, Math.max(1, cuposCursosFinal))
+        .map((c) => ({
+          id: String(c.id),
+          codigo: String(c.codigo || c.id),
+          titulo: String(c.titulo).trim(),
+          avance: 0,
+          nota: 0,
+          completado: false,
+          tipo: 'CURSO',
+        }));
     } else {
       // 3. Preparar diplomado inicial usando el título oficial sin prefijo redundante
       const rawDipTitulo = String(diplomado_1 || 'DERECHO MINERO').trim();

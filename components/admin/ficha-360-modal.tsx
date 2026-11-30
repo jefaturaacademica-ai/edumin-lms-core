@@ -4,6 +4,13 @@ import React, { useState, useEffect } from 'react';
 import { formatearFechaVisual, resolverFechaVencimiento } from '@/lib/utils/fechasCuotas';
 import { formatearHorasModulo } from '@/lib/utils/certificateUtils';
 import { PaqueteDefinicion, PAQUETES_DEFAULT } from '@/lib/types/paquetes';
+import {
+  LISTA_PAISES,
+  DEPARTAMENTOS_PERU,
+  parsearResidencia,
+  formatearResidenciaGuardar,
+  formatearCelularVisual,
+} from '@/lib/utils/paisesYRegiones';
 import { 
   X, Calendar, Plus, Settings, CreditCard, CheckCircle2, RefreshCw, 
   FileText, Download, Award, Send, AlertTriangle, Check, Coins, Receipt, Wallet,
@@ -94,7 +101,9 @@ export default function Ficha360Modal({
   const [editEmail, setEditEmail] = useState<string>('');
   const [editTelefono, setEditTelefono] = useState<string>('');
   const [editFechaNacimiento, setEditFechaNacimiento] = useState<string>('');
-  const [editResidencia, setEditResidencia] = useState<string>('');
+  const [editResPais, setEditResPais] = useState<string>('');
+  const [editResDepartamento, setEditResDepartamento] = useState<string>('');
+  const [editResCiudad, setEditResCiudad] = useState<string>('');
   const [editPaquete, setEditPaquete] = useState<string>('');
   const [editBloqueado, setEditBloqueado] = useState<boolean>(false);
   const [editProrroga, setEditProrroga] = useState<string>('');
@@ -270,7 +279,10 @@ export default function Ficha360Modal({
       setEditEmail(alumnoSeleccionado.email || '');
       setEditTelefono(alumnoSeleccionado.telefono && alumnoSeleccionado.telefono !== 'Sin teléfono' ? alumnoSeleccionado.telefono : '');
       setEditFechaNacimiento(alumnoSeleccionado.fecha_nacimiento || '');
-      setEditResidencia(alumnoSeleccionado.residencia || '');
+      const resParsed = parsearResidencia(alumnoSeleccionado.residencia);
+      setEditResPais(resParsed.pais || '');
+      setEditResDepartamento(resParsed.departamento || '');
+      setEditResCiudad(resParsed.ciudad || '');
       setEditPaquete(alumnoSeleccionado.paquete_adquirido || '');
       setEditBloqueado(Boolean(alumnoSeleccionado.bloqueado));
       setEditProrroga(alumnoSeleccionado.prorroga_hasta || '');
@@ -341,7 +353,7 @@ export default function Ficha360Modal({
           tipo_documento: editTipoDoc,
           email: editEmail.trim(),
           telefono: editTelefono.trim(),
-          residencia: editResidencia.trim() || null,
+          residencia: formatearResidenciaGuardar(editResPais, editResDepartamento, editResCiudad) || null,
           fecha_nacimiento: editFechaNacimiento.trim() || null,
           paquete_adquirido: editPaquete || null,
           bloqueado: editBloqueado,
@@ -565,7 +577,7 @@ export default function Ficha360Modal({
                 {alumnoSeleccionado.nombres} {alumnoSeleccionado.apellidos}
               </h3>
               <p className="text-xs text-slate-300 truncate mt-0.5">
-                {alumnoSeleccionado.email} • {alumnoSeleccionado.telefono || 'Sin teléfono'} • Paquete: <strong className="text-amber-400">{alumnoSeleccionado.paquete_adquirido || 'Sin paquete'}</strong>
+                {alumnoSeleccionado.email} • {formatearCelularVisual(alumnoSeleccionado.telefono)} • Paquete: <strong className="text-amber-400">{alumnoSeleccionado.paquete_adquirido || 'Sin paquete'}</strong>
               </p>
             </div>
           </div>
@@ -735,17 +747,73 @@ export default function Ficha360Modal({
                       />
                     </div>
 
-                    <div className="sm:col-span-2">
-                      <label className="block text-[10px] font-bold text-slate-600 dark:text-slate-400 uppercase mb-1">
-                        Lugar de residencia
-                      </label>
-                      <input 
-                        type="text"
-                        value={editResidencia}
-                        onChange={(e) => setEditResidencia(e.target.value)}
-                        placeholder="Ej. Lima, Perú (Ciudad / País / Distrito)"
-                        className="w-full px-3.5 py-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-900 dark:text-white outline-none focus:border-indigo-500 transition-colors"
-                      />
+                    <div className="sm:col-span-2 pt-2 border-t border-slate-200/70 dark:border-slate-700/70">
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div>
+                          <label className="block text-[10px] font-bold text-slate-600 dark:text-slate-400 mb-1">
+                            País de residencia
+                          </label>
+                          <select
+                            value={editResPais}
+                            onChange={(e) => {
+                              const nuevoP = e.target.value;
+                              setEditResPais(nuevoP);
+                              if (nuevoP === 'Perú' && !DEPARTAMENTOS_PERU.includes(editResDepartamento)) {
+                                setEditResDepartamento('Lima');
+                              } else if (!nuevoP) {
+                                setEditResDepartamento('');
+                              }
+                            }}
+                            className="w-full px-3.5 py-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-900 dark:text-white outline-none focus:border-indigo-500 transition-colors cursor-pointer"
+                          >
+                            <option value="">Selecciona un país</option>
+                            {LISTA_PAISES.map((p) => (
+                              <option key={p.codigo} value={p.nombre}>
+                                {p.nombre}
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+
+                        <div>
+                          <label className="block text-[10px] font-bold text-slate-600 dark:text-slate-400 mb-1">
+                            {editResPais === 'Perú' ? 'Departamento' : 'Departamento / Región'}
+                          </label>
+                          {editResPais === 'Perú' ? (
+                            <select
+                              value={editResDepartamento}
+                              onChange={(e) => setEditResDepartamento(e.target.value)}
+                              className="w-full px-3.5 py-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-900 dark:text-white outline-none focus:border-indigo-500 transition-colors cursor-pointer"
+                            >
+                              <option value="">Selecciona un departamento</option>
+                              {DEPARTAMENTOS_PERU.map((dep) => (
+                                <option key={dep} value={dep}>{dep}</option>
+                              ))}
+                            </select>
+                          ) : (
+                            <input
+                              type="text"
+                              value={editResDepartamento}
+                              onChange={(e) => setEditResDepartamento(e.target.value)}
+                              placeholder={editResPais ? 'Ej. Cundinamarca' : 'Selecciona un país'}
+                              className="w-full px-3.5 py-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-900 dark:text-white outline-none focus:border-indigo-500 transition-colors"
+                            />
+                          )}
+                        </div>
+
+                        <div>
+                          <label className="block text-[10px] font-bold text-slate-600 dark:text-slate-400 mb-1">
+                            Ciudad / Localidad
+                          </label>
+                          <input
+                            type="text"
+                            value={editResCiudad}
+                            onChange={(e) => setEditResCiudad(e.target.value)}
+                            placeholder="Ej. Lima, Trujillo"
+                            className="w-full px-3.5 py-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-900 dark:text-white outline-none focus:border-indigo-500 transition-colors"
+                          />
+                        </div>
+                      </div>
                     </div>
                   </div>
                 </div>

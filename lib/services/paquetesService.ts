@@ -28,11 +28,23 @@ function rowToPaquete(row: any): PaqueteDefinicion {
     dreambuilder: row.dreambuilder !== false,
     esPersonalizado: Boolean(row.es_personalizado),
     colorTag: String(row.color_tag || (row.es_personalizado ? 'emerald' : 'indigo')),
-    ...(row.curso_por_defecto ? { cursoPorDefecto: row.curso_por_defecto } : {}),
+    ...(row.items_por_defecto ? {
+      itemsPorDefecto: row.items_por_defecto,
+      cursoPorDefecto: row.items_por_defecto?.cursos?.[0] || null,
+    } : row.curso_por_defecto ? {
+      cursoPorDefecto: row.curso_por_defecto,
+      itemsPorDefecto: { cursos: [row.curso_por_defecto], diplomados: [] },
+    } : {}),
   };
 }
 
 function paqueteToRow(pkg: PaqueteDefinicion, orden: number) {
+  const itemsPorDefecto = pkg.itemsPorDefecto
+    ? pkg.itemsPorDefecto
+    : pkg.cursoPorDefecto
+      ? { cursos: [pkg.cursoPorDefecto], diplomados: [] }
+      : null;
+
   return {
     id: pkg.id,
     nombre: pkg.nombre,
@@ -52,6 +64,7 @@ function paqueteToRow(pkg: PaqueteDefinicion, orden: number) {
     dreambuilder: pkg.dreambuilder !== false,
     es_personalizado: Boolean(pkg.esPersonalizado),
     color_tag: pkg.colorTag || (pkg.esPersonalizado ? 'emerald' : 'indigo'),
+    items_por_defecto: itemsPorDefecto,
     orden,
     updated_at: new Date().toISOString(),
   };
@@ -75,27 +88,6 @@ export async function obtenerConfiguracionPaquetes(): Promise<Record<string, Paq
       const dict: Record<string, PaqueteDefinicion> = {};
       for (const r of rows) {
         dict[r.id] = rowToPaquete(r);
-      }
-      // Enriquecer con campos extendidos (como cursoPorDefecto) desde el último respaldo de audit_logs o JSON local
-      try {
-        const { data: auditData } = await admin
-          .from('audit_logs')
-          .select('detalles')
-          .eq('accion', 'CONFIGURACION_PAQUETES')
-          .order('created_at', { ascending: false })
-          .limit(1)
-          .maybeSingle();
-
-        const extraPaquetes = auditData?.detalles?.paquetes;
-        if (extraPaquetes && typeof extraPaquetes === 'object') {
-          for (const id of Object.keys(dict)) {
-            if (!dict[id].cursoPorDefecto && extraPaquetes[id]?.cursoPorDefecto) {
-              dict[id].cursoPorDefecto = extraPaquetes[id].cursoPorDefecto;
-            }
-          }
-        }
-      } catch {
-        // Ignorar si audit_logs no está disponible
       }
       return dict;
     }
@@ -157,9 +149,17 @@ export async function guardarConfiguracionPaquetes(paquetes: Record<string, Paqu
     const rows = lista.map((pkg, idx) => paqueteToRow(pkg, idx + 1));
 
     if (rows.length > 0) {
-      const { error: upsertErr } = await admin
+      let { error: upsertErr } = await admin
         .from('paquetes')
         .upsert(rows, { onConflict: 'id' });
+
+      // Si la columna items_por_defecto aún no fue agregada en Supabase, reintentar sin ella para no bloquear el guardado
+      if (upsertErr && /items_por_defecto/i.test(upsertErr.message || '')) {
+        console.warn('Columna items_por_defecto no existe en public.paquetes; ejecutando upsert sin ella.');
+        const rowsSinItems = rows.map(({ items_por_defecto: _ignored, ...rest }) => rest);
+        const retry = await admin.from('paquetes').upsert(rowsSinItems, { onConflict: 'id' });
+        upsertErr = retry.error;
+      }
 
       if (!upsertErr) {
         const idsActivos = new Set(lista.map(p => p.id));

@@ -45,8 +45,9 @@ export const DEPARTAMENTOS_PERU: string[] = [
  * Si no tiene prefijo, asigna +51 (Perú) por defecto.
  */
 export function parsearCelular(rawCelular?: string | null): { dialCode: string; numero: string } {
-  if (!rawCelular) return { dialCode: '+51', numero: '' };
+  if (!rawCelular) return { dialCode: '', numero: '' };
   const str = String(rawCelular).trim();
+  if (!str || str === '-' || str === 'Sin teléfono') return { dialCode: '', numero: '' };
   
   if (str.startsWith('+')) {
     // Ordenar de mayor a menor longitud para que +591 coincida antes que +5
@@ -64,52 +65,80 @@ export function parsearCelular(rawCelular?: string | null): { dialCode: string; 
     }
   }
 
-  return { dialCode: '+51', numero: str };
+  return { dialCode: '', numero: str };
 }
 
 /**
- * Concatena el prefijo de país con el número de celular local (estándar E.164).
+ * Concatena el prefijo de país con el número de celular local (si se eligió prefijo).
  */
 export function formatearCelularGuardar(dialCode: string, numero: string): string {
   const numLimpio = numero.trim();
   if (!numLimpio) return '';
   const prefijo = dialCode.trim();
-  return `${prefijo} ${numLimpio}`.trim();
+  return prefijo ? `${prefijo} ${numLimpio}`.trim() : numLimpio;
 }
 
 /**
  * Formatea un número telefónico para visualización en la UI.
- * Si el número no tiene prefijo internacional, le antepone +51 (Perú) por defecto.
+ * Muestra el valor tal cual está guardado en Supabase (sin inventar prefijos si no tiene '+').
  */
 export function formatearCelularVisual(rawCelular?: string | null): string {
   if (!rawCelular) return 'No registrado';
   const str = String(rawCelular).trim();
-  if (!str || str === '-') return 'No registrado';
+  if (!str || str === '-' || str === 'Sin teléfono') return 'No registrado';
+  if (!str.startsWith('+')) return str;
   const { dialCode, numero } = parsearCelular(str);
   if (!numero) return str;
   return `${dialCode} ${numero}`;
 }
 
 /**
- * Desglosa la cadena de residencia en sus 3 niveles (País, Departamento/Región y Ciudad).
- * Maneja formatos como "Arequipa, Arequipa, Perú", "Lima, Perú" o texto libre.
+ * Desglosa la residencia en sus 3 niveles (País, Departamento/Región y Ciudad).
+ * Soporta formato JSON guardado en la columna `residencia` y mantiene compatibilidad con texto separado por comas.
  */
-export function parsearResidencia(rawResidencia?: string | null): {
+export function parsearResidencia(rawResidencia?: string | Record<string, any> | null): {
   pais: string;
   departamento: string;
   ciudad: string;
 } {
-  if (!rawResidencia || rawResidencia.trim() === '' || rawResidencia.trim() === '-') {
+  if (!rawResidencia) {
     return { pais: '', departamento: '', ciudad: '' };
   }
 
-  const partes = String(rawResidencia)
+  if (typeof rawResidencia === 'object') {
+    return {
+      pais: String(rawResidencia.pais || '').trim(),
+      departamento: String(rawResidencia.departamento || '').trim(),
+      ciudad: String(rawResidencia.ciudad || '').trim(),
+    };
+  }
+
+  const rawStr = String(rawResidencia).trim();
+  if (!rawStr || rawStr === '-') {
+    return { pais: '', departamento: '', ciudad: '' };
+  }
+
+  if (rawStr.startsWith('{')) {
+    try {
+      const parsed = JSON.parse(rawStr);
+      if (parsed && typeof parsed === 'object') {
+        return {
+          pais: String(parsed.pais || '').trim(),
+          departamento: String(parsed.departamento || '').trim(),
+          ciudad: String(parsed.ciudad || '').trim(),
+        };
+      }
+    } catch {
+      // Continuar con parseo legacy por comas
+    }
+  }
+
+  const partes = rawStr
     .split(',')
     .map(p => p.trim())
     .filter(Boolean);
 
   if (partes.length >= 3) {
-    // Ciudad, Departamento, País
     const pais = partes[partes.length - 1];
     const departamento = partes[partes.length - 2];
     const ciudad = partes.slice(0, partes.length - 2).join(', ');
@@ -117,14 +146,13 @@ export function parsearResidencia(rawResidencia?: string | null): {
   }
 
   if (partes.length === 2) {
-    // Ciudad/Región, País
     const pais = partes[1];
     const depOCiudad = partes[0];
     const esDepPeru = DEPARTAMENTOS_PERU.some(d => d.toLowerCase() === depOCiudad.toLowerCase());
     if (esDepPeru) {
-      return { pais, departamento: depOCiudad, ciudad: depOCiudad };
+      return { pais, departamento: depOCiudad, ciudad: '' };
     }
-    return { pais, departamento: 'Lima', ciudad: depOCiudad };
+    return { pais, departamento: '', ciudad: depOCiudad };
   }
 
   if (partes.length === 1) {
@@ -135,24 +163,24 @@ export function parsearResidencia(rawResidencia?: string | null): {
     }
     const esDep = DEPARTAMENTOS_PERU.some(d => d.toLowerCase() === texto.toLowerCase());
     if (esDep) {
-      return { pais: 'Perú', departamento: texto, ciudad: texto };
+      return { pais: '', departamento: texto, ciudad: '' };
     }
-    return { pais: 'Perú', departamento: '', ciudad: texto };
+    return { pais: '', departamento: '', ciudad: texto };
   }
 
   return { pais: '', departamento: '', ciudad: '' };
 }
 
 /**
- * Empaqueta Ciudad, Departamento y País en una sola cadena limpia para guardar en la BD.
+ * Empaqueta País, Departamento y Ciudad como JSON en la columna `residencia`.
  */
 export function formatearResidenciaGuardar(pais: string, departamento: string, ciudad: string): string {
   const p = pais?.trim() || '';
   const d = departamento?.trim() || '';
   const c = ciudad?.trim() || '';
 
-  const componentes = [c, d, p].filter(Boolean);
-  return componentes.join(', ');
+  if (!p && !d && !c) return '';
+  return JSON.stringify({ pais: p, departamento: d, ciudad: c });
 }
 
 /**

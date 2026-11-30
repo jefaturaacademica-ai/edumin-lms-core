@@ -561,40 +561,46 @@ export default function AdminPerfilPage() {
                 </div>
               </div>
 
-              {/* País de residencia */}
-              <div>
-                <label className={`flex items-center gap-2 text-sm font-semibold mb-2 ${esOscuro ? 'text-slate-300' : 'text-slate-700'}`}>
-                  <Globe className="w-4 h-4 text-slate-400" /> País de residencia
-                </label>
-                <div 
-                  className={`w-full border rounded-xl px-4 py-3 cursor-default select-text font-medium min-h-[48px] flex items-center ${esOscuro ? 'bg-slate-950/60 border-slate-800 text-slate-200' : 'bg-slate-50 border-slate-200 text-slate-700'}`}
-                >
-                  <span>{(() => {
-                    const raw = residencia || perfil?.residencia;
-                    return raw ? parsearResidencia(raw).pais || 'No registrado' : 'No registrado';
-                  })()}</span>
-                </div>
-              </div>
+              {/* Residencia en 3 campos coherentes con edición y Ficha 360 */}
+              {(() => {
+                const resParsed = parsearResidencia(residencia || perfil?.residencia);
+                return (
+                  <div className="md:col-span-2 grid grid-cols-1 md:grid-cols-3 gap-6">
+                    <div>
+                      <label className={`flex items-center gap-2 text-sm font-semibold mb-2 ${esOscuro ? 'text-slate-300' : 'text-slate-700'}`}>
+                        <Globe className="w-4 h-4 text-slate-400" /> País de residencia
+                      </label>
+                      <div 
+                        className={`w-full border rounded-xl px-4 py-3 cursor-default select-text font-medium min-h-[48px] flex items-center ${esOscuro ? 'bg-slate-950/60 border-slate-800 text-slate-200' : 'bg-slate-50 border-slate-200 text-slate-700'}`}
+                      >
+                        <span>{resParsed.pais || 'No registrado'}</span>
+                      </div>
+                    </div>
 
-              {/* Departamento y ciudad */}
-              <div>
-                <label className={`flex items-center gap-2 text-sm font-semibold mb-2 ${esOscuro ? 'text-slate-300' : 'text-slate-700'}`}>
-                  <MapPin className="w-4 h-4 text-slate-400" /> Departamento y ciudad
-                </label>
-                <div 
-                  className={`w-full border rounded-xl px-4 py-3 cursor-default select-text font-medium min-h-[48px] flex items-center ${esOscuro ? 'bg-slate-950/60 border-slate-800 text-slate-200' : 'bg-slate-50 border-slate-200 text-slate-700'}`}
-                >
-                  <span>
-                    {(() => {
-                      const raw = residencia || perfil?.residencia;
-                      if (!raw) return 'No registrado';
-                      const parsed = parsearResidencia(raw);
-                      const partes = [parsed.departamento, parsed.ciudad].filter(Boolean);
-                      return partes.length > 0 ? partes.join(' - ') : (parsed.pais ? 'No especificado' : 'No registrado');
-                    })()}
-                  </span>
-                </div>
-              </div>
+                    <div>
+                      <label className={`flex items-center gap-2 text-sm font-semibold mb-2 ${esOscuro ? 'text-slate-300' : 'text-slate-700'}`}>
+                        <MapPin className="w-4 h-4 text-slate-400" /> {resParsed.pais === 'Perú' ? 'Departamento' : 'Departamento / Región'}
+                      </label>
+                      <div 
+                        className={`w-full border rounded-xl px-4 py-3 cursor-default select-text font-medium min-h-[48px] flex items-center ${esOscuro ? 'bg-slate-950/60 border-slate-800 text-slate-200' : 'bg-slate-50 border-slate-200 text-slate-700'}`}
+                      >
+                        <span>{resParsed.departamento || 'No registrado'}</span>
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className={`flex items-center gap-2 text-sm font-semibold mb-2 ${esOscuro ? 'text-slate-300' : 'text-slate-700'}`}>
+                        <MapPin className="w-4 h-4 text-slate-400" /> Ciudad / Localidad
+                      </label>
+                      <div 
+                        className={`w-full border rounded-xl px-4 py-3 cursor-default select-text font-medium min-h-[48px] flex items-center ${esOscuro ? 'bg-slate-950/60 border-slate-800 text-slate-200' : 'bg-slate-50 border-slate-200 text-slate-700'}`}
+                      >
+                        <span>{resParsed.ciudad || 'No registrado'}</span>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
 
             {/* Barra inferior de acciones */}
@@ -655,6 +661,7 @@ export default function AdminPerfilPage() {
                       onChange={(e) => setCodigoPaisCelular(e.target.value)}
                       className={`w-36 border rounded-xl px-2.5 py-2.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-600 cursor-pointer shrink-0 ${esOscuro ? 'bg-slate-950 border-slate-800 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-800'}`}
                     >
+                      <option value="">Sin código</option>
                       {LISTA_PAISES.map((p) => (
                         <option key={`${p.codigo}-${p.dialCode}`} value={p.dialCode}>
                           {p.nombre} ({p.dialCode})

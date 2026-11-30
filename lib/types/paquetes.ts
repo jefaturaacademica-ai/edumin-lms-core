@@ -1,3 +1,14 @@
+export interface PaqueteItemDefecto {
+  id: string;
+  codigo?: string;
+  titulo: string;
+}
+
+export interface PaqueteItemsDefecto {
+  cursos?: PaqueteItemDefecto[];
+  diplomados?: PaqueteItemDefecto[];
+}
+
 export interface PaqueteDefinicion {
   id: string; // ej: 'COMPLETO', 'FULL', 'ILIMITADO', 'BECA', 'CORPORATIVO'
   nombre: string;
@@ -17,11 +28,8 @@ export interface PaqueteDefinicion {
   dreambuilder?: boolean; // Portal Dreambuilder (los 3 por defecto)
   esPersonalizado?: boolean;
   colorTag?: string; // ej: 'indigo', 'amber', 'purple', 'emerald'
-  cursoPorDefecto?: {
-    id: string;
-    codigo?: string;
-    titulo: string;
-  } | null;
+  cursoPorDefecto?: PaqueteItemDefecto | null;
+  itemsPorDefecto?: PaqueteItemsDefecto | null;
 }
 
 export const PAQUETES_DEFAULT: Record<string, PaqueteDefinicion> = {

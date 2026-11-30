@@ -945,7 +945,11 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
                         </tr>
                       ) : (
                         estudiantesFiltrados.map((est) => (
-                          <tr key={est.id || est.dni_ce} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition">
+                          <tr
+                            key={est.id || est.dni_ce}
+                            onClick={() => setAlumnoSeleccionado(est)}
+                            className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition cursor-pointer"
+                          >
                             <td className="py-3 px-4 font-mono font-bold text-slate-900 dark:text-white">
                               <div className="flex items-center gap-1.5 flex-wrap">
                                 <span className={`text-[10px] px-1.5 py-0.5 rounded font-bold uppercase tracking-wider border ${
@@ -982,14 +986,14 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
                               </div>
                             </td>
                             <td className="py-3 px-4 max-w-[200px] truncate text-slate-700 dark:text-slate-300">
-                              {est.diplomado_actual || 'DERECHO MINERO'}
+                              {est.diplomado_actual || 'Sin programa asignado'}
                             </td>
                             <td className="py-3 px-4">
                               <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">
-                                {est.paquete_adquirido}
+                                {est.paquete_adquirido || 'Sin paquete'}
                               </span>
                               <div className="text-[10px] text-slate-400 mt-0.5">
-                                Cuotas: {est.cuotas_pagadas || 1}/{est.cuotas_totales || 3}
+                                Cuotas: {est.cuotas_pagadas ?? 0}/{est.cuotas_totales ?? 0}
                               </div>
                             </td>
                             <td className="py-3 px-4 text-center">
@@ -1019,7 +1023,10 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
                             <td className="py-3 px-4 text-center">
                               <button
                                 type="button"
-                                onClick={() => setAlumnoSeleccionado(est)}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setAlumnoSeleccionado(est);
+                                }}
                                 className="inline-flex items-center gap-1.5 bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/60 dark:hover:bg-indigo-900/60 text-indigo-700 dark:text-indigo-300 px-3 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer border border-indigo-200/60 dark:border-indigo-800/60"
                                 title="Ver y editar ficha completa del estudiante"
                               >
