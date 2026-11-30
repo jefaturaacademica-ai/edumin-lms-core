@@ -395,15 +395,15 @@ export default function CanjearBeneficiosPage() {
       if (res.ok && data.success) {
         invalidateClientCache();
         const cant = diplomadosSeleccionados.length;
-        setMensajeExito({
-          tipo: 'diplomado',
-          texto: `¡Felicitaciones! Has canjeado con éxito ${cant} Diplomado(s) Oficial(es). Ya se encuentran registrados en tu panel académico.`
-        });
         setDiplomadosSeleccionados([]);
         if (data.eduminCredits) {
           setEduminCredits(data.eduminCredits);
         }
         await cargarDatosEstudiante();
+        setMensajeExito({
+          tipo: 'diplomado',
+          texto: `¡Felicitaciones! Has canjeado con éxito ${cant} Diplomado(s) Oficial(es). Ya se encuentran registrados en tu panel académico.`
+        });
         router.refresh();
       } else {
         alert(data.error || 'Error al procesar el canje de diplomado.');
@@ -456,15 +456,15 @@ export default function CanjearBeneficiosPage() {
       if (res.ok && data.success) {
         invalidateClientCache();
         const cant = cursosSeleccionados.length;
-        setMensajeExito({
-          tipo: 'curso',
-          texto: `¡Felicitaciones! Has canjeado exitosamente ${cant} Curso(s) de Alta Especialización. Ya puedes acceder a ellos en tu aula virtual.`
-        });
         setCursosSeleccionados([]);
         if (data.eduminCredits) {
           setEduminCredits(data.eduminCredits);
         }
         await cargarDatosEstudiante();
+        setMensajeExito({
+          tipo: 'curso',
+          texto: `¡Felicitaciones! Has canjeado exitosamente ${cant} Curso(s) de Alta Especialización. Ya puedes acceder a ellos en tu aula virtual.`
+        });
         router.refresh();
       } else {
         alert(data.error || 'Error al procesar el canje de cursos.');
