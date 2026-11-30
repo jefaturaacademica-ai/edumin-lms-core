@@ -150,7 +150,24 @@ function drawStyledText(
   fontSize: number,
   subrayado?: boolean
 ) {
-  ctx.fillText(text, x, y);
+  const prevBaseline = ctx.textBaseline;
+  let drawY = y;
+  let underlineY = y + (fontSize * 0.55);
+
+  if (prevBaseline === 'top') {
+    const metrics = ctx.measureText(text);
+    const ascent = metrics.fontBoundingBoxAscent ?? metrics.actualBoundingBoxAscent;
+    const descent = metrics.fontBoundingBoxDescent ?? metrics.actualBoundingBoxDescent;
+    if (ascent !== undefined && descent !== undefined) {
+      // Replica exactamente CSS `line-height: 1`: el bloque mide `fontSize` y el glifo se centra verticalmente
+      const baselineOffset = (fontSize + ascent - descent) / 2;
+      ctx.textBaseline = 'alphabetic';
+      drawY = y + baselineOffset;
+      underlineY = drawY + (fontSize * 0.14);
+    }
+  }
+
+  ctx.fillText(text, x, drawY);
   if (subrayado) {
     const width = ctx.measureText(text).width;
     let startX = x;
@@ -159,7 +176,6 @@ function drawStyledText(
     } else if (ctx.textAlign === 'right') {
       startX = x - width;
     }
-    const underlineY = y + (fontSize * 0.55);
     const prevStroke = ctx.strokeStyle;
     const prevLineWidth = ctx.lineWidth;
     ctx.strokeStyle = ctx.fillStyle;
@@ -171,6 +187,8 @@ function drawStyledText(
     ctx.strokeStyle = prevStroke;
     ctx.lineWidth = prevLineWidth;
   }
+
+  ctx.textBaseline = prevBaseline;
 }
 
 /**

@@ -397,6 +397,45 @@ export default function CertificacionesAdminPage() {
     return Math.max(-50, Math.min(100, Number(storageX.toFixed(3))));
   };
 
+  /**
+   * Resuelve las horas del programa/módulo simulado en el modal de previsualización y PDF de muestra.
+   */
+  const resolverHorasSimuladasModal = (
+    modelo: any,
+    programaSimulado: string,
+    moduloSimulado: string
+  ): string => {
+    if (modelo.tipo === 'MODULAR') {
+      const dipSel = catalogoDiplomados.find(d => (d.titulo || d.nombre) === programaSimulado) || catalogoDiplomados[0];
+      const modsDip = dipSel?.modulos || [];
+      const mIdx = modsDip.findIndex((m: any, idx: number) =>
+        String(m.nombre || m.titulo || `MÓDULO ${(idx + 1).toString().padStart(2, '0')}`).toUpperCase() === moduloSimulado.toUpperCase()
+      );
+      const modObj = mIdx >= 0 ? modsDip[mIdx] : null;
+      return modObj?.horas || formatearHorasModulo(mIdx >= 0 ? mIdx : 0, modsDip.length || 3, dipSel?.horas || 325);
+    }
+
+    const catalogo = modelo.tipo === 'CURSO'
+      ? catalogoCursos
+      : modelo.tipo === 'TALLER'
+        ? catalogoTalleres
+        : catalogoDiplomados;
+    const itemSel = catalogo.find(item =>
+      String(item.titulo || item.nombre || '').toUpperCase() === String(programaSimulado || '').toUpperCase()
+    );
+    if (itemSel?.horas !== undefined && itemSel?.horas !== null && String(itemSel.horas).trim() !== '') {
+      const hStr = String(itemSel.horas).trim();
+      return /horas|hrs/i.test(hStr) ? hStr : `${hStr} horas académicas`;
+    }
+
+    if (modelo.horas && !(modelo.tipo !== 'DIPLOMA' && String(modelo.horas).includes('325'))) {
+      return modelo.horas;
+    }
+    if (modelo.tipo === 'CURSO') return '30 horas académicas';
+    if (modelo.tipo === 'TALLER') return '10 horas académicas';
+    return '325 horas académicas y 13 créditos académicos';
+  };
+
   const actualizarPosicionElemento = (
     campo: keyof DisenoCoordenadas,
     cambios: Partial<PosicionElemento>
@@ -3260,6 +3299,19 @@ export default function CertificacionesAdminPage() {
                     <div className="flex items-center gap-1.5">
                       <button
                         type="button"
+                        disabled={zoomEditor === 1}
+                        onClick={() => setZoomEditor(1)}
+                        className={`px-2 py-0.5 rounded-lg text-[10px] font-bold transition ${
+                          zoomEditor === 1
+                            ? 'bg-slate-800/50 text-slate-600 cursor-default'
+                            : 'bg-indigo-600/80 hover:bg-indigo-600 text-white cursor-pointer'
+                        }`}
+                        title="Restablecer zoom al 100%"
+                      >
+                        100%
+                      </button>
+                      <button
+                        type="button"
                         onClick={() => setZoomEditor((z) => Math.max(0.5, Number((z - 0.25).toFixed(2))))}
                         className="px-2 py-0.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-xs font-bold cursor-pointer"
                         title="Alejar"
@@ -3277,15 +3329,6 @@ export default function CertificacionesAdminPage() {
                       >
                         +
                       </button>
-                      {zoomEditor !== 1 && (
-                        <button
-                          type="button"
-                          onClick={() => setZoomEditor(1)}
-                          className="px-2 py-0.5 bg-indigo-600/80 hover:bg-indigo-600 text-white rounded-lg text-[10px] font-bold cursor-pointer"
-                        >
-                          100%
-                        </button>
-                      )}
                     </div>
                   </div>
 
@@ -3827,18 +3870,7 @@ export default function CertificacionesAdminPage() {
                       estudiante="QUISPE RAMOS, JUAN CARLOS"
                       programa={programaSimuladoEnModal}
                       modulo={modeloParaPrevisualizar.tipo === 'MODULAR' ? moduloSimuladoEnModal : undefined}
-                      horas={(() => {
-                        if (modeloParaPrevisualizar.tipo === 'MODULAR') {
-                          const dipSel = catalogoDiplomados.find(d => (d.titulo || d.nombre) === programaSimuladoEnModal) || catalogoDiplomados[0];
-                          const modsDip = dipSel?.modulos || [];
-                          const mIdx = modsDip.findIndex((m: any, idx: number) =>
-                            String(m.nombre || m.titulo || `MÓDULO ${(idx + 1).toString().padStart(2, '0')}`).toUpperCase() === moduloSimuladoEnModal.toUpperCase()
-                          );
-                          const modObj = mIdx >= 0 ? modsDip[mIdx] : null;
-                          return modObj?.horas || formatearHorasModulo(mIdx >= 0 ? mIdx : 0, modsDip.length || 3, dipSel?.horas || 325);
-                        }
-                        return modeloParaPrevisualizar.horas || '325 horas académicas y 13 créditos';
-                      })()}
+                      horas={resolverHorasSimuladasModal(modeloParaPrevisualizar, programaSimuladoEnModal, moduloSimuladoEnModal)}
                       fecha={new Date().toISOString().split('T')[0]}
                       codigo="HNYNXT2"
                       imagenFondoUrl={modeloParaPrevisualizar.imagenFondoUrl}
@@ -3869,18 +3901,7 @@ export default function CertificacionesAdminPage() {
                         estudiante: 'QUISPE RAMOS, JUAN CARLOS',
                         programa: programaSimuladoEnModal,
                         modulo: modeloParaPrevisualizar.tipo === 'MODULAR' ? moduloSimuladoEnModal : undefined,
-                        horas: (() => {
-                          if (modeloParaPrevisualizar.tipo === 'MODULAR') {
-                            const dipSel = catalogoDiplomados.find(d => (d.titulo || d.nombre) === programaSimuladoEnModal) || catalogoDiplomados[0];
-                            const modsDip = dipSel?.modulos || [];
-                            const mIdx = modsDip.findIndex((m: any, idx: number) =>
-                              String(m.nombre || m.titulo || `MÓDULO ${(idx + 1).toString().padStart(2, '0')}`).toUpperCase() === moduloSimuladoEnModal.toUpperCase()
-                            );
-                            const modObj = mIdx >= 0 ? modsDip[mIdx] : null;
-                            return modObj?.horas || formatearHorasModulo(mIdx >= 0 ? mIdx : 0, modsDip.length || 3, dipSel?.horas || 325);
-                          }
-                          return modeloParaPrevisualizar.horas || '325 horas académicas y 13 créditos académicos';
-                        })(),
+                        horas: resolverHorasSimuladasModal(modeloParaPrevisualizar, programaSimuladoEnModal, moduloSimuladoEnModal),
                         fecha: new Date().toISOString().split('T')[0],
                         codigo: 'HNYNXT2',
                         imagenFondoUrl: modeloParaPrevisualizar.imagenFondoUrl,
