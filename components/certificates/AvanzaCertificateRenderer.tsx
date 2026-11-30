@@ -21,7 +21,8 @@ export type TipoFuenteCertificado =
   | 'sans-open-sans'      // Open Sans, sans-serif (Humanista Clara)
   | 'sans-open-sauce'     // Open Sauce Sans, sans-serif (Moderna Geométrica)
   | 'sans-roboto'         // Roboto, sans-serif
-  | 'sans-outfit';        // Outfit, sans-serif (Geométrica Moderna Vanguardista)
+  | 'sans-outfit'         // Outfit, sans-serif (Geométrica Moderna Vanguardista)
+  | 'sans-poppins';       // Poppins, sans-serif (Geométrica Limpia)
 
 export type FormatoFechaCertificado = 
   | 'larga'          // 20 de octubre de 2026
@@ -47,7 +48,8 @@ export const FUENTES_CERTIFICADO = [
   { id: 'sans-lato', nombre: 'Lato', fontFamily: '"Lato", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif', soportaCursiva: true },
   { id: 'sans-open-sans', nombre: 'Open Sans', fontFamily: '"Open Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif', soportaCursiva: true },
   { id: 'sans-open-sauce', nombre: 'Open Sauce Sans', fontFamily: '"Open Sauce Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif', soportaCursiva: true },
-  { id: 'sans-roboto', nombre: 'Roboto', fontFamily: '"Roboto", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif', soportaCursiva: true }
+  { id: 'sans-roboto', nombre: 'Roboto', fontFamily: '"Roboto", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif', soportaCursiva: true },
+  { id: 'sans-poppins', nombre: 'Poppins', fontFamily: '"Poppins", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif', soportaCursiva: true }
 ] as const;
 
 export function fuenteSoportaCursiva(fuenteId?: TipoFuenteCertificado): boolean {
