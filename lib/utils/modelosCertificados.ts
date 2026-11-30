@@ -23,8 +23,17 @@ export interface ModeloCertificadoDTO {
 /**
  * Convierte una fila de `public.modelos_certificados` (snake_case) o de `audit_logs` (camelCase)
  * al formato unificado esperado por el frontend y las rutas de certificados.
+ * Deriva `incluyeQr` desde `diseno_coordenadas.qr.visible` y `fechaCreacion` desde `created_at`.
  */
 export function mapDbRowToModelo(row: any): ModeloCertificadoDTO {
+  const diseno = row.diseno_coordenadas !== undefined ? row.diseno_coordenadas : row.disenoCoordenadas;
+  const qrVisible =
+    diseno?.qr?.visible !== undefined
+      ? Boolean(diseno.qr.visible)
+      : row.incluye_qr !== undefined
+        ? Boolean(row.incluye_qr)
+        : Boolean(row.incluyeQr ?? true);
+
   return {
     id: String(row.id),
     nombre: String(row.nombre || ''),
@@ -33,7 +42,7 @@ export function mapDbRowToModelo(row: any): ModeloCertificadoDTO {
     horas: row.horas ?? null,
     creditos: row.creditos ?? null,
     firmas: Array.isArray(row.firmas) ? row.firmas : [],
-    incluyeQr: row.incluye_qr !== undefined ? Boolean(row.incluye_qr) : Boolean(row.incluyeQr ?? true),
+    incluyeQr: qrVisible,
     esPredeterminado:
       row.es_predeterminado !== undefined
         ? Boolean(row.es_predeterminado)
@@ -50,8 +59,7 @@ export function mapDbRowToModelo(row: any): ModeloCertificadoDTO {
       row.recurso_asignado_codigo !== undefined
         ? row.recurso_asignado_codigo
         : (row.recursoAsignadoCodigo ?? null),
-    disenoCoordenadas:
-      row.diseno_coordenadas !== undefined ? row.diseno_coordenadas : (row.disenoCoordenadas ?? undefined),
+    disenoCoordenadas: diseno ?? undefined,
     fechaCreacion:
       row.fecha_creacion !== undefined
         ? row.fecha_creacion
@@ -60,26 +68,34 @@ export function mapDbRowToModelo(row: any): ModeloCertificadoDTO {
 }
 
 /**
- * Convierte un objeto `ModeloCertificado` del frontend (camelCase) a columnas de `public.modelos_certificados`.
+ * Convierte un objeto `ModeloCertificado` del frontend (camelCase) a las columnas limpias
+ * de `public.modelos_certificados` (sin `firmas`, `fecha_creacion`, `incluye_qr`, `horas`, `creditos`).
  */
 export function mapModeloToDbRow(modelo: any) {
+  const rawDiseno = modelo.disenoCoordenadas ?? modelo.diseno_coordenadas ?? null;
+  let disenoNormalizado = rawDiseno;
+  if (rawDiseno && typeof rawDiseno === 'object') {
+    const qrFlag = modelo.incluyeQr ?? modelo.incluye_qr;
+    if (qrFlag !== undefined && (!rawDiseno.qr || rawDiseno.qr.visible === undefined)) {
+      disenoNormalizado = {
+        ...rawDiseno,
+        qr: { ...(rawDiseno.qr || {}), visible: Boolean(qrFlag) },
+      };
+    }
+  }
+
   return {
     id: String(modelo.id),
     nombre: String(modelo.nombre || ''),
     tipo: String(modelo.tipo || 'CURSO'),
     orientacion: String(modelo.orientacion || 'horizontal'),
-    horas: modelo.horas ?? null,
-    creditos: modelo.creditos ?? null,
-    firmas: Array.isArray(modelo.firmas) ? modelo.firmas : [],
-    incluye_qr: Boolean(modelo.incluyeQr ?? modelo.incluye_qr ?? true),
     es_predeterminado: Boolean(modelo.esPredeterminado ?? modelo.es_predeterminado ?? false),
     imagen_fondo_url: modelo.imagenFondoUrl ?? modelo.imagen_fondo_url ?? null,
     asignacion_alcance: String(modelo.asignacionAlcance || modelo.asignacion_alcance || 'SUPERPLANTILLA_GLOBAL'),
     recurso_asignado_nombre: modelo.recursoAsignadoNombre ?? modelo.recurso_asignado_nombre ?? null,
     recurso_asignado_id: modelo.recursoAsignadoId ?? modelo.recurso_asignado_id ?? null,
     recurso_asignado_codigo: modelo.recursoAsignadoCodigo ?? modelo.recurso_asignado_codigo ?? null,
-    diseno_coordenadas: modelo.disenoCoordenadas ?? modelo.diseno_coordenadas ?? null,
-    fecha_creacion: modelo.fechaCreacion ?? modelo.fecha_creacion ?? new Date().toISOString().split('T')[0],
+    diseno_coordenadas: disenoNormalizado,
     updated_at: new Date().toISOString(),
   };
 }
