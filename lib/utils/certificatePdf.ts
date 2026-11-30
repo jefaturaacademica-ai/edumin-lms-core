@@ -155,15 +155,29 @@ function drawStyledText(
   let underlineY = y + (fontSize * 0.55);
 
   if (prevBaseline === 'top') {
+    ctx.textBaseline = 'alphabetic';
     const metrics = ctx.measureText(text);
     const ascent = metrics.fontBoundingBoxAscent ?? metrics.actualBoundingBoxAscent;
     const descent = metrics.fontBoundingBoxDescent ?? metrics.actualBoundingBoxDescent;
     if (ascent !== undefined && descent !== undefined) {
       // Replica exactamente CSS `line-height: 1`: el bloque mide `fontSize` y el glifo se centra verticalmente
       const baselineOffset = (fontSize + ascent - descent) / 2;
-      ctx.textBaseline = 'alphabetic';
       drawY = y + baselineOffset;
       underlineY = drawY + (fontSize * 0.14);
+    } else {
+      ctx.textBaseline = prevBaseline;
+    }
+  } else if (prevBaseline === 'middle') {
+    ctx.textBaseline = 'alphabetic';
+    const metrics = ctx.measureText(text);
+    const ascent = metrics.fontBoundingBoxAscent ?? metrics.actualBoundingBoxAscent;
+    const descent = metrics.fontBoundingBoxDescent ?? metrics.actualBoundingBoxDescent;
+    if (ascent !== undefined && descent !== undefined) {
+      // Replica exactamente el centro vertical de una línea CSS con line-height
+      drawY = y + (ascent - descent) / 2;
+      underlineY = drawY + (fontSize * 0.14);
+    } else {
+      ctx.textBaseline = prevBaseline;
     }
   }
 
@@ -508,7 +522,7 @@ export async function descargarCertificadoA4Pdf(data: CertificadoPdfData, nombre
   if (cfg.horas.visible) {
     const horasX = (cfg.horas.x / 100) * canvasW;
     const horasY = (cfg.horas.y / 100) * canvasH;
-    let maxHorasW = canvasW * 0.84;
+    let maxHorasW = canvasW * ((isLandscape ? 25.0 : 18.5) / anchoA4Cm);
     if (cfg.horas.anchoMaximoCm && cfg.horas.anchoMaximoCm > 0) {
       maxHorasW = canvasW * (cfg.horas.anchoMaximoCm / anchoA4Cm);
     } else if (cfg.horas.anchoMaximo) {
@@ -518,7 +532,7 @@ export async function descargarCertificadoA4Pdf(data: CertificadoPdfData, nombre
     const fontHoras = obtenerFontFamily(cfg.horas.fuente, '"Segoe UI", Arial, sans-serif');
     const colorHoras = cfg.horas.color || '#000000';
     let fontSizeHoras = calcularTamanoPxCanvas(
-      cfg.horas.tamanoFuente || 12,
+      cfg.horas.tamanoFuente || (esDiploma ? 12 : 11),
       orientacion,
       canvasW
     );
@@ -539,7 +553,7 @@ export async function descargarCertificadoA4Pdf(data: CertificadoPdfData, nombre
   if (cfg.creditos?.visible && creditosTexto) {
     const credX = (cfg.creditos.x / 100) * canvasW;
     const credY = (cfg.creditos.y / 100) * canvasH;
-    let maxCredW = canvasW * 0.84;
+    let maxCredW = canvasW * ((isLandscape ? 25.0 : 18.5) / anchoA4Cm);
     if (cfg.creditos.anchoMaximoCm && cfg.creditos.anchoMaximoCm > 0) {
       maxCredW = canvasW * (cfg.creditos.anchoMaximoCm / anchoA4Cm);
     } else if (cfg.creditos.anchoMaximo) {
@@ -549,7 +563,7 @@ export async function descargarCertificadoA4Pdf(data: CertificadoPdfData, nombre
     const fontCred = obtenerFontFamily(cfg.creditos.fuente, '"Segoe UI", Arial, sans-serif');
     const colorCred = cfg.creditos.color || '#000000';
     let fontSizeCred = calcularTamanoPxCanvas(
-      cfg.creditos.tamanoFuente || 12,
+      cfg.creditos.tamanoFuente || (esDiploma ? 12 : 11),
       orientacion,
       canvasW
     );
@@ -613,9 +627,11 @@ export async function descargarCertificadoA4Pdf(data: CertificadoPdfData, nombre
   if (cfg.fecha.visible) {
     const fechaX = (cfg.fecha.x / 100) * canvasW;
     const fechaY = (cfg.fecha.y / 100) * canvasH;
-    let maxFechaW = canvasW * 0.35;
+    let maxFechaW = canvasW * ((isLandscape ? 10.0 : 15.0) / anchoA4Cm);
     if (cfg.fecha.anchoMaximoCm && cfg.fecha.anchoMaximoCm > 0) {
       maxFechaW = canvasW * (cfg.fecha.anchoMaximoCm / anchoA4Cm);
+    } else if (cfg.fecha.anchoMaximo) {
+      maxFechaW = canvasW * (cfg.fecha.anchoMaximo / 100);
     }
 
     const fontFecha = obtenerFontFamily(cfg.fecha.fuente, '"Segoe UI", Arial, sans-serif');
@@ -642,9 +658,11 @@ export async function descargarCertificadoA4Pdf(data: CertificadoPdfData, nombre
   if (cfg.codigo.visible) {
     const codX = (cfg.codigo.x / 100) * canvasW;
     const codY = (cfg.codigo.y / 100) * canvasH;
-    let maxCodW = canvasW * 0.35;
+    let maxCodW = canvasW * ((isLandscape ? 10.0 : 15.0) / anchoA4Cm);
     if (cfg.codigo.anchoMaximoCm && cfg.codigo.anchoMaximoCm > 0) {
       maxCodW = canvasW * (cfg.codigo.anchoMaximoCm / anchoA4Cm);
+    } else if (cfg.codigo.anchoMaximo) {
+      maxCodW = canvasW * (cfg.codigo.anchoMaximo / 100);
     }
 
     const prefijoCod = cfg.codigo.textoPrefijo !== undefined ? cfg.codigo.textoPrefijo : 'CÓD.: ';
@@ -661,7 +679,7 @@ export async function descargarCertificadoA4Pdf(data: CertificadoPdfData, nombre
     let measuredCodW = ctx.measureText(textoCod).width;
     if (measuredCodW > maxCodW && maxCodW > 0) {
       fontSizeCod = Math.max(9, Math.floor(fontSizeCod * (maxCodW / measuredCodW)));
-      ctx.font = buildCanvasFont(fontSizeCod, fontCod, cfg.codigo.negrita !== false, !!cfg.codigo.cursiva && fuenteSoportaCursiva(cfg.codigo.fuente));
+      ctx.font = buildCanvasFont(fontSizeCod, fontCod, !!cfg.codigo.negrita, !!cfg.codigo.cursiva && fuenteSoportaCursiva(cfg.codigo.fuente));
     }
 
     ctx.textAlign = cfg.codigo.alineacion;
