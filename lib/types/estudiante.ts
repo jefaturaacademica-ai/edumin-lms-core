@@ -34,6 +34,7 @@ export interface EstudianteCompleto {
   // Métricas 360° Académicas, Marketing y Churn
   ultima_conexion?: string | null;
   dias_inactivo?: number | null;
+  debe_cambiar_password?: boolean;
   avance_porcentaje: number;
   modulos_completados?: number;
   modulos_totales?: number;

@@ -16,7 +16,7 @@ import {
   FileText, Download, Award, Send, AlertTriangle, Check, Coins, Receipt, Wallet,
   User, UserCheck, Phone, Mail, Sparkles, BookOpen, Clock, ShieldAlert,
   ChevronRight, Layers, Lock, Unlock, Trash2, ChevronDown, ChevronUp,
-  ExternalLink, Copy
+  ExternalLink, Copy, KeyRound, Eye, EyeOff, Activity, ShieldCheck
 } from 'lucide-react';
 
 interface Ficha360ModalProps {
@@ -73,7 +73,7 @@ export default function Ficha360Modal({
   paquetesConfig
 }: Ficha360ModalProps) {
   // Pestañas modernas
-  const [modalTab, setModalTab] = useState<'datos' | 'cronograma' | 'certificaciones' | 'creditos' | 'academico' | 'retencion'>('datos');
+  const [modalTab, setModalTab] = useState<'datos' | 'cronograma' | 'certificaciones' | 'creditos' | 'academico' | 'retencion' | 'cuenta'>('datos');
 
   // Catálogo dinámico de paquetes para el selector de paquete contratado
   const [paquetesLocales, setPaquetesLocales] = useState<Record<string, PaqueteDefinicion>>(paquetesConfig || {});
@@ -139,9 +139,23 @@ export default function Ficha360Modal({
   const [nroOperacion, setNroOperacion] = useState<string>('');
   const [fotoError, setFotoError] = useState<boolean>(false);
 
+  // Estado para pestaña Gestión de cuenta
+  const [nuevaPassword, setNuevaPassword] = useState<string>('');
+  const [mostrarPassword, setMostrarPassword] = useState<boolean>(false);
+  const [exigirCambioPassword, setExigirCambioPassword] = useState<boolean>(false);
+  const [guardandoPassword, setGuardandoPassword] = useState<boolean>(false);
+  const [cambiandoEstadoCuenta, setCambiandoEstadoCuenta] = useState<boolean>(false);
+  const [cuentaBloqueadaLocal, setCuentaBloqueadaLocal] = useState<boolean>(Boolean(alumnoSeleccionado?.bloqueado));
+  const [mensajeCuenta, setMensajeCuenta] = useState<{ texto: string; tipo: 'exito' | 'error' } | null>(null);
+
   useEffect(() => {
     setFotoError(false);
-  }, [alumnoSeleccionado?.id]);
+    setNuevaPassword('');
+    setMostrarPassword(false);
+    setExigirCambioPassword(false);
+    setMensajeCuenta(null);
+    setCuentaBloqueadaLocal(Boolean(alumnoSeleccionado?.bloqueado));
+  }, [alumnoSeleccionado?.id, alumnoSeleccionado?.bloqueado]);
 
   const supabasePublicUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://wluuomwkxywpfotbngwf.supabase.co';
   const fotoEstudiante = (!fotoError && alumnoSeleccionado?.foto_perfil)
@@ -470,7 +484,7 @@ export default function Ficha360Modal({
   };
 
   interface TabItem {
-    id: 'datos' | 'cronograma' | 'certificaciones' | 'creditos' | 'academico' | 'retencion';
+    id: 'datos' | 'cronograma' | 'certificaciones' | 'creditos' | 'academico' | 'retencion' | 'cuenta';
     label: string;
     icon: any;
     badge?: string | number;
@@ -526,7 +540,8 @@ export default function Ficha360Modal({
     { id: 'cronograma', label: 'Cronograma y finanzas', icon: Calendar, badge: Number(alumnoSeleccionado.deuda_total_pendiente || 0) > 0 ? `Deuda: S/ ${Number(alumnoSeleccionado.deuda_total_pendiente).toFixed(0)}` : 'Al día' },
     { id: 'certificaciones', label: 'Certificaciones', icon: Award, badge: todasCertificaciones.length },
     { id: 'academico', label: 'Avance académico', icon: Award, badge: `${alumnoSeleccionado.avance_porcentaje || 0}%` },
-    { id: 'retencion', label: 'Deserción cero', icon: Send, badge: alumnoSeleccionado.nivel_riesgo_churn }
+    { id: 'retencion', label: 'Deserción cero', icon: Send, badge: alumnoSeleccionado.nivel_riesgo_churn },
+    { id: 'cuenta', label: 'Gestión de cuenta', icon: KeyRound }
   ];
 
   return (
@@ -2920,6 +2935,240 @@ export default function Ficha360Modal({
               </button>
             </div>
           )}
+
+          {/* TAB 6: GESTIÓN DE CUENTA (ESTADO, CONTRASEÑA Y ÚLTIMA CONEXIÓN) */}
+          {modalTab === 'cuenta' && (() => {
+            const formatearFechaHora = (iso?: string | null) => {
+              if (!iso) return 'Sin registro';
+              const d = new Date(iso);
+              if (isNaN(d.getTime())) return String(iso);
+              return d.toLocaleString('es-PE', {
+                day: '2-digit',
+                month: '2-digit',
+                year: 'numeric',
+                hour: '2-digit',
+                minute: '2-digit',
+              });
+            };
+
+            const handleToggleEstadoCuenta = async () => {
+              setCambiandoEstadoCuenta(true);
+              setMensajeCuenta(null);
+              const nuevoBloqueado = !cuentaBloqueadaLocal;
+              try {
+                const res = await fetch('/api/admin/estudiantes', {
+                  method: 'PATCH',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({
+                    action: 'toggle_estado_cuenta',
+                    studentId: alumnoSeleccionado.id,
+                    dni_ce: alumnoSeleccionado.numero_documento || alumnoSeleccionado.dni_ce,
+                    bloqueado: nuevoBloqueado,
+                  }),
+                });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.error || 'No se pudo cambiar el estado de la cuenta.');
+                setCuentaBloqueadaLocal(nuevoBloqueado);
+                setMensajeCuenta({
+                  tipo: 'exito',
+                  texto: nuevoBloqueado
+                    ? 'La cuenta del estudiante fue desactivada correctamente.'
+                    : 'La cuenta del estudiante fue activada correctamente.',
+                });
+                onRefetchEstudiantes?.();
+              } catch (err: any) {
+                setMensajeCuenta({ tipo: 'error', texto: err.message || 'Error al actualizar el estado.' });
+              } finally {
+                setCambiandoEstadoCuenta(false);
+              }
+            };
+
+            const handleGuardarPasswordAdmin = async (e: React.FormEvent) => {
+              e.preventDefault();
+              if (nuevaPassword.trim().length < 6) {
+                setMensajeCuenta({ tipo: 'error', texto: 'La contraseña debe tener al menos 6 caracteres.' });
+                return;
+              }
+              setGuardandoPassword(true);
+              setMensajeCuenta(null);
+              try {
+                const res = await fetch('/api/admin/estudiantes', {
+                  method: 'PATCH',
+                  headers: { 'Content-Type': 'application/json' },
+                  body: JSON.stringify({
+                    action: 'set_password',
+                    studentId: alumnoSeleccionado.id,
+                    dni_ce: alumnoSeleccionado.numero_documento || alumnoSeleccionado.dni_ce,
+                    new_password: nuevaPassword.trim(),
+                    exigir_cambio: exigirCambioPassword,
+                  }),
+                });
+                const data = await res.json();
+                if (!res.ok) throw new Error(data.error || 'No se pudo establecer la contraseña.');
+                setNuevaPassword('');
+                setMensajeCuenta({
+                  tipo: 'exito',
+                  texto: 'Contraseña actualizada correctamente. El estudiante ya puede iniciar sesión con la nueva clave.',
+                });
+                onRefetchEstudiantes?.();
+              } catch (err: any) {
+                setMensajeCuenta({ tipo: 'error', texto: err.message || 'Error al actualizar la contraseña.' });
+              } finally {
+                setGuardandoPassword(false);
+              }
+            };
+
+            const dniEstudiante = String(alumnoSeleccionado.numero_documento || alumnoSeleccionado.dni_ce || '');
+
+            return (
+              <div className="space-y-6">
+                {mensajeCuenta && (
+                  <div className={`p-4 rounded-2xl border text-xs font-bold flex items-center gap-2 ${
+                    mensajeCuenta.tipo === 'exito'
+                      ? 'bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
+                      : 'bg-rose-50 dark:bg-rose-950/50 text-rose-800 dark:text-rose-300 border-rose-200 dark:border-rose-800'
+                  }`}>
+                    {mensajeCuenta.tipo === 'exito' ? <CheckCircle2 className="size-4 shrink-0" /> : <AlertTriangle className="size-4 shrink-0" />}
+                    <span>{mensajeCuenta.texto}</span>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                  {/* Bloque 1: Estado de la cuenta (Activar / Desactivar) */}
+                  <div className="bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 flex flex-col justify-between gap-4">
+                    <div className="space-y-2">
+                      <div className="flex items-center justify-between gap-3">
+                        <h4 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                          <ShieldCheck className="size-4 text-indigo-600 dark:text-indigo-400" />
+                          <span>Estado de la cuenta</span>
+                        </h4>
+                        <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold flex items-center gap-1.5 ${
+                          cuentaBloqueadaLocal
+                            ? 'bg-rose-100 dark:bg-rose-950/70 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800'
+                            : 'bg-emerald-100 dark:bg-emerald-950/70 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800'
+                        }`}>
+                          {cuentaBloqueadaLocal ? <Lock className="size-3" /> : <Unlock className="size-3" />}
+                          <span>{cuentaBloqueadaLocal ? 'Cuenta desactivada' : 'Cuenta activa'}</span>
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-600 dark:text-slate-400 leading-relaxed">
+                        {cuentaBloqueadaLocal
+                          ? 'El estudiante tiene el acceso bloqueado al aula virtual y no podrá iniciar sesión hasta que actives su perfil.'
+                          : 'El estudiante puede iniciar sesión normalmente y acceder a sus programas habilitados.'}
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={handleToggleEstadoCuenta}
+                      disabled={cambiandoEstadoCuenta}
+                      className={`w-full py-2.5 px-4 rounded-xl text-xs font-bold transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 ${
+                        cuentaBloqueadaLocal
+                          ? 'bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm'
+                          : 'bg-rose-600 hover:bg-rose-700 text-white shadow-sm'
+                      }`}
+                    >
+                      {cambiandoEstadoCuenta ? (
+                        <RefreshCw className="size-4 animate-spin" />
+                      ) : cuentaBloqueadaLocal ? (
+                        <Unlock className="size-4" />
+                      ) : (
+                        <Lock className="size-4" />
+                      )}
+                      <span>{cuentaBloqueadaLocal ? 'Activar perfil del estudiante' : 'Desactivar perfil del estudiante'}</span>
+                    </button>
+                  </div>
+
+                  {/* Bloque 2: Establecer contraseña directamente */}
+                  <form onSubmit={handleGuardarPasswordAdmin} className="bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-4">
+                    <div className="flex items-center justify-between gap-2">
+                      <h4 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                        <KeyRound className="size-4 text-indigo-600 dark:text-indigo-400" />
+                        <span>Establecer contraseña</span>
+                      </h4>
+                      {dniEstudiante && (
+                        <button
+                          type="button"
+                          onClick={() => setNuevaPassword(dniEstudiante)}
+                          className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+                        >
+                          Usar DNI ({dniEstudiante})
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="space-y-1.5">
+                      <label className="block text-[11px] font-semibold text-slate-600 dark:text-slate-400">
+                        Nueva contraseña (mínimo 6 caracteres)
+                      </label>
+                      <div className="relative">
+                        <input
+                          type={mostrarPassword ? 'text' : 'password'}
+                          value={nuevaPassword}
+                          onChange={(e) => setNuevaPassword(e.target.value)}
+                          placeholder="Ingresa la nueva contraseña"
+                          minLength={6}
+                          required
+                          className="w-full rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 px-3.5 py-2 pr-10 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setMostrarPassword((prev) => !prev)}
+                          className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                          title={mostrarPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                        >
+                          {mostrarPassword ? <EyeOff className="size-4" /> : <Eye className="size-4" />}
+                        </button>
+                      </div>
+                    </div>
+
+                    <label className="flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400 cursor-pointer select-none">
+                      <input
+                        type="checkbox"
+                        checked={exigirCambioPassword}
+                        onChange={(e) => setExigirCambioPassword(e.target.checked)}
+                        className="rounded border-slate-300 text-indigo-600 focus:ring-indigo-500"
+                      />
+                      <span>Solicitar cambio de contraseña en el próximo inicio de sesión</span>
+                    </label>
+
+                    <button
+                      type="submit"
+                      disabled={guardandoPassword || nuevaPassword.trim().length < 6}
+                      className="w-full bg-indigo-600 hover:bg-indigo-700 text-white py-2.5 px-4 rounded-xl text-xs font-bold shadow-sm transition flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                    >
+                      {guardandoPassword ? <RefreshCw className="size-4 animate-spin" /> : <Check className="size-4" />}
+                      <span>Guardar contraseña</span>
+                    </button>
+                  </form>
+                </div>
+
+                {/* Bloque 3: Última conexión y seguimiento */}
+                <div className="bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 flex flex-wrap items-center justify-between gap-4">
+                  <div className="space-y-1">
+                    <h4 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                      <Activity className="size-4 text-indigo-600 dark:text-indigo-400" />
+                      <span>Última conexión</span>
+                    </h4>
+                    <p className="text-xs text-slate-500 dark:text-slate-400">
+                      Se actualiza automáticamente cuando el estudiante inicia sesión o ingresa al aula virtual.
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <span className="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200 font-semibold tabular-nums flex items-center gap-1.5">
+                      <Clock className="size-3.5 text-indigo-500" />
+                      <span>{formatearFechaHora(alumnoSeleccionado.ultima_conexion)}</span>
+                    </span>
+                    {alumnoSeleccionado.dias_inactivo !== null && alumnoSeleccionado.dias_inactivo !== undefined && (
+                      <span className="px-3 py-1.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 font-semibold">
+                        Inactividad: {alumnoSeleccionado.dias_inactivo} {alumnoSeleccionado.dias_inactivo === 1 ? 'día' : 'días'}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </div>
+            );
+          })()}
 
         </div>
       </div>

@@ -1,9 +1,10 @@
 "use server";
 
 import { redirect } from "next/navigation";
-import { cookies } from "next/headers";
+import { cookies, headers } from "next/headers";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
+import { registrarConexionUsuario } from "@/lib/utils/conexiones";
 
 export type UserRoleOption = {
   id: 'estudiante' | 'admin' | 'docente';
@@ -149,6 +150,14 @@ export async function loginWithDni(
       console.error("Error definitivo en signInWithPassword:", retryRes.error.message);
       return INVALID_CREDENTIALS;
     }
+  }
+
+  // Registrar conexión de inicio de sesión (no bloqueante si aún no existen las columnas)
+  try {
+    const reqHeaders = await headers();
+    await registrarConexionUsuario(admin, profile, "Inicio de sesión", reqHeaders.get("user-agent"));
+  } catch {
+    // ignore
   }
 
   // Detección de roles del usuario desde `profiles.roles` (dual: administrativo + académico):

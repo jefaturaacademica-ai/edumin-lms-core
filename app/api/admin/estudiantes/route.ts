@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { obtenerSiguienteCorrelativo } from '@/lib/utils/reciboCorrelativo';
 import { calcularFechasVencimientoPorDefecto, resolverFechaVencimiento } from '@/lib/utils/fechasCuotas';
+import { calcularDiasInactivo } from '@/lib/utils/conexiones';
 import {
   parseDiplomadosFromProfile,
   parseCursosFromProfile,
@@ -503,7 +504,8 @@ export async function GET(request?: Request) {
         avance_porcentaje: avanceCalculado,
         nota_promedio: p.nota_promedio ?? 0,
         ultima_conexion: p.ultima_conexion || null,
-        dias_inactivo: p.dias_inactivo ?? (p.bloqueado ? 14 : null),
+        debe_cambiar_password: Boolean(p.debe_cambiar_password),
+        dias_inactivo: p.ultima_conexion ? calcularDiasInactivo(p.ultima_conexion) : (p.dias_inactivo ?? (p.bloqueado ? 14 : null)),
         mes_inscripcion: p.mes_inscripcion || (p.created_at ? new Date(p.created_at).toLocaleDateString('es-PE', { month: 'long' }) : null),
         canal_adquisicion: p.canal_adquisicion || null,
         creditos: creditosAlumno,
@@ -533,6 +535,121 @@ export async function PATCH(request: Request) {
     const { studentId, dni_ce, action, diplomados, cursos } = body;
 
     const admin = createAdminClient();
+
+    if (action === 'set_password') {
+      const { new_password, exigir_cambio } = body;
+      const passwordClean = String(new_password || '').trim();
+      if (passwordClean.length < 6) {
+        return NextResponse.json({ error: 'La contraseña debe tener al menos 6 caracteres.' }, { status: 400 });
+      }
+
+      let profileQuery = admin.from('profiles').select('*');
+      if (studentId) profileQuery = profileQuery.eq('id', studentId);
+      else if (dni_ce) profileQuery = profileQuery.eq('numero_documento', dni_ce);
+      else return NextResponse.json({ error: 'Se requiere studentId o dni_ce.' }, { status: 400 });
+
+      const { data: currentProfile, error: pErr } = await profileQuery.maybeSingle();
+      if (pErr || !currentProfile) {
+        return NextResponse.json({ error: 'Perfil de estudiante no encontrado.' }, { status: 404 });
+      }
+
+      const { data: authUserData, error: getUserErr } = await admin.auth.admin.getUserById(currentProfile.id);
+      if (getUserErr || !authUserData?.user) {
+        const userEmail = currentProfile.email || `${currentProfile.numero_documento || currentProfile.dni_ce}@edumin.pe`;
+        const { error: createAuthErr } = await admin.auth.admin.createUser({
+          id: currentProfile.id,
+          email: userEmail,
+          password: passwordClean,
+          email_confirm: true,
+          user_metadata: {
+            nombres: currentProfile.nombres,
+            apellidos: currentProfile.apellidos,
+            dni: currentProfile.numero_documento || currentProfile.dni_ce,
+          },
+        });
+        if (createAuthErr) {
+          return NextResponse.json({ error: `Error sincronizando acceso en Auth: ${createAuthErr.message}` }, { status: 500 });
+        }
+      } else {
+        const { error: updAuthErr } = await admin.auth.admin.updateUserById(currentProfile.id, {
+          password: passwordClean,
+        });
+        if (updAuthErr) {
+          return NextResponse.json({ error: `Error actualizando contraseña en Auth: ${updAuthErr.message}` }, { status: 500 });
+        }
+      }
+
+      const { data: updated, error: updProfErr } = await admin
+        .from('profiles')
+        .update({
+          contrasena: passwordClean,
+          debe_cambiar_password: Boolean(exigir_cambio),
+        })
+        .eq('id', currentProfile.id)
+        .select()
+        .single();
+
+      if (updProfErr) {
+        return NextResponse.json({ error: `Contraseña actualizada en Auth, pero falló en perfil: ${updProfErr.message}` }, { status: 500 });
+      }
+
+      try {
+        await admin.from('audit_logs').insert({
+          usuario_email: 'admin@edumin.pe',
+          accion: 'CONTRASENA_ACTUALIZADA_ADMIN',
+          detalles: {
+            profile_id: currentProfile.id,
+            dni_ce: currentProfile.numero_documento || currentProfile.dni_ce,
+            exigir_cambio: Boolean(exigir_cambio),
+          },
+        });
+      } catch {
+        // ignore
+      }
+
+      return NextResponse.json({ success: true, estudiante: updated });
+    }
+
+    if (action === 'toggle_estado_cuenta') {
+      const { bloqueado } = body;
+      let profileQuery = admin.from('profiles').select('*');
+      if (studentId) profileQuery = profileQuery.eq('id', studentId);
+      else if (dni_ce) profileQuery = profileQuery.eq('numero_documento', dni_ce);
+      else return NextResponse.json({ error: 'Se requiere studentId o dni_ce.' }, { status: 400 });
+
+      const { data: currentProfile, error: pErr } = await profileQuery.maybeSingle();
+      if (pErr || !currentProfile) {
+        return NextResponse.json({ error: 'Perfil de estudiante no encontrado.' }, { status: 404 });
+      }
+
+      const nuevoBloqueado = bloqueado !== undefined ? Boolean(bloqueado) : !Boolean(currentProfile.bloqueado);
+      const { data: updated, error: updErr } = await admin
+        .from('profiles')
+        .update({ bloqueado: nuevoBloqueado })
+        .eq('id', currentProfile.id)
+        .select()
+        .single();
+
+      if (updErr) {
+        return NextResponse.json({ error: `Error cambiando estado de cuenta: ${updErr.message}` }, { status: 500 });
+      }
+
+      try {
+        await admin.from('audit_logs').insert({
+          usuario_email: 'admin@edumin.pe',
+          accion: nuevoBloqueado ? 'CUENTA_DESACTIVADA_ADMIN' : 'CUENTA_ACTIVADA_ADMIN',
+          detalles: {
+            profile_id: currentProfile.id,
+            dni_ce: currentProfile.numero_documento || currentProfile.dni_ce,
+            bloqueado: nuevoBloqueado,
+          },
+        });
+      } catch {
+        // ignore
+      }
+
+      return NextResponse.json({ success: true, estudiante: updated, bloqueado: nuevoBloqueado });
+    }
 
     if (action === 'update_perfil') {
       const { nombres, apellidos, new_dni_ce, numero_documento, tipo_documento, email, telefono, fecha_nacimiento, paquete_adquirido, bloqueado, prorroga_hasta, role, residencia } = body;

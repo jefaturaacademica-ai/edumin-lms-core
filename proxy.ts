@@ -53,7 +53,7 @@ export async function proxy(request: NextRequest) {
     const admin = createAdminClient();
     const { data: profile } = await admin
       .from("profiles")
-      .select("roles, debe_cambiar_password")
+      .select("roles")
       .eq("id", user.id)
       .maybeSingle();
 

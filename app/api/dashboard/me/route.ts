@@ -13,6 +13,7 @@ import {
 import { getDiplomadoByTitleOrSlug } from '@/lib/data/diplomadosData';
 import { obtenerTallerParaDiplomado } from '@/lib/utils/tallerAsignado';
 import { calcularFechasVencimientoPorDefecto } from '@/lib/utils/fechasCuotas';
+import { registrarConexionUsuario } from '@/lib/utils/conexiones';
 
 async function resolverFotoPerfil(admin: any, profile: any): Promise<string | null> {
   if (!profile) return null;
@@ -408,7 +409,7 @@ async function enriquecerConNotasModulos(
   }
 }
 
-export async function GET() {
+export async function GET(req: Request) {
   try {
     const supabase = await createClient();
     const { data: { user }, error: authError } = await supabase.auth.getUser();
@@ -468,6 +469,9 @@ export async function GET() {
 
     const docNum = profile.numero_documento || profile.dni_ce || '';
     profile.dni_ce = docNum;
+
+    // Registrar actividad / conexión en el aula virtual (con throttle de 15 min)
+    void registrarConexionUsuario(admin, profile, 'Aula virtual', req.headers.get('user-agent'));
 
     // 2. Obtener Pagos del estudiante buscando coincidencia por profile_id, dni_ce en pagos o coincidencia de documento en metodo
     let rawPagos: any[] = [];
