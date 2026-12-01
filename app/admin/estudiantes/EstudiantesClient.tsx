@@ -16,7 +16,7 @@ import ReciboModal from '@/components/admin/recibo-modal';
 import EditarCronogramaModal from '@/components/admin/editar-cronograma-modal';
 import Ficha360Modal from '@/components/admin/ficha-360-modal';
 import { EstudianteCompleto } from '@/lib/types/estudiante';
-import { PaqueteDefinicion, PAQUETES_DEFAULT } from '@/lib/types/paquetes';
+import { PaqueteDefinicion } from '@/lib/types/paquetes';
 import { getClientCachedData, fetchWithClientCache } from '@/lib/utils/clientCache';
 import { LISTA_PAISES, formatearCelularGuardar } from '@/lib/utils/paisesYRegiones';
 
@@ -360,7 +360,7 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
   const [nuevoCodigoPais, setNuevoCodigoPais] = useState('+51');
   const [nuevoTelefono, setNuevoTelefono] = useState('');
   const [nuevoFechaNacimiento, setNuevoFechaNacimiento] = useState('');
-  const [paquetesDisponibles, setPaquetesDisponibles] = useState<Record<string, PaqueteDefinicion>>(PAQUETES_DEFAULT);
+  const [paquetesDisponibles, setPaquetesDisponibles] = useState<Record<string, PaqueteDefinicion>>({});
   const [nuevoPaquete, setNuevoPaquete] = useState<string>('COMPLETO');
   const [nuevoTipoPago, setNuevoTipoPago] = useState<'CONTADO' | 'CUOTAS'>('CUOTAS');
   const [nuevoCuotasTotales, setNuevoCuotasTotales] = useState(3);
@@ -416,11 +416,8 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
   // Actualizar montos por defecto según paquete y tipo de pago
   const handleCambioPaquete = (pkgKey: string) => {
     setNuevoPaquete(pkgKey);
-    const def = paquetesDisponibles[pkgKey] || PAQUETES_DEFAULT[pkgKey] || {
-      precioContado: 540,
-      precioCuotas: 540,
-      cuotasSugeridas: 3
-    };
+    const def = paquetesDisponibles[pkgKey];
+    if (!def) return;
 
     if ('cursoPorDefecto' in def && def.cursoPorDefecto?.id) {
       setNuevoCursoDefectoId(def.cursoPorDefecto.id);
@@ -443,11 +440,8 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
 
   const handleCambioTipoPago = (tipo: 'CONTADO' | 'CUOTAS') => {
     setNuevoTipoPago(tipo);
-    const def = paquetesDisponibles[nuevoPaquete] || PAQUETES_DEFAULT[nuevoPaquete] || {
-      precioContado: 540,
-      precioCuotas: 540,
-      cuotasSugeridas: 3
-    };
+    const def = paquetesDisponibles[nuevoPaquete];
+    if (!def) return;
 
     if (tipo === 'CONTADO') {
       setNuevoMontoTotal(def.precioContado);
@@ -510,7 +504,7 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
     setMensajeNuevo(null);
 
     try {
-      const defPaquete = paquetesDisponibles[nuevoPaquete] || PAQUETES_DEFAULT[nuevoPaquete];
+      const defPaquete = paquetesDisponibles[nuevoPaquete];
       const esSoloCursos = Number(defPaquete?.creditosDiplomados ?? 1) === 0;
       const cursoSeleccionado = esSoloCursos && nuevoCursoDefectoId
         ? (catalogoFull || []).find((c: any) => String(c.id || c.codigo) === nuevoCursoDefectoId)
@@ -1280,7 +1274,7 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
                   </div>
 
                   {(() => {
-                    const defPaqActual = paquetesDisponibles[nuevoPaquete] || PAQUETES_DEFAULT[nuevoPaquete];
+                    const defPaqActual = paquetesDisponibles[nuevoPaquete];
                     const esSoloCursos = Number(defPaqActual?.creditosDiplomados ?? 1) === 0;
                     if (esSoloCursos) {
                       const cursosOpc = (catalogoFull || []).filter(

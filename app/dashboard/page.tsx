@@ -27,7 +27,8 @@ import {
   parseDiplomadosFromProfile,
   parseCursosFromProfile,
   parseCuposCreditosFromProfile,
-  filtrarCursosReales
+  filtrarCursosReales,
+  resolverConfigPaqueteEstudiante
 } from "@/lib/utils/profileParser";
 import { obtenerTallerParaDiplomado } from "@/lib/utils/tallerAsignado";
 import { obtenerConfiguracionPaquetes } from "@/lib/services/paquetesService";
@@ -102,7 +103,7 @@ export default async function DashboardPage() {
   ]);
 
   const paqueteKey = (safeProfile.paquete_adquirido || '').toUpperCase();
-  const configPaqueteActual = paqueteKey ? (paquetesConfig[paqueteKey] || null) : null;
+  const configPaqueteActual = paqueteKey ? resolverConfigPaqueteEstudiante(safeProfile, paquetesConfig) : null;
 
   // 1. DIPLOMADO DINÁMICO DEL ESTUDIANTE:
   const parsedDips = parseDiplomadosFromProfile(safeProfile);

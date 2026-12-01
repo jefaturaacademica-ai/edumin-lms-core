@@ -9,25 +9,27 @@ export { PAQUETES_DEFAULT };
 const FILE_PATH = path.join(process.cwd(), 'lib', 'data', 'paquetesConfig.json');
 
 function rowToPaquete(row: any): PaqueteDefinicion {
+  const b = row.beneficios && typeof row.beneficios === 'object' ? row.beneficios : {};
+  const id = String(row.id);
+
   return {
-    id: String(row.id),
-    nombre: String(row.nombre || row.id),
+    id,
+    nombre: String(row.nombre || id),
     descripcion: String(row.descripcion || ''),
     precioContado: Number(row.precio_contado ?? 0),
     precioCuotas: Number(row.precio_cuotas ?? 0),
     cuotasSugeridas: Number(row.cuotas_sugeridas ?? 1),
     creditosDiplomados: Number(row.creditos_diplomados ?? 1),
     creditosCursos: Number(row.creditos_cursos ?? 0),
-    duracionMeses: Number(row.duracion_meses ?? (row.id === 'ILIMITADO' ? 24 : 12)),
-    diplomadosRenovables: Boolean(row.diplomados_renovables ?? (row.id === 'ILIMITADO')),
-    incluyeModulares: row.incluye_modulares !== false,
-    certCip: Boolean(row.cert_cip),
-    certInternacional: Boolean(row.cert_internacional),
-    bolsaTrabajoRegular: row.bolsa_trabajo_regular !== false,
-    bolsaTrabajoExclusiva: Boolean(row.bolsa_trabajo_exclusiva),
-    dreambuilder: row.dreambuilder !== false,
-    esPersonalizado: Boolean(row.es_personalizado),
-    colorTag: String(row.color_tag || (row.es_personalizado ? 'emerald' : 'indigo')),
+    duracionMeses: Number(row.duracion_meses ?? (id === 'ILIMITADO' ? 24 : 12)),
+    diplomadosRenovables: Boolean(b.diplomados_renovables ?? row.diplomados_renovables ?? (id === 'ILIMITADO')),
+    incluyeModulares: (b.incluye_modulares ?? row.incluye_modulares) !== false,
+    certCip: Boolean(b.cert_cip ?? row.cert_cip),
+    certInternacional: Boolean(b.cert_internacional ?? row.cert_internacional),
+    bolsaTrabajoRegular: (b.bolsa_trabajo_regular ?? row.bolsa_trabajo_regular) !== false,
+    bolsaTrabajoExclusiva: Boolean(b.bolsa_trabajo_exclusiva ?? row.bolsa_trabajo_exclusiva),
+    dreambuilder: (b.dreambuilder ?? row.dreambuilder) !== false,
+    esPersonalizado: !['COMPLETO', 'FULL', 'ILIMITADO'].includes(id),
     ...(row.items_por_defecto ? {
       itemsPorDefecto: row.items_por_defecto,
       cursoPorDefecto: row.items_por_defecto?.cursos?.[0] || null,
@@ -38,13 +40,40 @@ function rowToPaquete(row: any): PaqueteDefinicion {
   };
 }
 
-function paqueteToRow(pkg: PaqueteDefinicion, orden: number) {
-  const itemsPorDefecto = pkg.itemsPorDefecto
+function getItemsPorDefecto(pkg: PaqueteDefinicion) {
+  return pkg.itemsPorDefecto
     ? pkg.itemsPorDefecto
     : pkg.cursoPorDefecto
       ? { cursos: [pkg.cursoPorDefecto], diplomados: [] }
       : null;
+}
 
+function paqueteToRow(pkg: PaqueteDefinicion) {
+  return {
+    id: pkg.id,
+    nombre: pkg.nombre,
+    descripcion: pkg.descripcion || '',
+    precio_contado: Number(pkg.precioContado ?? 0),
+    precio_cuotas: Number(pkg.precioCuotas ?? 0),
+    cuotas_sugeridas: Number(pkg.cuotasSugeridas ?? 1),
+    creditos_diplomados: Number(pkg.creditosDiplomados ?? 1),
+    creditos_cursos: Number(pkg.creditosCursos ?? 0),
+    duracion_meses: Number(pkg.duracionMeses ?? (pkg.id === 'ILIMITADO' ? 24 : 12)),
+    beneficios: {
+      diplomados_renovables: Boolean(pkg.diplomadosRenovables ?? (pkg.id === 'ILIMITADO')),
+      incluye_modulares: pkg.incluyeModulares !== false,
+      cert_cip: Boolean(pkg.certCip),
+      cert_internacional: Boolean(pkg.certInternacional),
+      bolsa_trabajo_regular: pkg.bolsaTrabajoRegular !== false,
+      bolsa_trabajo_exclusiva: Boolean(pkg.bolsaTrabajoExclusiva),
+      dreambuilder: pkg.dreambuilder !== false,
+    },
+    items_por_defecto: getItemsPorDefecto(pkg),
+    updated_at: new Date().toISOString(),
+  };
+}
+
+function paqueteToLegacyRow(pkg: PaqueteDefinicion, orden: number) {
   return {
     id: pkg.id,
     nombre: pkg.nombre,
@@ -63,8 +92,7 @@ function paqueteToRow(pkg: PaqueteDefinicion, orden: number) {
     bolsa_trabajo_exclusiva: Boolean(pkg.bolsaTrabajoExclusiva),
     dreambuilder: pkg.dreambuilder !== false,
     es_personalizado: Boolean(pkg.esPersonalizado),
-    color_tag: pkg.colorTag || (pkg.esPersonalizado ? 'emerald' : 'indigo'),
-    items_por_defecto: itemsPorDefecto,
+    items_por_defecto: getItemsPorDefecto(pkg),
     orden,
     updated_at: new Date().toISOString(),
   };
@@ -81,7 +109,6 @@ export async function obtenerConfiguracionPaquetes(): Promise<Record<string, Paq
     const { data: rows, error } = await admin
       .from('paquetes')
       .select('*')
-      .order('orden', { ascending: true })
       .order('created_at', { ascending: true });
 
     if (!error && Array.isArray(rows) && rows.length > 0) {
@@ -146,14 +173,22 @@ export async function guardarConfiguracionPaquetes(paquetes: Record<string, Paqu
   // 2. Sincronizar con la tabla dedicada public.paquetes (upsert + eliminar códigos removidos/renombrados)
   try {
     const lista = Object.values(paquetes);
-    const rows = lista.map((pkg, idx) => paqueteToRow(pkg, idx + 1));
+    const rows = lista.map((pkg) => paqueteToRow(pkg));
 
     if (rows.length > 0) {
       let { error: upsertErr } = await admin
         .from('paquetes')
         .upsert(rows, { onConflict: 'id' });
 
-      // Si la columna items_por_defecto aún no fue agregada en Supabase, reintentar sin ella para no bloquear el guardado
+      // Compatibilidad durante la transición si la columna `beneficios` aún no se ha creado en Supabase
+      if (upsertErr && /beneficios/i.test(upsertErr.message || '')) {
+        console.warn('Columna beneficios aún no existe en public.paquetes; usando columnas anteriores.');
+        const legacyRows = lista.map((pkg, idx) => paqueteToLegacyRow(pkg, idx + 1));
+        const retry = await admin.from('paquetes').upsert(legacyRows, { onConflict: 'id' });
+        upsertErr = retry.error;
+      }
+
+      // Si la columna items_por_defecto aún no fue agregada en Supabase, reintentar sin ella
       if (upsertErr && /items_por_defecto/i.test(upsertErr.message || '')) {
         console.warn('Columna items_por_defecto no existe en public.paquetes; ejecutando upsert sin ella.');
         const rowsSinItems = rows.map(({ items_por_defecto: _ignored, ...rest }) => rest);

@@ -4,7 +4,7 @@ import React, { useState, useEffect } from 'react';
 import { 
   CreditCard, ShieldCheck, Users, BookOpen, Settings, LogOut,
   Activity, CheckCircle2, AlertCircle, Search, UserCheck, Layers, Award, Save, RefreshCw, Server,
-  GraduationCap, Eye, ExternalLink, Database, Sparkles, Check, Plus, Trash2, Info, ArrowRightLeft
+  GraduationCap, Eye, ExternalLink, Database, Sparkles, Check, Plus, Trash2, Info, ArrowRightLeft, Edit3, X
 } from 'lucide-react';
 import { createBrowserClient } from '@supabase/ssr';
 import { useRouter } from 'next/navigation';
@@ -12,7 +12,7 @@ import Link from 'next/link';
 import AdminSidebar from '@/components/admin/admin-sidebar';
 import { useTabSlug } from '@/lib/hooks/useTabSlug';
 import { LoginPersonalizacionTab } from '@/components/admin/configuracion/LoginPersonalizacionTab';
-import { PaqueteDefinicion, PAQUETES_DEFAULT } from '@/lib/types/paquetes';
+import { PaqueteDefinicion, PaqueteItemDefecto } from '@/lib/types/paquetes';
 import { PermisosRolesTab } from '@/components/admin/configuracion/PermisosRolesTab';
 import { AsignarRolesModal } from '@/components/admin/configuracion/AsignarRolesModal';
 import { RolePermisoDefinicion, ROLES_PREDEFINIDOS } from '@/lib/types/roles';
@@ -30,11 +30,15 @@ export default function ConfiguracionRolesPage({ initialTab }: { initialTab?: 'r
   const [usuarioParaAsignar, setUsuarioParaAsignar] = useState<any | null>(null);
 
   
-  // Estado para la configuración de plantillas de paquetes
-  const [paquetesConfig, setPaquetesConfig] = useState<Record<string, PaqueteDefinicion>>(PAQUETES_DEFAULT);
+  // Estado para la configuración de plantillas de paquetes (desde Supabase)
+  const [paquetesConfig, setPaquetesConfig] = useState<Record<string, PaqueteDefinicion>>({});
+  const [cargandoPaquetes, setCargandoPaquetes] = useState(true);
   const [guardandoPaquetes, setGuardandoPaquetes] = useState(false);
   const [guardandoPaqueteId, setGuardandoPaqueteId] = useState<string | null>(null);
   const [codigosEditados, setCodigosEditados] = useState<Record<string, string>>({});
+  const [busquedaPaquete, setBusquedaPaquete] = useState('');
+  const [filtroTipoPaquete, setFiltroTipoPaquete] = useState<'todos' | 'base' | 'personalizados' | 'solo_cursos'>('todos');
+  const [paqueteEditandoId, setPaqueteEditandoId] = useState<string | null>(null);
 
   // Modal / Formulario para crear un nuevo paquete personalizado
   const [mostrarModalNuevoPaquete, setMostrarModalNuevoPaquete] = useState(false);
@@ -54,8 +58,12 @@ export default function ConfiguracionRolesPage({ initialTab }: { initialTab?: 'r
   const [nuevoPkgBolsaRegular, setNuevoPkgBolsaRegular] = useState(true);
   const [nuevoPkgBolsaExclusiva, setNuevoPkgBolsaExclusiva] = useState(false);
   const [nuevoPkgDreambuilder, setNuevoPkgDreambuilder] = useState(true);
-  const [nuevoPkgCursoDefectoId, setNuevoPkgCursoDefectoId] = useState('');
-  const [cursosCatalogo, setCursosCatalogo] = useState<Array<{ id: string; codigo?: string; titulo: string }>>([]);
+  const [nuevoPkgCursosDefecto, setNuevoPkgCursosDefecto] = useState<PaqueteItemDefecto[]>([]);
+  const [nuevoPkgDiplomadosDefecto, setNuevoPkgDiplomadosDefecto] = useState<PaqueteItemDefecto[]>([]);
+  const [nuevoPkgUsarDefecto, setNuevoPkgUsarDefecto] = useState(false);
+  const [editUsarDefecto, setEditUsarDefecto] = useState<Record<string, boolean>>({});
+  const [cursosCatalogo, setCursosCatalogo] = useState<PaqueteItemDefecto[]>([]);
+  const [diplomadosCatalogo, setDiplomadosCatalogo] = useState<PaqueteItemDefecto[]>([]);
 
   // Configuración de bienvenida para el Dashboard de estudiantes
   const [bienvenidaPlantilla, setBienvenidaPlantilla] = useState('¡Hola, {nombre}, bienvenido a tu portal de especialización ejecutiva!');
@@ -81,11 +89,11 @@ export default function ConfiguracionRolesPage({ initialTab }: { initialTab?: 'r
       const res = await fetch('/api/admin/catalogo');
       if (res.ok) {
         const data = await res.json();
-        const lista = Array.isArray(data.cursosEspecializacion)
+        const listaCursos = Array.isArray(data.cursosEspecializacion)
           ? data.cursosEspecializacion
           : (Array.isArray(data.cursos) ? data.cursos : []);
         setCursosCatalogo(
-          lista
+          listaCursos
             .filter((c: any) => c && (c.id || c.codigo) && (c.titulo || c.nombre))
             .map((c: any) => ({
               id: String(c.id || c.codigo),
@@ -93,9 +101,19 @@ export default function ConfiguracionRolesPage({ initialTab }: { initialTab?: 'r
               titulo: String(c.titulo || c.nombre).trim(),
             }))
         );
+        const listaDips = Array.isArray(data.diplomados) ? data.diplomados : [];
+        setDiplomadosCatalogo(
+          listaDips
+            .filter((d: any) => d && (d.id || d.slug || d.codigo) && (d.titulo || d.nombre))
+            .map((d: any) => ({
+              id: String(d.slug || d.id || d.codigo),
+              codigo: d.codigo ? String(d.codigo) : undefined,
+              titulo: String(d.titulo || d.nombre).trim().toUpperCase(),
+            }))
+        );
       }
     } catch (e) {
-      console.error('Error cargando catálogo de cursos:', e);
+      console.error('Error cargando catálogo:', e);
     }
   };
 
@@ -155,6 +173,7 @@ export default function ConfiguracionRolesPage({ initialTab }: { initialTab?: 'r
   };
 
   const cargarConfigPaquetes = async () => {
+    setCargandoPaquetes(true);
     try {
       const res = await fetch('/api/admin/configuracion-paquetes');
       if (res.ok) {
@@ -165,6 +184,8 @@ export default function ConfiguracionRolesPage({ initialTab }: { initialTab?: 'r
       }
     } catch (e) {
       console.error('Error cargando configuración de paquetes:', e);
+    } finally {
+      setCargandoPaquetes(false);
     }
   };
 
@@ -323,52 +344,17 @@ export default function ConfiguracionRolesPage({ initialTab }: { initialTab?: 'r
     const pkgActual = paquetesConfig[pkgId];
     if (!pkgActual) return;
 
-    const esBase = ['COMPLETO', 'FULL', 'ILIMITADO'].includes(pkgId);
-    const rawNuevoCodigo = codigosEditados[pkgId];
-    const nuevoCodigo = !esBase && rawNuevoCodigo !== undefined
-      ? rawNuevoCodigo.trim().toUpperCase().replace(/[^A-Z0-9_]/g, '_')
-      : pkgId;
-
-    if (!nuevoCodigo) {
-      alert('El código interno no puede estar vacío.');
-      return;
-    }
-
-    if (nuevoCodigo !== pkgId && paquetesConfig[nuevoCodigo]) {
-      alert(`Ya existe otro paquete con el código interno "${nuevoCodigo}".`);
-      return;
-    }
-
-    let payloadPaquetes = paquetesConfig;
-    if (nuevoCodigo !== pkgId) {
-      payloadPaquetes = {};
-      for (const [k, v] of Object.entries(paquetesConfig)) {
-        if (k === pkgId) {
-          payloadPaquetes[nuevoCodigo] = { ...v, id: nuevoCodigo };
-        } else {
-          payloadPaquetes[k] = v;
-        }
-      }
-    }
-
     setGuardandoPaqueteId(pkgId);
     try {
       const res = await fetch('/api/admin/configuracion-paquetes', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ paquetes: payloadPaquetes })
+        body: JSON.stringify({ paquetes: paquetesConfig })
       });
 
       if (res.ok) {
-        if (nuevoCodigo !== pkgId) {
-          setPaquetesConfig(payloadPaquetes);
-          setCodigosEditados(prev => {
-            const copy = { ...prev };
-            delete copy[pkgId];
-            return copy;
-          });
-        }
-        const nombrePkg = payloadPaquetes[nuevoCodigo]?.nombre || nuevoCodigo;
+        const nombrePkg = pkgActual.nombre || pkgId;
+        setPaqueteEditandoId(null);
         setMensajeExito(`¡${nombrePkg} guardado con éxito!`);
         setTimeout(() => setMensajeExito(null), 4000);
       } else {
@@ -415,8 +401,10 @@ export default function ConfiguracionRolesPage({ initialTab }: { initialTab?: 'r
 
     const dipNum = Math.max(0, Number.isFinite(Number(nuevoPkgCreditosDip)) ? Number(nuevoPkgCreditosDip) : 0);
     const curNum = Math.max(0, Number.isFinite(Number(nuevoPkgCreditosCur)) ? Number(nuevoPkgCreditosCur) : 0);
-    const cursoDefObj = dipNum === 0 && curNum > 0 && nuevoPkgCursoDefectoId
-      ? cursosCatalogo.find((c) => c.id === nuevoPkgCursoDefectoId) || null
+    const cursosDefList = dipNum === 0 && curNum > 0 ? nuevoPkgCursosDefecto.slice(0, curNum) : [];
+    const dipsDefList = curNum === 0 && dipNum > 0 ? nuevoPkgDiplomadosDefecto.slice(0, dipNum) : [];
+    const itemsDefObj = (cursosDefList.length > 0 || dipsDefList.length > 0)
+      ? { cursos: cursosDefList, diplomados: dipsDefList }
       : null;
 
     const nuevoPaquete: PaqueteDefinicion = {
@@ -429,16 +417,16 @@ export default function ConfiguracionRolesPage({ initialTab }: { initialTab?: 'r
       creditosDiplomados: dipNum,
       creditosCursos: curNum,
       duracionMeses: Math.max(1, Number(nuevoPkgDuracionMeses) || 12),
-      diplomadosRenovables: Boolean(nuevoPkgDiplomadosRenovables),
-      incluyeModulares: Boolean(nuevoPkgIncluyeModulares),
+      diplomadosRenovables: dipNum > 0 ? Boolean(nuevoPkgDiplomadosRenovables) : false,
+      incluyeModulares: dipNum > 0 ? Boolean(nuevoPkgIncluyeModulares) : false,
       certCip: Boolean(nuevoPkgCertCip),
       certInternacional: Boolean(nuevoPkgCertInternacional),
       bolsaTrabajoRegular: Boolean(nuevoPkgBolsaRegular),
       bolsaTrabajoExclusiva: Boolean(nuevoPkgBolsaExclusiva),
       dreambuilder: Boolean(nuevoPkgDreambuilder),
       esPersonalizado: true,
-      colorTag: 'emerald',
-      ...(cursoDefObj ? { cursoPorDefecto: cursoDefObj } : {}),
+      ...(cursosDefList[0] ? { cursoPorDefecto: cursosDefList[0] } : {}),
+      ...(itemsDefObj ? { itemsPorDefecto: itemsDefObj } : {}),
     };
 
     const updated = {
@@ -470,7 +458,9 @@ export default function ConfiguracionRolesPage({ initialTab }: { initialTab?: 'r
       setNuevoPkgDuracionMeses(12);
       setNuevoPkgDiplomadosRenovables(false);
       setNuevoPkgIncluyeModulares(true);
-      setNuevoPkgCursoDefectoId('');
+      setNuevoPkgCursosDefecto([]);
+      setNuevoPkgDiplomadosDefecto([]);
+      setNuevoPkgUsarDefecto(false);
 
       setMensajeExito(`¡Paquete ${cleanId} creado y guardado con éxito!`);
       setTimeout(() => setMensajeExito(null), 4000);
@@ -500,7 +490,8 @@ export default function ConfiguracionRolesPage({ initialTab }: { initialTab?: 'r
           body: JSON.stringify({ paquetes: copy })
         });
         if (!res.ok) {
-          alert('No se pudo eliminar el paquete.');
+          const errData = await res.json().catch(() => ({}));
+          alert(errData.error || 'No se pudo eliminar el paquete.');
           return;
         }
         setPaquetesConfig(copy);
@@ -752,301 +743,202 @@ export default function ConfiguracionRolesPage({ initialTab }: { initialTab?: 'r
                 </div>
               </div>
 
-              {/* Grid de Paquetes Configurados */}
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                {Object.values(paquetesConfig).map((pkg) => {
+              {/* Barra de búsqueda y filtros rápidos */}
+              {!cargandoPaquetes && Object.keys(paquetesConfig).length > 0 && (
+                <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 bg-white dark:bg-slate-900 p-4 rounded-2xl border border-slate-200 dark:border-slate-800">
+                  <div className="relative flex-1 max-w-md">
+                    <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <input
+                      type="text"
+                      value={busquedaPaquete}
+                      onChange={(e) => setBusquedaPaquete(e.target.value)}
+                      placeholder="Buscar paquete por nombre o código..."
+                      className="w-full pl-9 pr-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-semibold text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-600"
+                    />
+                  </div>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    {(
+                      [
+                        { id: 'todos', label: 'Todos' },
+                        { id: 'base', label: 'Base' },
+                        { id: 'personalizados', label: 'Personalizados' },
+                        { id: 'solo_cursos', label: 'Solo cursos' },
+                      ] as const
+                    ).map((f) => (
+                      <button
+                        key={f.id}
+                        type="button"
+                        onClick={() => setFiltroTipoPaquete(f.id)}
+                        className={`px-3 py-1.5 rounded-xl text-xs font-bold transition cursor-pointer ${
+                          filtroTipoPaquete === f.id
+                            ? 'bg-indigo-600 text-white shadow-sm'
+                            : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                        }`}
+                      >
+                        {f.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Grid compacto de paquetes configurados */}
+              {cargandoPaquetes ? (
+                <div className="bg-white dark:bg-slate-900 p-10 rounded-3xl border border-slate-200 dark:border-slate-800 text-center text-xs font-semibold text-slate-400">
+                  Cargando paquetes reales desde Supabase...
+                </div>
+              ) : Object.keys(paquetesConfig).length === 0 ? (
+                <div className="bg-white dark:bg-slate-900 p-10 rounded-3xl border border-slate-200 dark:border-slate-800 text-center text-xs font-semibold text-slate-400">
+                  No hay paquetes registrados en Supabase.
+                </div>
+              ) : (() => {
+                const q = busquedaPaquete.trim().toLowerCase();
+                const listaFiltrada = Object.values(paquetesConfig).filter((pkg) => {
+                  const coincideTexto = !q ||
+                    pkg.id.toLowerCase().includes(q) ||
+                    (pkg.nombre || '').toLowerCase().includes(q) ||
+                    (pkg.descripcion || '').toLowerCase().includes(q);
+                  if (!coincideTexto) return false;
                   const esBase = ['COMPLETO', 'FULL', 'ILIMITADO'].includes(pkg.id);
-                  const colorTag = pkg.colorTag || (pkg.id === 'COMPLETO' ? 'indigo' : pkg.id === 'FULL' ? 'amber' : 'purple');
+                  if (filtroTipoPaquete === 'base') return esBase;
+                  if (filtroTipoPaquete === 'personalizados') return !esBase;
+                  if (filtroTipoPaquete === 'solo_cursos') {
+                    return Number(pkg.creditosDiplomados || 0) === 0 && Number(pkg.creditosCursos || 0) > 0;
+                  }
+                  return true;
+                });
 
+                if (listaFiltrada.length === 0) {
                   return (
-                    <div 
-                      key={pkg.id} 
-                      className="bg-white dark:bg-slate-900 p-6 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 flex flex-col justify-between relative group"
-                    >
-                      <div>
-                        <div className="flex justify-between items-center mb-3">
-                          <span className={`text-[10px] font-black uppercase tracking-wider px-2.5 py-1 rounded-md ${
-                            colorTag === 'emerald'
-                              ? 'text-emerald-700 bg-emerald-50 dark:bg-emerald-950/50 dark:text-emerald-300'
-                              : colorTag === 'amber'
-                              ? 'text-amber-700 bg-amber-50 dark:bg-amber-950/50 dark:text-amber-300'
-                              : colorTag === 'purple'
-                              ? 'text-purple-700 bg-purple-50 dark:bg-purple-950/50 dark:text-purple-300'
-                              : 'text-indigo-700 bg-indigo-50 dark:bg-indigo-950/50 dark:text-indigo-300'
-                          }`}>
-                            {pkg.esPersonalizado ? 'Personalizado' : (pkg.id === 'COMPLETO' ? 'Paquete Estándar' : pkg.id === 'FULL' ? 'Recomendado' : 'Acceso VIP')}
-                          </span>
-
-                          <div className="flex items-center gap-1.5">
-                            <Award className="w-4 h-4 text-slate-400" />
-                            {!esBase && (
-                              <button
-                                title="Eliminar este paquete"
-                                onClick={() => handleEliminarPaquetePersonalizado(pkg.id)}
-                                className="text-slate-300 hover:text-rose-600 transition p-1 cursor-pointer"
-                              >
-                                <Trash2 className="w-4 h-4" />
-                              </button>
-                            )}
-                          </div>
-                        </div>
-
-                        <input
-                          type="text"
-                          value={pkg.nombre}
-                          onChange={(e) => setPaquetesConfig({
-                            ...paquetesConfig,
-                            [pkg.id]: { ...pkg, nombre: e.target.value }
-                          })}
-                          aria-label={`Nombre de ${pkg.id}`}
-                          className="w-full text-lg font-black text-slate-900 dark:text-white mb-1.5 bg-slate-50/70 dark:bg-slate-950/50 border border-slate-200/80 dark:border-slate-700/80 focus:border-indigo-500 rounded-lg px-2 py-1 focus:outline-none transition"
-                        />
-                        <textarea
-                          rows={2}
-                          value={pkg.descripcion}
-                          onChange={(e) => setPaquetesConfig({
-                            ...paquetesConfig,
-                            [pkg.id]: { ...pkg, descripcion: e.target.value }
-                          })}
-                          aria-label={`Descripción de ${pkg.id}`}
-                          className="w-full text-xs text-slate-600 dark:text-slate-300 mb-3 bg-slate-50/70 dark:bg-slate-950/50 border border-slate-200/80 dark:border-slate-700/80 focus:border-indigo-500 rounded-lg px-2 py-1.5 focus:outline-none resize-none transition"
-                        />
-
-                        {/* Precios y Cuotas sugeridas */}
-                        <div className="bg-slate-50 dark:bg-slate-950/50 p-3 rounded-2xl mb-4 border border-slate-100 dark:border-slate-800 space-y-2 text-xs">
-                          <div className="flex justify-between items-center">
-                            <span className="text-slate-500 font-medium">Precio Contado:</span>
-                            <div className="flex items-center gap-1">
-                              <span className="text-xs text-slate-400">S/</span>
-                              <input 
-                                type="number" 
-                                value={pkg.precioContado}
-                                onChange={(e) => setPaquetesConfig({
-                                  ...paquetesConfig,
-                                  [pkg.id]: { ...pkg, precioContado: Number(e.target.value) || 0 }
-                                })}
-                                className="w-20 px-2 py-0.5 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 rounded-lg text-right font-black text-xs"
-                              />
-                            </div>
-                          </div>
-
-                          <div className="flex justify-between items-center">
-                            <span className="text-slate-500 font-medium">Cuotas Sugeridas:</span>
-                            <input 
-                              type="number" 
-                              value={pkg.cuotasSugeridas}
-                              onChange={(e) => setPaquetesConfig({
-                                ...paquetesConfig,
-                                [pkg.id]: { ...pkg, cuotasSugeridas: Number(e.target.value) || 1 }
-                              })}
-                              className="w-16 px-2 py-0.5 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 rounded-lg text-right font-bold text-xs"
-                            />
-                          </div>
-                        </div>
-                        
-                        {/* Reglas de Créditos y Certificados */}
-                        <div className="space-y-2.5 border-t border-slate-100 dark:border-slate-800 pt-4 text-xs font-medium">
-                          <div className="flex justify-between items-center">
-                            <span className="text-slate-600 dark:text-slate-300 font-bold">Créditos de Diplomados:</span>
-                            <input 
-                              type="number" 
-                              value={pkg.creditosDiplomados}
-                              onChange={(e) => setPaquetesConfig({
-                                ...paquetesConfig,
-                                [pkg.id]: { ...pkg, creditosDiplomados: Math.max(0, parseInt(e.target.value) || 0) }
-                              })}
-                              className="w-16 px-2 py-1 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 rounded-lg text-right font-black"
-                            />
-                          </div>
-
-                          <div className="flex justify-between items-center">
-                            <span className="text-slate-600 dark:text-slate-300 font-bold">Créditos de Cursos Libres:</span>
-                            <input 
-                              type="number" 
-                              value={pkg.creditosCursos}
-                              onChange={(e) => setPaquetesConfig({
-                                ...paquetesConfig,
-                                [pkg.id]: { ...pkg, creditosCursos: Math.max(0, parseInt(e.target.value) || 0) }
-                              })}
-                              className="w-16 px-2 py-1 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 rounded-lg text-right font-black"
-                            />
-                          </div>
-
-                          {pkg.creditosDiplomados === 0 && pkg.creditosCursos > 0 && (
-                            <div className="pt-1 space-y-1">
-                              <span className="block text-slate-600 dark:text-slate-300 font-bold">
-                                Curso por defecto (solo cursos):
-                              </span>
-                              <select
-                                value={pkg.cursoPorDefecto?.id || ''}
-                                onChange={(e) => {
-                                  const selected = cursosCatalogo.find((c) => c.id === e.target.value) || null;
-                                  setPaquetesConfig({
-                                    ...paquetesConfig,
-                                    [pkg.id]: { ...pkg, cursoPorDefecto: selected }
-                                  });
-                                }}
-                                className="w-full px-2.5 py-1.5 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 rounded-lg text-[11px] font-semibold text-slate-800 dark:text-slate-200"
-                              >
-                                <option value="">Sin curso por defecto (el alumno elige)</option>
-                                {cursosCatalogo.map((c) => (
-                                  <option key={c.id} value={c.id}>
-                                    {c.titulo}
-                                  </option>
-                                ))}
-                              </select>
-                            </div>
-                          )}
-
-                          <div className="flex justify-between items-center">
-                            <span className="text-slate-600 dark:text-slate-300 font-bold">Duración de acceso (meses):</span>
-                            <input 
-                              type="number" 
-                              min={1}
-                              value={pkg.duracionMeses ?? (pkg.id === 'ILIMITADO' ? 24 : 12)}
-                              onChange={(e) => setPaquetesConfig({
-                                ...paquetesConfig,
-                                [pkg.id]: { ...pkg, duracionMeses: Math.max(1, parseInt(e.target.value) || 1) }
-                              })}
-                              className="w-16 px-2 py-1 border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 rounded-lg text-right font-black"
-                            />
-                          </div>
-
-                          <div className="flex justify-between items-center pt-1">
-                            <span className="text-slate-600 dark:text-slate-300 font-bold" title="Renueva automáticamente los créditos de diplomado en bloques sucesivos al consumirlos (comportamiento tipo Ilimitado)">
-                              Diplomados renovables (tipo Ilimitado):
-                            </span>
-                            <input 
-                              type="checkbox"
-                              checked={Boolean(pkg.diplomadosRenovables ?? (pkg.id === 'ILIMITADO'))}
-                              onChange={(e) => setPaquetesConfig({
-                                ...paquetesConfig,
-                                [pkg.id]: { ...pkg, diplomadosRenovables: e.target.checked }
-                              })}
-                              className="w-4 h-4 text-purple-600 rounded cursor-pointer"
-                            />
-                          </div>
-
-                          <div className="flex justify-between items-center pt-1">
-                            <span className="text-slate-600 dark:text-slate-300 font-bold" title="Si está activo, cada diplomado incluye diploma general y todos sus certificados modulares. Si está desactivado, solo incluye el diploma general.">
-                              Incluye certificados modulares:
-                            </span>
-                            <input 
-                              type="checkbox"
-                              checked={pkg.incluyeModulares !== false}
-                              onChange={(e) => setPaquetesConfig({
-                                ...paquetesConfig,
-                                [pkg.id]: { ...pkg, incluyeModulares: e.target.checked }
-                              })}
-                              className="w-4 h-4 text-indigo-600 rounded cursor-pointer"
-                            />
-                          </div>
-
-                          <p className="text-[11px] text-slate-400 leading-snug pt-0.5">
-                            {pkg.incluyeModulares !== false
-                              ? 'Emite diploma general y todos los modulares de cada diplomado.'
-                              : 'Solo emite diploma general (sin certificados modulares).'}
-                          </p>
-
-                          <div className="flex justify-between items-center pt-2">
-                            <span className="text-slate-500">Certificación CIP Incluida:</span>
-                            <input 
-                              type="checkbox"
-                              checked={Boolean(pkg.certCip)}
-                              onChange={(e) => setPaquetesConfig({
-                                ...paquetesConfig,
-                                [pkg.id]: { ...pkg, certCip: e.target.checked }
-                              })}
-                              className="w-4 h-4 text-indigo-600 rounded cursor-pointer"
-                            />
-                          </div>
-
-                          <div className="flex justify-between items-center">
-                            <span className="text-slate-500">Certificación Internacional:</span>
-                            <input 
-                              type="checkbox"
-                              checked={Boolean(pkg.certInternacional)}
-                              onChange={(e) => setPaquetesConfig({
-                                ...paquetesConfig,
-                                [pkg.id]: { ...pkg, certInternacional: e.target.checked }
-                              })}
-                              className="w-4 h-4 text-indigo-600 rounded cursor-pointer"
-                            />
-                          </div>
-
-                          <div className="flex justify-between items-center">
-                            <span className="text-slate-500">Bolsa de Trabajo Regular:</span>
-                            <input 
-                              type="checkbox"
-                              checked={pkg.bolsaTrabajoRegular !== false}
-                              onChange={(e) => setPaquetesConfig({
-                                ...paquetesConfig,
-                                [pkg.id]: { ...pkg, bolsaTrabajoRegular: e.target.checked }
-                              })}
-                              className="w-4 h-4 text-emerald-600 rounded cursor-pointer"
-                            />
-                          </div>
-
-                          <div className="flex justify-between items-center">
-                            <span className="text-slate-500">Bolsa de Trabajo Exclusiva:</span>
-                            <input 
-                              type="checkbox"
-                              checked={Boolean(pkg.bolsaTrabajoExclusiva)}
-                              onChange={(e) => setPaquetesConfig({
-                                ...paquetesConfig,
-                                [pkg.id]: { ...pkg, bolsaTrabajoExclusiva: e.target.checked }
-                              })}
-                              className="w-4 h-4 text-emerald-600 rounded cursor-pointer"
-                            />
-                          </div>
-
-                          <div className="flex justify-between items-center">
-                            <span className="text-slate-500">Portal Dreambuilder:</span>
-                            <input 
-                              type="checkbox"
-                              checked={pkg.dreambuilder !== false}
-                              onChange={(e) => setPaquetesConfig({
-                                ...paquetesConfig,
-                                [pkg.id]: { ...pkg, dreambuilder: e.target.checked }
-                              })}
-                              className="w-4 h-4 text-violet-600 rounded cursor-pointer"
-                            />
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-2">
-                        <div className="flex items-center gap-1.5 text-[11px] text-slate-400 min-w-0">
-                          <span className="shrink-0">Código:</span>
-                          {esBase ? (
-                            <code className="font-mono font-bold text-slate-600 dark:text-slate-300">{pkg.id}</code>
-                          ) : (
-                            <input
-                              type="text"
-                              value={codigosEditados[pkg.id] ?? pkg.id}
-                              onChange={(e) => setCodigosEditados({
-                                ...codigosEditados,
-                                [pkg.id]: e.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, '_')
-                              })}
-                              aria-label={`Código interno de ${pkg.id}`}
-                              className="w-28 font-mono font-bold text-[11px] text-slate-700 dark:text-slate-200 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-md px-1.5 py-0.5 focus:outline-none focus:border-indigo-500"
-                            />
-                          )}
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => guardarPaqueteIndividual(pkg.id)}
-                          disabled={guardandoPaqueteId === pkg.id || guardandoPaquetes}
-                          className="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1.5 rounded-xl font-bold text-xs shadow-sm transition inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-                        >
-                          <Save className="w-3.5 h-3.5" />
-                          {guardandoPaqueteId === pkg.id ? 'Guardando...' : 'Guardar paquete'}
-                        </button>
-                      </div>
+                    <div className="bg-white dark:bg-slate-900 p-10 rounded-3xl border border-slate-200 dark:border-slate-800 text-center text-xs font-semibold text-slate-400">
+                      No se encontraron paquetes con los filtros aplicados.
                     </div>
                   );
-                })}
-              </div>
+                }
+
+                return (
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+                    {listaFiltrada.map((pkg) => {
+                      const esBase = ['COMPLETO', 'FULL', 'ILIMITADO'].includes(pkg.id);
+                      const cursoDefTitulo = pkg.cursoPorDefecto?.titulo || pkg.itemsPorDefecto?.cursos?.[0]?.titulo;
+
+                      return (
+                        <div
+                          key={pkg.id}
+                          onClick={() => setPaqueteEditandoId(pkg.id)}
+                          className="bg-white dark:bg-slate-900 p-5 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 hover:border-indigo-400 dark:hover:border-indigo-500 hover:shadow-md transition flex flex-col justify-between cursor-pointer group"
+                        >
+                          <div>
+                            <div className="flex items-start justify-between gap-2 mb-3">
+                              <code className="text-[11px] font-mono font-black tracking-wider px-2.5 py-1 rounded-md text-indigo-700 bg-indigo-50 dark:bg-indigo-950/50 dark:text-indigo-300 border border-indigo-200/60 dark:border-indigo-800/60">
+                                {pkg.id}
+                              </code>
+                              {!esBase && (
+                                <button
+                                  type="button"
+                                  title="Eliminar este paquete"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    handleEliminarPaquetePersonalizado(pkg.id);
+                                  }}
+                                  className="text-slate-300 hover:text-rose-600 transition p-1 cursor-pointer"
+                                >
+                                  <Trash2 className="w-4 h-4" />
+                                </button>
+                              )}
+                            </div>
+
+                            <h4 className="text-base font-black text-slate-900 dark:text-white leading-snug mb-1 group-hover:text-indigo-600 dark:group-hover:text-indigo-400 transition">
+                              {pkg.nombre}
+                            </h4>
+                            <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-2 min-h-[2rem] mb-4">
+                              {pkg.descripcion || 'Sin descripción registrada.'}
+                            </p>
+
+                            <div className="bg-slate-50 dark:bg-slate-950/60 p-3.5 rounded-2xl border border-slate-100 dark:border-slate-800 mb-3">
+                              <div className="flex items-baseline justify-between gap-2">
+                                <div className="text-xl font-black text-slate-900 dark:text-white">
+                                  S/ {Number(pkg.precioContado || 0).toFixed(0)}
+                                  <span className="text-[11px] font-semibold text-slate-400 ml-1">contado</span>
+                                </div>
+                                <span className="text-[11px] font-semibold text-slate-500">
+                                  {pkg.cuotasSugeridas || 1} {pkg.cuotasSugeridas === 1 ? 'cuota' : 'cuotas'}
+                                </span>
+                              </div>
+                              <div className="flex flex-wrap items-center gap-1.5 mt-2.5 text-[11px] font-bold">
+                                <span className="px-2 py-0.5 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200">
+                                  {pkg.creditosDiplomados} dip.
+                                </span>
+                                <span className="px-2 py-0.5 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200">
+                                  {pkg.creditosCursos} {pkg.creditosCursos === 1 ? 'curso' : 'cursos'}
+                                </span>
+                                <span className="px-2 py-0.5 rounded-md bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-slate-500 dark:text-slate-400">
+                                  {pkg.duracionMeses ?? (pkg.id === 'ILIMITADO' ? 24 : 12)} meses
+                                </span>
+                              </div>
+                            </div>
+
+                            <div className="flex flex-wrap gap-1.5 text-[10px] font-semibold">
+                              {Number(pkg.creditosDiplomados || 0) > 0 && Boolean(pkg.diplomadosRenovables ?? (pkg.id === 'ILIMITADO')) && (
+                                <span className="px-2 py-0.5 rounded-full bg-purple-50 dark:bg-purple-950/50 text-purple-700 dark:text-purple-300">
+                                  Renovable
+                                </span>
+                              )}
+                              {Number(pkg.creditosDiplomados || 0) > 0 && (
+                                pkg.incluyeModulares !== false ? (
+                                  <span className="px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300">
+                                    Certificados modulares
+                                  </span>
+                                ) : (
+                                  <span className="px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">
+                                    Solo diploma general
+                                  </span>
+                                )
+                              )}
+                              {pkg.certCip && (
+                                <span className="px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300">
+                                  CIP
+                                </span>
+                              )}
+                              {pkg.certInternacional && (
+                                <span className="px-2 py-0.5 rounded-full bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300">
+                                  Internacional
+                                </span>
+                              )}
+                              {pkg.bolsaTrabajoRegular !== false && (
+                                <span className="px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300">
+                                  Bolsa regular
+                                </span>
+                              )}
+                              {pkg.bolsaTrabajoExclusiva && (
+                                <span className="px-2 py-0.5 rounded-full bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300">
+                                  Bolsa exclusiva
+                                </span>
+                              )}
+                              {pkg.dreambuilder !== false && (
+                                <span className="px-2 py-0.5 rounded-full bg-violet-50 dark:bg-violet-950/50 text-violet-700 dark:text-violet-300">
+                                  Dreambuilder
+                                </span>
+                              )}
+                              {cursoDefTitulo && (
+                                <span className="px-2 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 truncate max-w-full">
+                                  Por defecto: {cursoDefTitulo}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="mt-4 pt-3 border-t border-slate-100 dark:border-slate-800 flex items-center justify-end">
+                            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-indigo-600 dark:text-indigo-400 group-hover:underline">
+                              <Edit3 className="w-3.5 h-3.5" /> Editar paquete
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                );
+              })()}
             </div>
           ) : activeTab === 'simulador' ? (
             /* TAB: SIMULADOR DE VISTA ESTUDIANTE FULL */
@@ -1154,182 +1046,374 @@ export default function ConfiguracionRolesPage({ initialTab }: { initialTab?: 'r
         </main>
       </div>
 
-      {/* Modal para Crear Nuevo Paquete Personalizado */}
-      {mostrarModalNuevoPaquete && (
-        <div
-          onClick={() => setMostrarModalNuevoPaquete(false)}
-          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200"
-        >
+      {/* Modal para Editar Paquete Existente */}
+      {paqueteEditandoId && paquetesConfig[paqueteEditandoId] && (() => {
+        const pkg = paquetesConfig[paqueteEditandoId];
+        const esBase = ['COMPLETO', 'FULL', 'ILIMITADO'].includes(pkg.id);
+        const dipCount = Number(pkg.creditosDiplomados || 0);
+        const curCount = Number(pkg.creditosCursos || 0);
+        const esSoloCursos = dipCount === 0 && curCount > 0;
+        const esSoloDiplomados = dipCount > 0 && curCount === 0;
+        const cursosDefActuales: PaqueteItemDefecto[] = Array.isArray(pkg.itemsPorDefecto?.cursos)
+          ? pkg.itemsPorDefecto.cursos
+          : pkg.cursoPorDefecto
+            ? [pkg.cursoPorDefecto]
+            : [];
+        const dipsDefActuales: PaqueteItemDefecto[] = Array.isArray(pkg.itemsPorDefecto?.diplomados)
+          ? pkg.itemsPorDefecto.diplomados
+          : [];
+
+        const toggleItem = (
+          lista: PaqueteItemDefecto[],
+          item: PaqueteItemDefecto,
+          max: number
+        ): PaqueteItemDefecto[] => {
+          const existe = lista.some((x) => x.id === item.id);
+          if (existe) return lista.filter((x) => x.id !== item.id);
+          if (lista.length >= max) return lista;
+          return [...lista, item];
+        };
+
+        return (
           <div
-            onClick={(e) => e.stopPropagation()}
-            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-lg w-full shadow-2xl relative max-h-[90vh] flex flex-col overflow-hidden"
+            onClick={() => setPaqueteEditandoId(null)}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200"
           >
-            <div className="px-6 pt-6 pb-4 sm:px-8 sm:pt-7 border-b border-slate-100 dark:border-slate-800 shrink-0">
-              <h3 className="text-xl font-black text-slate-900 dark:text-white mb-1">
-                Crear nuevo paquete personalizado
-              </h3>
-              <p className="text-xs text-slate-500">
-                Configura un paquete para becas especiales, ventas corporativas o convenios empresariales.
-              </p>
-            </div>
-
-            <form onSubmit={handleCrearNuevoPaquete} className="flex flex-col flex-1 min-h-0">
-              <div className="p-6 sm:px-8 space-y-4 overflow-y-auto flex-1 min-h-0">
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-xl w-full shadow-2xl relative max-h-[90vh] flex flex-col overflow-hidden"
+            >
+              <div className="px-6 pt-6 pb-4 sm:px-8 border-b border-slate-100 dark:border-slate-800 flex items-start justify-between gap-4 shrink-0">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Código identificador * (Ej: BECA, CORPORATIVO_CHINALCO)
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="Ej: BECA"
-                    value={nuevoPkgId}
-                    onChange={(e) => setNuevoPkgId(e.target.value.toUpperCase())}
-                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-bold font-mono uppercase"
-                  />
+                  <code className="text-[10px] font-mono font-black tracking-wider px-2 py-0.5 rounded bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300">
+                    {pkg.id}
+                  </code>
+                  <h3 className="text-xl font-black text-slate-900 dark:text-white mt-1">
+                    Editar paquete
+                  </h3>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => setPaqueteEditandoId(null)}
+                  className="p-2 rounded-xl text-slate-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+                >
+                  <X className="w-5 h-5" />
+                </button>
+              </div>
 
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Nombre descriptivo *
-                  </label>
-                  <input
-                    type="text"
-                    required
-                    placeholder="Ej: Beca de excelencia 100%"
-                    value={nuevoPkgNombre}
-                    onChange={(e) => setNuevoPkgNombre(e.target.value)}
-                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-semibold"
-                  />
-                </div>
-
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Descripción breve
-                  </label>
-                  <input
-                    type="text"
-                    placeholder="Ej: Acceso a 1 diplomado y 2 cursos para estudiantes destacados."
-                    value={nuevoPkgDescripcion}
-                    onChange={(e) => setNuevoPkgDescripcion(e.target.value)}
-                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs"
-                  />
-                </div>
-
-                <div className="grid grid-cols-2 gap-4">
+              <div className="p-6 sm:px-8 space-y-5 overflow-y-auto flex-1 min-h-0 text-xs">
+                {/* 1. Identidad y precio */}
+                <div className="space-y-3">
+                  <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">
+                    1. Identidad y precio
+                  </p>
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                      Precio contado (S/)
+                    <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                      Nombre del paquete
                     </label>
                     <input
-                      type="number"
-                      value={nuevoPkgPrecioContado}
-                      onChange={(e) => setNuevoPkgPrecioContado(Number(e.target.value))}
-                      className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-bold"
+                      type="text"
+                      value={pkg.nombre}
+                      onChange={(e) => setPaquetesConfig({
+                        ...paquetesConfig,
+                        [pkg.id]: { ...pkg, nombre: e.target.value }
+                      })}
+                      className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl font-bold text-slate-900 dark:text-white"
                     />
                   </div>
-
                   <div>
-                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                      Cuotas sugeridas
+                    <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                      Descripción breve
                     </label>
-                    <input
-                      type="number"
-                      min={1}
-                      max={6}
-                      value={nuevoPkgCuotas}
-                      onChange={(e) => setNuevoPkgCuotas(Number(e.target.value))}
-                      className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-bold"
+                    <textarea
+                      rows={2}
+                      value={pkg.descripcion}
+                      onChange={(e) => setPaquetesConfig({
+                        ...paquetesConfig,
+                        [pkg.id]: { ...pkg, descripcion: e.target.value }
+                      })}
+                      className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-slate-700 dark:text-slate-200 resize-none"
                     />
+                  </div>
+                  <div className="grid grid-cols-3 gap-3">
+                    <div>
+                      <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                        Precio contado (S/)
+                      </label>
+                      <input
+                        type="number"
+                        value={pkg.precioContado}
+                        onChange={(e) => setPaquetesConfig({
+                          ...paquetesConfig,
+                          [pkg.id]: { ...pkg, precioContado: Number(e.target.value) || 0 }
+                        })}
+                        className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl font-bold"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                        Cuotas sugeridas
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        value={pkg.cuotasSugeridas}
+                        onChange={(e) => setPaquetesConfig({
+                          ...paquetesConfig,
+                          [pkg.id]: { ...pkg, cuotasSugeridas: Math.max(1, Number(e.target.value) || 1) }
+                        })}
+                        className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl font-bold"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                        Acceso (meses)
+                      </label>
+                      <input
+                        type="number"
+                        min={1}
+                        value={pkg.duracionMeses ?? (pkg.id === 'ILIMITADO' ? 24 : 12)}
+                        onChange={(e) => setPaquetesConfig({
+                          ...paquetesConfig,
+                          [pkg.id]: { ...pkg, duracionMeses: Math.max(1, parseInt(e.target.value) || 1) }
+                        })}
+                        className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl font-bold"
+                      />
+                    </div>
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                      Créditos diplomados
-                    </label>
-                    <input
-                      type="number"
-                      min={0}
-                      value={nuevoPkgCreditosDip}
-                      onChange={(e) => setNuevoPkgCreditosDip(Number(e.target.value))}
-                      className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-bold"
-                    />
+                {/* 2. Créditos académicos (con lógica condicional) */}
+                <div className="space-y-3 pt-4 border-t border-slate-100 dark:border-slate-800">
+                  <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">
+                    2. Créditos académicos
+                  </p>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                        Créditos diplomados
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={pkg.creditosDiplomados}
+                        onChange={(e) => setPaquetesConfig({
+                          ...paquetesConfig,
+                          [pkg.id]: { ...pkg, creditosDiplomados: Math.max(0, parseInt(e.target.value) || 0) }
+                        })}
+                        className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl font-bold"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                        Créditos cursos libres
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={pkg.creditosCursos}
+                        onChange={(e) => setPaquetesConfig({
+                          ...paquetesConfig,
+                          [pkg.id]: { ...pkg, creditosCursos: Math.max(0, parseInt(e.target.value) || 0) }
+                        })}
+                        className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl font-bold"
+                      />
+                    </div>
                   </div>
 
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                      Créditos cursos libres
-                    </label>
-                    <input
-                      type="number"
-                      min={0}
-                      value={nuevoPkgCreditosCur}
-                      onChange={(e) => setNuevoPkgCreditosCur(Number(e.target.value))}
-                      className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-bold"
-                    />
-                  </div>
+                  {dipCount > 0 && (
+                    <div className="space-y-2 bg-slate-50 dark:bg-slate-950/60 p-3 rounded-2xl border border-slate-100 dark:border-slate-800">
+                      <label className="flex items-center gap-2 font-bold text-purple-700 dark:text-purple-300 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={Boolean(pkg.diplomadosRenovables ?? (pkg.id === 'ILIMITADO'))}
+                          onChange={(e) => setPaquetesConfig({
+                            ...paquetesConfig,
+                            [pkg.id]: { ...pkg, diplomadosRenovables: e.target.checked }
+                          })}
+                          className="rounded text-purple-600"
+                        />
+                        <span>Créditos de diplomados renovables (tipo ilimitado)</span>
+                      </label>
+                      <label className="flex items-center gap-2 font-bold text-indigo-700 dark:text-indigo-300 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={pkg.incluyeModulares !== false}
+                          onChange={(e) => setPaquetesConfig({
+                            ...paquetesConfig,
+                            [pkg.id]: { ...pkg, incluyeModulares: e.target.checked }
+                          })}
+                          className="rounded text-indigo-600"
+                        />
+                        <span>Incluye certificados modulares (desmarca para solo diploma general)</span>
+                      </label>
+                    </div>
+                  )}
+
+                  {esSoloCursos && (() => {
+                    const activo = editUsarDefecto[pkg.id] ?? cursosDefActuales.length > 0;
+                    return (
+                      <div className="space-y-2.5 bg-slate-50 dark:bg-slate-950/60 p-3 rounded-2xl border border-slate-200/70 dark:border-slate-800">
+                        <label className="flex items-center gap-2 font-bold text-slate-700 dark:text-slate-200 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={activo}
+                            onChange={(e) => {
+                              const checked = e.target.checked;
+                              setEditUsarDefecto({ ...editUsarDefecto, [pkg.id]: checked });
+                              if (!checked) {
+                                setPaquetesConfig({
+                                  ...paquetesConfig,
+                                  [pkg.id]: {
+                                    ...pkg,
+                                    cursoPorDefecto: null,
+                                    itemsPorDefecto: null,
+                                  }
+                                });
+                              }
+                            }}
+                            className="rounded text-indigo-600"
+                          />
+                          <span>Asignar cursos por defecto al inscribir</span>
+                        </label>
+                        {activo && (
+                          <>
+                            <div className="flex items-center justify-between pt-1 border-t border-slate-200/70 dark:border-slate-800">
+                              <span className="font-semibold text-slate-600 dark:text-slate-400">
+                                Selecciona hasta {curCount} {curCount === 1 ? 'curso' : 'cursos'}
+                              </span>
+                              <span className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400">
+                                {cursosDefActuales.length} / {curCount}
+                              </span>
+                            </div>
+                            <div className="max-h-36 overflow-y-auto space-y-1 pr-1">
+                              {cursosCatalogo.map((c) => {
+                                const checked = cursosDefActuales.some((x) => x.id === c.id);
+                                const disabled = !checked && cursosDefActuales.length >= curCount;
+                                return (
+                                  <label
+                                    key={c.id}
+                                    className={`flex items-center gap-2 p-1.5 rounded-lg cursor-pointer ${
+                                      disabled ? 'opacity-40 cursor-not-allowed' : 'hover:bg-white dark:hover:bg-slate-900'
+                                    }`}
+                                  >
+                                    <input
+                                      type="checkbox"
+                                      checked={checked}
+                                      disabled={disabled}
+                                      onChange={() => {
+                                        const next = toggleItem(cursosDefActuales, c, curCount);
+                                        setPaquetesConfig({
+                                          ...paquetesConfig,
+                                          [pkg.id]: {
+                                            ...pkg,
+                                            cursoPorDefecto: next[0] || null,
+                                            itemsPorDefecto: { cursos: next, diplomados: [] },
+                                          }
+                                        });
+                                      }}
+                                      className="rounded text-indigo-600"
+                                    />
+                                    <span className="text-[11px] font-medium text-slate-700 dark:text-slate-200 truncate">{c.titulo}</span>
+                                  </label>
+                                );
+                              })}
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    );
+                  })()}
+
+                  {esSoloDiplomados && (() => {
+                    const activo = editUsarDefecto[pkg.id] ?? dipsDefActuales.length > 0;
+                    return (
+                      <div className="space-y-2.5 bg-slate-50 dark:bg-slate-950/60 p-3 rounded-2xl border border-slate-200/70 dark:border-slate-800">
+                        <label className="flex items-center gap-2 font-bold text-slate-700 dark:text-slate-200 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={activo}
+                            onChange={(e) => {
+                              const checked = e.target.checked;
+                              setEditUsarDefecto({ ...editUsarDefecto, [pkg.id]: checked });
+                              if (!checked) {
+                                setPaquetesConfig({
+                                  ...paquetesConfig,
+                                  [pkg.id]: {
+                                    ...pkg,
+                                    cursoPorDefecto: null,
+                                    itemsPorDefecto: null,
+                                  }
+                                });
+                              }
+                            }}
+                            className="rounded text-indigo-600"
+                          />
+                          <span>Asignar diplomados por defecto al inscribir</span>
+                        </label>
+                        {activo && (
+                          <>
+                            <div className="flex items-center justify-between pt-1 border-t border-slate-200/70 dark:border-slate-800">
+                              <span className="font-semibold text-slate-600 dark:text-slate-400">
+                                Selecciona hasta {dipCount} {dipCount === 1 ? 'diplomado' : 'diplomados'}
+                              </span>
+                              <span className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400">
+                                {dipsDefActuales.length} / {dipCount}
+                              </span>
+                            </div>
+                            <div className="max-h-36 overflow-y-auto space-y-1 pr-1">
+                              {diplomadosCatalogo.map((d) => {
+                                const checked = dipsDefActuales.some((x) => x.id === d.id);
+                                const disabled = !checked && dipsDefActuales.length >= dipCount;
+                                return (
+                                  <label
+                                    key={d.id}
+                                    className={`flex items-center gap-2 p-1.5 rounded-lg cursor-pointer ${
+                                      disabled ? 'opacity-40 cursor-not-allowed' : 'hover:bg-white dark:hover:bg-slate-900'
+                                    }`}
+                                  >
+                                    <input
+                                      type="checkbox"
+                                      checked={checked}
+                                      disabled={disabled}
+                                      onChange={() => {
+                                        const next = toggleItem(dipsDefActuales, d, dipCount);
+                                        setPaquetesConfig({
+                                          ...paquetesConfig,
+                                          [pkg.id]: {
+                                            ...pkg,
+                                            cursoPorDefecto: null,
+                                            itemsPorDefecto: { cursos: [], diplomados: next },
+                                          }
+                                        });
+                                      }}
+                                      className="rounded text-indigo-600"
+                                    />
+                                    <span className="text-[11px] font-medium text-slate-700 dark:text-slate-200 truncate">{d.titulo}</span>
+                                  </label>
+                                );
+                              })}
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    );
+                  })()}
                 </div>
 
-                <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                    Duración predeterminada de acceso (meses)
-                  </label>
-                  <input
-                    type="number"
-                    min={1}
-                    value={nuevoPkgDuracionMeses}
-                    onChange={(e) => setNuevoPkgDuracionMeses(Math.max(1, Number(e.target.value) || 1))}
-                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-bold"
-                  />
-                </div>
-
-                {Number(nuevoPkgCreditosDip) === 0 && Number(nuevoPkgCreditosCur) > 0 && (
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                      Curso por defecto (paquete solo de cursos)
-                    </label>
-                    <select
-                      value={nuevoPkgCursoDefectoId}
-                      onChange={(e) => setNuevoPkgCursoDefectoId(e.target.value)}
-                      className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-semibold text-slate-800 dark:text-slate-200"
-                    >
-                      <option value="">Sin curso por defecto (el alumno elige)</option>
-                      {cursosCatalogo.map((c) => (
-                        <option key={c.id} value={c.id}>
-                          {c.titulo}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )}
-
-                {/* Checkboxes de beneficios */}
-                <div className="space-y-2 pt-2 border-t border-slate-100 dark:border-slate-800 text-xs">
-                  <label className="flex items-center gap-2 font-bold text-purple-700 dark:text-purple-300 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={nuevoPkgDiplomadosRenovables}
-                      onChange={(e) => setNuevoPkgDiplomadosRenovables(e.target.checked)}
-                      className="rounded text-purple-600"
-                    />
-                    <span>Créditos de diplomados renovables (tipo ilimitado)</span>
-                  </label>
-                  <label className="flex items-center gap-2 font-bold text-indigo-700 dark:text-indigo-300 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={nuevoPkgIncluyeModulares}
-                      onChange={(e) => setNuevoPkgIncluyeModulares(e.target.checked)}
-                      className="rounded text-indigo-600"
-                    />
-                    <span>Incluye certificados modulares (desmarca para solo diploma general)</span>
-                  </label>
+                {/* 3. Certificaciones incluidas */}
+                <div className="space-y-2 pt-4 border-t border-slate-100 dark:border-slate-800">
+                  <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">
+                    3. Certificaciones incluidas
+                  </p>
                   <label className="flex items-center gap-2 font-medium cursor-pointer">
                     <input
                       type="checkbox"
-                      checked={nuevoPkgCertCip}
-                      onChange={(e) => setNuevoPkgCertCip(e.target.checked)}
+                      checked={Boolean(pkg.certCip)}
+                      onChange={(e) => setPaquetesConfig({
+                        ...paquetesConfig,
+                        [pkg.id]: { ...pkg, certCip: e.target.checked }
+                      })}
                       className="rounded text-indigo-600"
                     />
                     <span>Certificación CIP incluida</span>
@@ -1337,17 +1421,30 @@ export default function ConfiguracionRolesPage({ initialTab }: { initialTab?: 'r
                   <label className="flex items-center gap-2 font-medium cursor-pointer">
                     <input
                       type="checkbox"
-                      checked={nuevoPkgCertInternacional}
-                      onChange={(e) => setNuevoPkgCertInternacional(e.target.checked)}
+                      checked={Boolean(pkg.certInternacional)}
+                      onChange={(e) => setPaquetesConfig({
+                        ...paquetesConfig,
+                        [pkg.id]: { ...pkg, certInternacional: e.target.checked }
+                      })}
                       className="rounded text-indigo-600"
                     />
                     <span>Certificación internacional</span>
                   </label>
+                </div>
+
+                {/* 4. Beneficios y portales adicionales */}
+                <div className="space-y-2 pt-4 border-t border-slate-100 dark:border-slate-800">
+                  <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">
+                    4. Beneficios y portales adicionales
+                  </p>
                   <label className="flex items-center gap-2 font-medium cursor-pointer">
                     <input
                       type="checkbox"
-                      checked={nuevoPkgBolsaRegular}
-                      onChange={(e) => setNuevoPkgBolsaRegular(e.target.checked)}
+                      checked={pkg.bolsaTrabajoRegular !== false}
+                      onChange={(e) => setPaquetesConfig({
+                        ...paquetesConfig,
+                        [pkg.id]: { ...pkg, bolsaTrabajoRegular: e.target.checked }
+                      })}
                       className="rounded text-emerald-600"
                     />
                     <span>Bolsa de trabajo regular</span>
@@ -1355,8 +1452,11 @@ export default function ConfiguracionRolesPage({ initialTab }: { initialTab?: 'r
                   <label className="flex items-center gap-2 font-medium cursor-pointer">
                     <input
                       type="checkbox"
-                      checked={nuevoPkgBolsaExclusiva}
-                      onChange={(e) => setNuevoPkgBolsaExclusiva(e.target.checked)}
+                      checked={Boolean(pkg.bolsaTrabajoExclusiva)}
+                      onChange={(e) => setPaquetesConfig({
+                        ...paquetesConfig,
+                        [pkg.id]: { ...pkg, bolsaTrabajoExclusiva: e.target.checked }
+                      })}
                       className="rounded text-emerald-600"
                     />
                     <span>Bolsa de trabajo exclusiva</span>
@@ -1364,8 +1464,11 @@ export default function ConfiguracionRolesPage({ initialTab }: { initialTab?: 'r
                   <label className="flex items-center gap-2 font-medium cursor-pointer">
                     <input
                       type="checkbox"
-                      checked={nuevoPkgDreambuilder}
-                      onChange={(e) => setNuevoPkgDreambuilder(e.target.checked)}
+                      checked={pkg.dreambuilder !== false}
+                      onChange={(e) => setPaquetesConfig({
+                        ...paquetesConfig,
+                        [pkg.id]: { ...pkg, dreambuilder: e.target.checked }
+                      })}
                       className="rounded text-violet-600"
                     />
                     <span>Portal Dreambuilder</span>
@@ -1376,24 +1479,400 @@ export default function ConfiguracionRolesPage({ initialTab }: { initialTab?: 'r
               <div className="flex justify-end gap-3 px-6 py-4 sm:px-8 border-t border-slate-100 dark:border-slate-800 shrink-0 bg-white dark:bg-slate-900">
                 <button
                   type="button"
-                  onClick={() => setMostrarModalNuevoPaquete(false)}
+                  onClick={() => setPaqueteEditandoId(null)}
                   className="px-4 py-2 text-xs font-bold text-slate-500 hover:text-slate-700 cursor-pointer"
                 >
-                  Cancelar
+                  Cerrar
                 </button>
                 <button
-                  type="submit"
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2 rounded-xl text-xs font-bold shadow-md cursor-pointer"
+                  type="button"
+                  onClick={() => guardarPaqueteIndividual(pkg.id)}
+                  disabled={guardandoPaqueteId === pkg.id || guardandoPaquetes}
+                  className="bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2 rounded-xl text-xs font-bold shadow-md inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
                 >
-                  Guardar y habilitar paquete
+                  <Save className="w-3.5 h-3.5" />
+                  {guardandoPaqueteId === pkg.id ? 'Guardando...' : 'Guardar paquete'}
                 </button>
               </div>
-            </form>
+            </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
 
-    
+      {/* Modal para Crear Nuevo Paquete Personalizado */}
+      {mostrarModalNuevoPaquete && (() => {
+        const dipNum = Math.max(0, Number(nuevoPkgCreditosDip) || 0);
+        const curNum = Math.max(0, Number(nuevoPkgCreditosCur) || 0);
+        const esSoloCursos = dipNum === 0 && curNum > 0;
+        const esSoloDiplomados = dipNum > 0 && curNum === 0;
+
+        const toggleNuevoItem = (
+          lista: PaqueteItemDefecto[],
+          item: PaqueteItemDefecto,
+          max: number
+        ): PaqueteItemDefecto[] => {
+          const existe = lista.some((x) => x.id === item.id);
+          if (existe) return lista.filter((x) => x.id !== item.id);
+          if (lista.length >= max) return lista;
+          return [...lista, item];
+        };
+
+        return (
+          <div
+            onClick={() => setMostrarModalNuevoPaquete(false)}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-in fade-in duration-200"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-lg w-full shadow-2xl relative max-h-[90vh] flex flex-col overflow-hidden"
+            >
+              <div className="px-6 pt-6 pb-4 sm:px-8 sm:pt-7 border-b border-slate-100 dark:border-slate-800 shrink-0">
+                <h3 className="text-xl font-black text-slate-900 dark:text-white mb-1">
+                  Crear nuevo paquete personalizado
+                </h3>
+                <p className="text-xs text-slate-500">
+                  Configura un paquete para becas, cursos libres, diplomados o convenios.
+                </p>
+              </div>
+
+              <form onSubmit={handleCrearNuevoPaquete} className="flex flex-col flex-1 min-h-0">
+                <div className="p-6 sm:px-8 space-y-5 overflow-y-auto flex-1 min-h-0 text-xs">
+                  {/* 1. Identidad y precio */}
+                  <div className="space-y-3">
+                    <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">
+                      1. Identidad y precio
+                    </p>
+                    <div>
+                      <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                        Código identificador * (Ej: BECA, CURSO_IA)
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        placeholder="Ej: BECA"
+                        value={nuevoPkgId}
+                        onChange={(e) => setNuevoPkgId(e.target.value.toUpperCase())}
+                        className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl font-bold font-mono uppercase"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                        Nombre descriptivo *
+                      </label>
+                      <input
+                        type="text"
+                        required
+                        placeholder="Ej: Beca de excelencia 100%"
+                        value={nuevoPkgNombre}
+                        onChange={(e) => setNuevoPkgNombre(e.target.value)}
+                        className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl font-semibold"
+                      />
+                    </div>
+                    <div>
+                      <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                        Descripción breve
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="Ej: Acceso a 1 diplomado y 2 cursos para estudiantes destacados."
+                        value={nuevoPkgDescripcion}
+                        onChange={(e) => setNuevoPkgDescripcion(e.target.value)}
+                        className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl"
+                      />
+                    </div>
+                    <div className="grid grid-cols-3 gap-3">
+                      <div>
+                        <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                          Precio contado (S/)
+                        </label>
+                        <input
+                          type="number"
+                          value={nuevoPkgPrecioContado}
+                          onChange={(e) => setNuevoPkgPrecioContado(Number(e.target.value))}
+                          className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl font-bold"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                          Cuotas sugeridas
+                        </label>
+                        <input
+                          type="number"
+                          min={1}
+                          max={6}
+                          value={nuevoPkgCuotas}
+                          onChange={(e) => setNuevoPkgCuotas(Number(e.target.value))}
+                          className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl font-bold"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                          Acceso (meses)
+                        </label>
+                        <input
+                          type="number"
+                          min={1}
+                          value={nuevoPkgDuracionMeses}
+                          onChange={(e) => setNuevoPkgDuracionMeses(Math.max(1, Number(e.target.value) || 1))}
+                          className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl font-bold"
+                        />
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* 2. Créditos académicos */}
+                  <div className="space-y-3 pt-4 border-t border-slate-100 dark:border-slate-800">
+                    <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">
+                      2. Créditos académicos
+                    </p>
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                          Créditos diplomados
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          value={nuevoPkgCreditosDip}
+                          onChange={(e) => {
+                            const v = Math.max(0, Number(e.target.value) || 0);
+                            setNuevoPkgCreditosDip(v);
+                            if (v < nuevoPkgDiplomadosDefecto.length) {
+                              setNuevoPkgDiplomadosDefecto(nuevoPkgDiplomadosDefecto.slice(0, v));
+                            }
+                          }}
+                          className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl font-bold"
+                        />
+                      </div>
+                      <div>
+                        <label className="block font-bold text-slate-700 dark:text-slate-300 mb-1">
+                          Créditos cursos libres
+                        </label>
+                        <input
+                          type="number"
+                          min={0}
+                          value={nuevoPkgCreditosCur}
+                          onChange={(e) => {
+                            const v = Math.max(0, Number(e.target.value) || 0);
+                            setNuevoPkgCreditosCur(v);
+                            if (v < nuevoPkgCursosDefecto.length) {
+                              setNuevoPkgCursosDefecto(nuevoPkgCursosDefecto.slice(0, v));
+                            }
+                          }}
+                          className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl font-bold"
+                        />
+                      </div>
+                    </div>
+
+                    {dipNum > 0 && (
+                      <div className="space-y-2 bg-slate-50 dark:bg-slate-950/60 p-3 rounded-2xl border border-slate-100 dark:border-slate-800">
+                        <label className="flex items-center gap-2 font-bold text-purple-700 dark:text-purple-300 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={nuevoPkgDiplomadosRenovables}
+                            onChange={(e) => setNuevoPkgDiplomadosRenovables(e.target.checked)}
+                            className="rounded text-purple-600"
+                          />
+                          <span>Créditos de diplomados renovables (tipo ilimitado)</span>
+                        </label>
+                        <label className="flex items-center gap-2 font-bold text-indigo-700 dark:text-indigo-300 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={nuevoPkgIncluyeModulares}
+                            onChange={(e) => setNuevoPkgIncluyeModulares(e.target.checked)}
+                            className="rounded text-indigo-600"
+                          />
+                          <span>Incluye certificados modulares (desmarca para solo diploma general)</span>
+                        </label>
+                      </div>
+                    )}
+
+                    {esSoloCursos && (
+                      <div className="space-y-2.5 bg-slate-50 dark:bg-slate-950/60 p-3 rounded-2xl border border-slate-200/70 dark:border-slate-800">
+                        <label className="flex items-center gap-2 font-bold text-slate-700 dark:text-slate-200 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={nuevoPkgUsarDefecto}
+                            onChange={(e) => {
+                              setNuevoPkgUsarDefecto(e.target.checked);
+                              if (!e.target.checked) setNuevoPkgCursosDefecto([]);
+                            }}
+                            className="rounded text-indigo-600"
+                          />
+                          <span>Asignar cursos por defecto al inscribir</span>
+                        </label>
+                        {nuevoPkgUsarDefecto && (
+                          <>
+                            <div className="flex items-center justify-between pt-1 border-t border-slate-200/70 dark:border-slate-800">
+                              <span className="font-semibold text-slate-600 dark:text-slate-400">
+                                Selecciona hasta {curNum} {curNum === 1 ? 'curso' : 'cursos'}
+                              </span>
+                              <span className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400">
+                                {nuevoPkgCursosDefecto.length} / {curNum}
+                              </span>
+                            </div>
+                            <div className="max-h-36 overflow-y-auto space-y-1 pr-1">
+                              {cursosCatalogo.map((c) => {
+                                const checked = nuevoPkgCursosDefecto.some((x) => x.id === c.id);
+                                const disabled = !checked && nuevoPkgCursosDefecto.length >= curNum;
+                                return (
+                                  <label
+                                    key={c.id}
+                                    className={`flex items-center gap-2 p-1.5 rounded-lg cursor-pointer ${
+                                      disabled ? 'opacity-40 cursor-not-allowed' : 'hover:bg-white dark:hover:bg-slate-900'
+                                    }`}
+                                  >
+                                    <input
+                                      type="checkbox"
+                                      checked={checked}
+                                      disabled={disabled}
+                                      onChange={() => setNuevoPkgCursosDefecto(toggleNuevoItem(nuevoPkgCursosDefecto, c, curNum))}
+                                      className="rounded text-indigo-600"
+                                    />
+                                    <span className="text-[11px] font-medium text-slate-700 dark:text-slate-200 truncate">{c.titulo}</span>
+                                  </label>
+                                );
+                              })}
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    )}
+
+                    {esSoloDiplomados && (
+                      <div className="space-y-2.5 bg-slate-50 dark:bg-slate-950/60 p-3 rounded-2xl border border-slate-200/70 dark:border-slate-800">
+                        <label className="flex items-center gap-2 font-bold text-slate-700 dark:text-slate-200 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={nuevoPkgUsarDefecto}
+                            onChange={(e) => {
+                              setNuevoPkgUsarDefecto(e.target.checked);
+                              if (!e.target.checked) setNuevoPkgDiplomadosDefecto([]);
+                            }}
+                            className="rounded text-indigo-600"
+                          />
+                          <span>Asignar diplomados por defecto al inscribir</span>
+                        </label>
+                        {nuevoPkgUsarDefecto && (
+                          <>
+                            <div className="flex items-center justify-between pt-1 border-t border-slate-200/70 dark:border-slate-800">
+                              <span className="font-semibold text-slate-600 dark:text-slate-400">
+                                Selecciona hasta {dipNum} {dipNum === 1 ? 'diplomado' : 'diplomados'}
+                              </span>
+                              <span className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400">
+                                {nuevoPkgDiplomadosDefecto.length} / {dipNum}
+                              </span>
+                            </div>
+                            <div className="max-h-36 overflow-y-auto space-y-1 pr-1">
+                              {diplomadosCatalogo.map((d) => {
+                                const checked = nuevoPkgDiplomadosDefecto.some((x) => x.id === d.id);
+                                const disabled = !checked && nuevoPkgDiplomadosDefecto.length >= dipNum;
+                                return (
+                                  <label
+                                    key={d.id}
+                                    className={`flex items-center gap-2 p-1.5 rounded-lg cursor-pointer ${
+                                      disabled ? 'opacity-40 cursor-not-allowed' : 'hover:bg-white dark:hover:bg-slate-900'
+                                    }`}
+                                  >
+                                    <input
+                                      type="checkbox"
+                                      checked={checked}
+                                      disabled={disabled}
+                                      onChange={() => setNuevoPkgDiplomadosDefecto(toggleNuevoItem(nuevoPkgDiplomadosDefecto, d, dipNum))}
+                                      className="rounded text-indigo-600"
+                                    />
+                                    <span className="text-[11px] font-medium text-slate-700 dark:text-slate-200 truncate">{d.titulo}</span>
+                                  </label>
+                                );
+                              })}
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  {/* 3. Certificaciones incluidas */}
+                  <div className="space-y-2 pt-4 border-t border-slate-100 dark:border-slate-800">
+                    <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">
+                      3. Certificaciones incluidas
+                    </p>
+                    <label className="flex items-center gap-2 font-medium cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={nuevoPkgCertCip}
+                        onChange={(e) => setNuevoPkgCertCip(e.target.checked)}
+                        className="rounded text-indigo-600"
+                      />
+                      <span>Certificación CIP incluida</span>
+                    </label>
+                    <label className="flex items-center gap-2 font-medium cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={nuevoPkgCertInternacional}
+                        onChange={(e) => setNuevoPkgCertInternacional(e.target.checked)}
+                        className="rounded text-indigo-600"
+                      />
+                      <span>Certificación internacional</span>
+                    </label>
+                  </div>
+
+                  {/* 4. Beneficios y portales adicionales */}
+                  <div className="space-y-2 pt-4 border-t border-slate-100 dark:border-slate-800">
+                    <p className="text-[10px] font-black uppercase tracking-wider text-slate-400">
+                      4. Beneficios y portales adicionales
+                    </p>
+                    <label className="flex items-center gap-2 font-medium cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={nuevoPkgBolsaRegular}
+                        onChange={(e) => setNuevoPkgBolsaRegular(e.target.checked)}
+                        className="rounded text-emerald-600"
+                      />
+                      <span>Bolsa de trabajo regular</span>
+                    </label>
+                    <label className="flex items-center gap-2 font-medium cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={nuevoPkgBolsaExclusiva}
+                        onChange={(e) => setNuevoPkgBolsaExclusiva(e.target.checked)}
+                        className="rounded text-emerald-600"
+                      />
+                      <span>Bolsa de trabajo exclusiva</span>
+                    </label>
+                    <label className="flex items-center gap-2 font-medium cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={nuevoPkgDreambuilder}
+                        onChange={(e) => setNuevoPkgDreambuilder(e.target.checked)}
+                        className="rounded text-violet-600"
+                      />
+                      <span>Portal Dreambuilder</span>
+                    </label>
+                  </div>
+                </div>
+
+                <div className="flex justify-end gap-3 px-6 py-4 sm:px-8 border-t border-slate-100 dark:border-slate-800 shrink-0 bg-white dark:bg-slate-900">
+                  <button
+                    type="button"
+                    onClick={() => setMostrarModalNuevoPaquete(false)}
+                    className="px-4 py-2 text-xs font-bold text-slate-500 hover:text-slate-700 cursor-pointer"
+                  >
+                    Cancelar
+                  </button>
+                  <button
+                    type="submit"
+                    className="bg-emerald-600 hover:bg-emerald-700 text-white px-5 py-2 rounded-xl text-xs font-bold shadow-md cursor-pointer"
+                  >
+                    Guardar y habilitar paquete
+                  </button>
+                </div>
+              </form>
+            </div>
+          </div>
+        );
+      })()}
+
       {/* Modal para asignación de roles a usuario */}
       {usuarioParaAsignar && (
         <AsignarRolesModal

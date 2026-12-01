@@ -7,7 +7,8 @@ import {
   parseCursosFromProfile,
   parseCuposCreditosFromProfile,
   getPrimaryRoleFromProfile,
-  filtrarCursosReales
+  filtrarCursosReales,
+  resolverConfigPaqueteEstudiante
 } from '@/lib/utils/profileParser';
 import { getDiplomadoByTitleOrSlug } from '@/lib/data/diplomadosData';
 import { obtenerTallerParaDiplomado } from '@/lib/utils/tallerAsignado';
@@ -558,7 +559,7 @@ export async function GET() {
     const { obtenerConfiguracionPaquetes } = await import('@/lib/services/paquetesService');
     const paquetesMap = await obtenerConfiguracionPaquetes().catch(() => ({} as Record<string, any>));
     const pkgKey = String(profile.paquete_adquirido || 'COMPLETO').toUpperCase().trim();
-    const pkgCfg = paquetesMap[pkgKey];
+    const pkgCfg = resolverConfigPaqueteEstudiante(profile, paquetesMap);
 
     const cupos = parseCuposCreditosFromProfile(profile, pkgCfg ? {
       diplomadosRenovables: pkgCfg.diplomadosRenovables,
@@ -573,7 +574,9 @@ export async function GET() {
     );
 
     const effectivePkgKey = profile.paquete_adquirido ? pkgKey : (esAdmin && !tieneDatosEstudiante ? 'ILIMITADO' : 'COMPLETO');
-    const effectivePkgCfg = paquetesMap[effectivePkgKey];
+    const effectivePkgCfg = profile.paquete_adquirido
+      ? pkgCfg
+      : paquetesMap[effectivePkgKey];
 
     const paymentState = derivePaymentStateForCredits({
       pagos: rawPagos,

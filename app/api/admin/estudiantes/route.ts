@@ -565,7 +565,48 @@ export async function PATCH(request: Request) {
       if (telefono !== undefined) updateData.telefono = String(telefono).trim();
       if (fecha_nacimiento !== undefined) updateData.fecha_nacimiento = fecha_nacimiento ? String(fecha_nacimiento).trim() : null;
       if (residencia !== undefined) updateData.residencia = residencia ? String(residencia).trim() : null;
-      if (paquete_adquirido !== undefined) updateData.paquete_adquirido = String(paquete_adquirido).trim().toUpperCase();
+      if (paquete_adquirido !== undefined) {
+        const nuevoPkg = String(paquete_adquirido).trim().toUpperCase();
+        updateData.paquete_adquirido = nuevoPkg;
+        const pkgAnterior = String(currentProfile.paquete_adquirido || '').trim().toUpperCase();
+        if (nuevoPkg && nuevoPkg !== pkgAnterior) {
+          const { obtenerConfiguracionPaquetes } = await import('@/lib/services/paquetesService');
+          const paquetesMap = await obtenerConfiguracionPaquetes().catch(() => ({} as Record<string, any>));
+          const nuevaCfg = paquetesMap[nuevoPkg];
+          if (nuevaCfg) {
+            const curCupos = (currentProfile.cupos_creditos && typeof currentProfile.cupos_creditos === 'object')
+              ? currentProfile.cupos_creditos
+              : {};
+            updateData.cupos_creditos = {
+              diplomados: {
+                asignados: Number(nuevaCfg.creditosDiplomados ?? 0),
+                adicionales: Number(curCupos.diplomados?.adicionales ?? 0),
+                canjeados: Number(curCupos.diplomados?.canjeados ?? 0),
+              },
+              cursos: {
+                asignados: Number(nuevaCfg.creditosCursos ?? 0),
+                adicionales: Number(curCupos.cursos?.adicionales ?? 0),
+                canjeados: Number(curCupos.cursos?.canjeados ?? 0),
+              },
+              compras_directas: Array.isArray(curCupos.compras_directas) ? curCupos.compras_directas : [],
+              paquete_snapshot: {
+                id: nuevoPkg,
+                nombre: nuevaCfg.nombre || nuevoPkg,
+                creditosDiplomados: Number(nuevaCfg.creditosDiplomados ?? 0),
+                creditosCursos: Number(nuevaCfg.creditosCursos ?? 0),
+                duracionMeses: Number(nuevaCfg.duracionMeses ?? 12),
+                diplomadosRenovables: Boolean(nuevaCfg.diplomadosRenovables),
+                incluyeModulares: nuevaCfg.incluyeModulares !== false,
+                certCip: Boolean(nuevaCfg.certCip),
+                certInternacional: Boolean(nuevaCfg.certInternacional),
+                bolsaTrabajoRegular: nuevaCfg.bolsaTrabajoRegular !== false,
+                bolsaTrabajoExclusiva: Boolean(nuevaCfg.bolsaTrabajoExclusiva),
+                dreambuilder: nuevaCfg.dreambuilder !== false,
+              },
+            };
+          }
+        }
+      }
       if (bloqueado !== undefined) updateData.bloqueado = Boolean(bloqueado);
       if (prorroga_hasta !== undefined) updateData.prorroga_hasta = prorroga_hasta || null;
       if (role !== undefined && ['ESTUDIANTE', 'ADMIN', 'DOCENTE', 'SUPERADMIN'].includes(String(role).trim().toUpperCase())) {
@@ -1287,39 +1328,44 @@ export async function POST(request: Request) {
           tipo: 'CURSO',
         }));
     } else {
-      // 3. Preparar diplomado inicial usando el título oficial sin prefijo redundante
-      const rawDipTitulo = String(diplomado_1 || 'DERECHO MINERO').trim();
-      const dipData = getDiplomadoByTitleOrSlug(rawDipTitulo);
-      const dipTitulo = dipData?.titulo || rawDipTitulo.replace(/^DIPLOMADO EN\s+/i, '').trim().toUpperCase();
-      const modulosList = dipData?.modulos && dipData.modulos.length > 0
-        ? dipData.modulos.map((m: any, mIdx: number) => {
-            const modCod = m.codigo || `MÓDULO ${(mIdx + 1).toString().padStart(2, '0')}`;
-            return {
-              id: modCod,
-              codigo: modCod,
-              nombre: m.nombre || modCod,
-              nota: 0,
-              completado: false
-            };
-          })
-        : [
-            { id: 'MÓDULO 01', codigo: 'MÓDULO 01', nombre: `MÓDULO 01 DE ${dipTitulo}`, nota: 0, completado: false },
-            { id: 'MÓDULO 02', codigo: 'MÓDULO 02', nombre: `MÓDULO 02 DE ${dipTitulo}`, nota: 0, completado: false },
-            { id: 'MÓDULO 03', codigo: 'MÓDULO 03', nombre: `MÓDULO 03 DE ${dipTitulo}`, nota: 0, completado: false }
-          ];
+      // 3. Preparar diplomados iniciales (si es paquete solo diplomados con itemsPorDefecto, asigna los configurados; sino diplomado_1)
+      const dipsDefList: any[] = (cuposCursosFinal === 0 && Array.isArray(pkgConfig?.itemsPorDefecto?.diplomados) && pkgConfig.itemsPorDefecto.diplomados.length > 0 && !diplomado_1)
+        ? pkgConfig.itemsPorDefecto.diplomados.slice(0, Math.max(1, cuposDiplomadosFinal))
+        : [{ titulo: String(diplomado_1 || pkgConfig?.itemsPorDefecto?.diplomados?.[0]?.titulo || 'DERECHO MINERO').trim() }];
 
-      diplomadosJson = [
-        {
+      diplomadosJson = dipsDefList.map((dItem) => {
+        const rawDipTitulo = String(dItem.titulo || 'DERECHO MINERO').trim();
+        const dipData = getDiplomadoByTitleOrSlug(rawDipTitulo);
+        const dipTitulo = dipData?.titulo || rawDipTitulo.replace(/^DIPLOMADO EN\s+/i, '').trim().toUpperCase();
+        const modulosList = dipData?.modulos && dipData.modulos.length > 0
+          ? dipData.modulos.map((m: any, mIdx: number) => {
+              const modCod = m.codigo || `MÓDULO ${(mIdx + 1).toString().padStart(2, '0')}`;
+              return {
+                id: modCod,
+                codigo: modCod,
+                nombre: m.nombre || modCod,
+                nota: 0,
+                completado: false
+              };
+            })
+          : [
+              { id: 'MÓDULO 01', codigo: 'MÓDULO 01', nombre: `MÓDULO 01 DE ${dipTitulo}`, nota: 0, completado: false },
+              { id: 'MÓDULO 02', codigo: 'MÓDULO 02', nombre: `MÓDULO 02 DE ${dipTitulo}`, nota: 0, completado: false },
+              { id: 'MÓDULO 03', codigo: 'MÓDULO 03', nombre: `MÓDULO 03 DE ${dipTitulo}`, nota: 0, completado: false }
+            ];
+
+        return {
           id: dipData?.slug || dipTitulo.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
           slug: dipData?.slug || dipTitulo.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
           titulo: dipTitulo,
           avance: 0,
           modulos: modulosList
-        }
-      ];
+        };
+      });
 
-      // Taller de regalo asignado según el diplomado matriculado
-      const tallerRegalo = obtenerTallerParaDiplomado(dipTitulo);
+      // Taller de regalo asignado según el primer diplomado matriculado
+      const primerDipTitulo = diplomadosJson[0]?.titulo || 'DERECHO MINERO';
+      const tallerRegalo = obtenerTallerParaDiplomado(primerDipTitulo);
       cursosJson = [
         {
           id: tallerRegalo.id,
@@ -1356,7 +1402,21 @@ export async function POST(request: Request) {
       cupos_creditos: {
         diplomados: { asignados: cuposDiplomadosFinal, adicionales: 0, canjeados: diplomadosJson.length },
         cursos: { asignados: cuposCursosFinal, adicionales: 0, canjeados: cursosCanjeadosInicial },
-        compras_directas: []
+        compras_directas: [],
+        paquete_snapshot: {
+          id: paqueteFinal,
+          nombre: pkgConfig?.nombre || paqueteFinal,
+          creditosDiplomados: cuposDiplomadosFinal,
+          creditosCursos: cuposCursosFinal,
+          duracionMeses: Number(pkgConfig?.duracionMeses ?? 12),
+          diplomadosRenovables: Boolean(pkgConfig?.diplomadosRenovables),
+          incluyeModulares: pkgConfig?.incluyeModulares !== false,
+          certCip: Boolean(pkgConfig?.certCip),
+          certInternacional: Boolean(pkgConfig?.certInternacional),
+          bolsaTrabajoRegular: pkgConfig?.bolsaTrabajoRegular !== false,
+          bolsaTrabajoExclusiva: Boolean(pkgConfig?.bolsaTrabajoExclusiva),
+          dreambuilder: pkgConfig?.dreambuilder !== false,
+        }
       },
       diplomados: diplomadosSerialized,
       cursos: cursosSerialized,

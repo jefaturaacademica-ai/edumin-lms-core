@@ -10,6 +10,7 @@ import {
   parseCuposCreditosFromProfile,
   buildUpdatedCuposCreditos,
   filtrarCursosReales,
+  resolverConfigPaqueteEstudiante,
   CursoJSON,
   DiplomadoJSON,
   ModuloJSON
@@ -49,7 +50,7 @@ export async function POST(request: Request) {
     const cursosPerfilActuales: CursoJSON[] = parseCursosFromProfile(profile);
     const { obtenerConfiguracionPaquetes } = await import('@/lib/services/paquetesService');
     const paquetesMap = await obtenerConfiguracionPaquetes().catch(() => ({} as Record<string, any>));
-    const pkgCfg = paquetesMap[String(profile.paquete_adquirido || 'COMPLETO').toUpperCase().trim()];
+    const pkgCfg = resolverConfigPaqueteEstudiante(profile, paquetesMap);
     const cuposActuales = parseCuposCreditosFromProfile(profile, pkgCfg ? {
       diplomadosRenovables: pkgCfg.diplomadosRenovables,
       creditosDiplomadosBase: pkgCfg.creditosDiplomados,

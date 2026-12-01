@@ -17,10 +17,26 @@ export interface CuposCreditosCategoria {
   canjeados: number;
 }
 
+export interface PaqueteSnapshotJSON {
+  id: string;
+  nombre: string;
+  creditosDiplomados: number;
+  creditosCursos: number;
+  duracionMeses?: number;
+  diplomadosRenovables?: boolean;
+  incluyeModulares?: boolean;
+  certCip?: boolean;
+  certInternacional?: boolean;
+  bolsaTrabajoRegular?: boolean;
+  bolsaTrabajoExclusiva?: boolean;
+  dreambuilder?: boolean;
+}
+
 export interface CuposCreditosJSON {
   diplomados: CuposCreditosCategoria;
   cursos: CuposCreditosCategoria;
   compras_directas?: any[];
+  paquete_snapshot?: PaqueteSnapshotJSON | null;
 }
 
 export interface ProfileRolesJSON {
@@ -401,6 +417,9 @@ export function parseCuposCreditosFromProfile(
           : Math.max(0, Number(existing.cursos?.canjeados ?? 0)),
       },
       compras_directas: Array.isArray(existing.compras_directas) ? existing.compras_directas : [],
+      ...(existing.paquete_snapshot && typeof existing.paquete_snapshot === 'object'
+        ? { paquete_snapshot: existing.paquete_snapshot }
+        : {}),
     };
   }
 
@@ -468,7 +487,45 @@ export function buildUpdatedCuposCreditos(
       canjeados: updates.cursosCanjeados !== undefined ? Math.max(0, updates.cursosCanjeados) : current.cursos.canjeados,
     },
     compras_directas: current.compras_directas || [],
+    ...(current.paquete_snapshot ? { paquete_snapshot: current.paquete_snapshot } : {}),
   };
+}
+
+/**
+ * Resuelve la configuración de paquete efectiva para un estudiante ya inscrito:
+ * 1. Prioriza `cupos_creditos.paquete_snapshot` (congela lo que contrató al inscribirse).
+ * 2. Si no tiene snapshot aún, usa la plantilla vigente en `paquetesMap`.
+ * 3. Si el paquete fue eliminado de `public.paquetes`, reconstruye sus créditos desde `cupos_creditos.asignados`.
+ */
+export function resolverConfigPaqueteEstudiante(
+  profile: any,
+  paquetesMap: Record<string, any>
+): any {
+  const pkgKey = String(profile?.paquete_adquirido || 'COMPLETO').toUpperCase().trim();
+  const snapshot = profile?.cupos_creditos?.paquete_snapshot;
+  if (snapshot && typeof snapshot === 'object') {
+    return snapshot;
+  }
+  if (paquetesMap && paquetesMap[pkgKey]) {
+    return paquetesMap[pkgKey];
+  }
+  const existing = profile?.cupos_creditos;
+  if (existing && typeof existing === 'object') {
+    return {
+      id: pkgKey,
+      nombre: pkgKey,
+      creditosDiplomados: Math.max(0, Number(existing.diplomados?.asignados ?? 0)),
+      creditosCursos: Math.max(0, Number(existing.cursos?.asignados ?? 0)),
+      diplomadosRenovables: pkgKey === 'ILIMITADO' || Boolean(existing.diplomados_renovables),
+      incluyeModulares: true,
+      certCip: false,
+      certInternacional: false,
+      bolsaTrabajoRegular: true,
+      bolsaTrabajoExclusiva: false,
+      dreambuilder: true,
+    };
+  }
+  return null;
 }
 
 /**

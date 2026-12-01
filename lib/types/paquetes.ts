@@ -27,7 +27,6 @@ export interface PaqueteDefinicion {
   bolsaTrabajoExclusiva?: boolean; // Bolsa Exclusiva (Full, Ilimitado)
   dreambuilder?: boolean; // Portal Dreambuilder (los 3 por defecto)
   esPersonalizado?: boolean;
-  colorTag?: string; // ej: 'indigo', 'amber', 'purple', 'emerald'
   cursoPorDefecto?: PaqueteItemDefecto | null;
   itemsPorDefecto?: PaqueteItemsDefecto | null;
 }
@@ -50,8 +49,7 @@ export const PAQUETES_DEFAULT: Record<string, PaqueteDefinicion> = {
     bolsaTrabajoRegular: true,
     bolsaTrabajoExclusiva: false,
     dreambuilder: true,
-    esPersonalizado: false,
-    colorTag: 'indigo'
+    esPersonalizado: false
   },
   FULL: {
     id: 'FULL',
@@ -70,8 +68,7 @@ export const PAQUETES_DEFAULT: Record<string, PaqueteDefinicion> = {
     bolsaTrabajoRegular: true,
     bolsaTrabajoExclusiva: true,
     dreambuilder: true,
-    esPersonalizado: false,
-    colorTag: 'amber'
+    esPersonalizado: false
   },
   ILIMITADO: {
     id: 'ILIMITADO',
@@ -90,7 +87,6 @@ export const PAQUETES_DEFAULT: Record<string, PaqueteDefinicion> = {
     bolsaTrabajoRegular: true,
     bolsaTrabajoExclusiva: true,
     dreambuilder: true,
-    esPersonalizado: false,
-    colorTag: 'purple'
+    esPersonalizado: false
   }
 };

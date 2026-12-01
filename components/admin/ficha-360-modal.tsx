@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { formatearFechaVisual, resolverFechaVencimiento } from '@/lib/utils/fechasCuotas';
 import { formatearHorasModulo } from '@/lib/utils/certificateUtils';
-import { PaqueteDefinicion, PAQUETES_DEFAULT } from '@/lib/types/paquetes';
+import { PaqueteDefinicion } from '@/lib/types/paquetes';
 import {
   LISTA_PAISES,
   DEPARTAMENTOS_PERU,
@@ -76,7 +76,7 @@ export default function Ficha360Modal({
   const [modalTab, setModalTab] = useState<'datos' | 'cronograma' | 'certificaciones' | 'creditos' | 'academico' | 'retencion'>('datos');
 
   // Catálogo dinámico de paquetes para el selector de paquete contratado
-  const [paquetesLocales, setPaquetesLocales] = useState<Record<string, PaqueteDefinicion>>(paquetesConfig || PAQUETES_DEFAULT);
+  const [paquetesLocales, setPaquetesLocales] = useState<Record<string, PaqueteDefinicion>>(paquetesConfig || {});
 
   useEffect(() => {
     if (paquetesConfig && Object.keys(paquetesConfig).length > 0) {
@@ -85,8 +85,9 @@ export default function Ficha360Modal({
       fetch('/api/admin/configuracion-paquetes')
         .then(r => r.json())
         .then(data => {
-          if (data && typeof data === 'object' && Object.keys(data).length > 0) {
-            setPaquetesLocales(data);
+          const map = data?.paquetes && typeof data.paquetes === 'object' ? data.paquetes : data;
+          if (map && typeof map === 'object' && Object.keys(map).length > 0) {
+            setPaquetesLocales(map);
           }
         })
         .catch(() => {});
