@@ -183,7 +183,7 @@ function parseCreditoRow(pag: any) {
         if (!cuotas_recibos[idx]) {
           cuotas_recibos[idx] = {
             nro_recibo: rowNroRecibo || null,
-            nro_operacion: rowNroOperacion || 'N/A',
+            nro_operacion: rowNroOperacion && rowNroOperacion !== 'N/A' ? rowNroOperacion : '-',
             fecha: pag.created_at
           };
         } else if (!cuotas_recibos[idx].fecha) {

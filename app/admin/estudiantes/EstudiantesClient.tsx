@@ -608,7 +608,7 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
     setMensaje(null);
     try {
       const nroReciboFinal = datosExtraParam?.nro_recibo || comprobante || siguienteRecibo || 'REC-2026-00001';
-      const nroOperacionFinal = datosExtraParam?.nro_operacion?.trim() ? datosExtraParam.nro_operacion.trim() : (metodo === 'Efectivo en Caja' ? 'N/A' : null);
+      const nroOperacionFinal = datosExtraParam?.nro_operacion?.trim() ? datosExtraParam.nro_operacion.trim() : (metodo === 'Efectivo en Caja' ? '-' : null);
 
       const payload: any = {
         dni_ce: alumnoSeleccionado.dni_ce,
@@ -616,7 +616,7 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
         metodo: cargoExtraParam ? `Cargo Extra: ${cargoExtraParam.concepto}` : metodo,
         comprobante: nroReciboFinal,
         nro_recibo: nroReciboFinal,
-        nro_operacion: cargoExtraParam ? (datosExtraParam?.nro_operacion || 'N/A') : nroOperacionFinal,
+        nro_operacion: cargoExtraParam ? (datosExtraParam?.nro_operacion?.trim() || '-') : nroOperacionFinal,
         pago_id: pagoIdParaValidar,
         descuento: Number(descuento)
       };

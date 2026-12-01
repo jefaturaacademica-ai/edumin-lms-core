@@ -249,7 +249,7 @@ export default function AdminDashboard360({ initialTab }: { initialTab?: 'analit
         metodo: cargoExtraParam ? ((cargoExtraParam as any).metodo || `Cargo Extra: ${cargoExtraParam.concepto}`) : metodo,
         comprobante: nroReciboValido,
         nro_recibo: nroReciboValido,
-        nro_operacion: (datosExtraParam as any)?.nro_operacion?.trim() ? (datosExtraParam as any).nro_operacion.trim() : (metodo === 'Efectivo en Caja' ? 'N/A' : null),
+        nro_operacion: (datosExtraParam as any)?.nro_operacion?.trim() ? (datosExtraParam as any).nro_operacion.trim() : (metodo === 'Efectivo en Caja' ? '-' : null),
         pago_id: pagoIdParaValidar,
         descuento: Number(descuento)
       };

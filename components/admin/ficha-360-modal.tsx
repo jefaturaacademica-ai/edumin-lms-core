@@ -1135,7 +1135,7 @@ export default function Ficha360Modal({
                                 { concepto: conceptoExtra, monto: Number(montoExtra) },
                                 {
                                   nro_recibo: nroReciboExtra,
-                                  nro_operacion: metodoExtra === 'Efectivo en Caja' ? 'N/A' : (nroOperacionExtra?.trim() || undefined)
+                                  nro_operacion: metodoExtra === 'Efectivo en Caja' ? '-' : (nroOperacionExtra?.trim() || undefined)
                                 }
                               );
                               setMostrarFormCargoExtra(false);
@@ -1312,8 +1312,8 @@ export default function Ficha360Modal({
                                 onChange={(e) => {
                                   setMetodo(e.target.value);
                                   if (e.target.value === 'Efectivo en Caja') {
-                                    setNroOperacion('N/A');
-                                  } else if (nroOperacion === 'N/A') {
+                                    setNroOperacion('-');
+                                  } else if (nroOperacion === '-' || nroOperacion === 'N/A') {
                                     setNroOperacion('');
                                   }
                                 }}
@@ -1382,7 +1382,7 @@ export default function Ficha360Modal({
                                   undefined,
                                   {
                                     nro_recibo: comprobante,
-                                    nro_operacion: metodo === 'Efectivo en Caja' ? 'N/A' : (nroOperacion?.trim() || undefined)
+                                    nro_operacion: metodo === 'Efectivo en Caja' ? '-' : (nroOperacion?.trim() || undefined)
                                   }
                                 );
                                 setMostrarFormPago(false);
@@ -1498,7 +1498,7 @@ export default function Ficha360Modal({
                                               metodo: creditoSeleccionado?.metodo || 'Yape / Plin',
                                               comprobante: nroReciboCuota || creditoSeleccionado?.nro_recibo || 'Sin recibo',
                                               nro_recibo: nroReciboCuota || creditoSeleccionado?.nro_recibo || 'Sin recibo',
-                                              nro_operacion: nroOperacionCuota || 'N/A'
+                                              nro_operacion: nroOperacionCuota && nroOperacionCuota !== 'N/A' ? nroOperacionCuota : '-'
                                             })}
                                             className="text-[10px] text-indigo-600 hover:text-indigo-800 dark:text-indigo-400 dark:hover:text-indigo-300 font-bold underline cursor-pointer"
                                             title="Ver recibo oficial"
@@ -1577,7 +1577,7 @@ export default function Ficha360Modal({
                                 if (nroReciboCargo && (/CARGO/i.test(nroReciboCargo) || /^REC-\d{4}-\d{4,8}-\d+$/i.test(nroReciboCargo))) {
                                   nroReciboCargo = null;
                                 }
-                                const nroOperacionCargo = cargo.nro_operacion || 'N/A';
+                                const nroOperacionCargo = cargo.nro_operacion && cargo.nro_operacion !== 'N/A' ? cargo.nro_operacion : '-';
                                 return (
                                   <tr key={idx} className="hover:bg-slate-50 dark:hover:bg-slate-800/40 font-medium">
                                     <td className="py-3 px-4 font-bold text-slate-900 dark:text-white">{cargo.concepto || 'Cargo adicional'}</td>

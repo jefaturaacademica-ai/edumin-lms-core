@@ -555,3 +555,24 @@ export function filtrarCursosReales(cursos: any[]): CursoJSON[] {
   if (!Array.isArray(cursos)) return [];
   return cursos.filter(c => Boolean(c) && !esCursoTaller(c));
 }
+
+/**
+ * Normaliza el tipo de documento de identidad para mostrarlo en español
+ */
+export function formatoTipoDocumento(tipo?: string): string {
+  if (!tipo) return 'DNI';
+  const t = tipo.toLowerCase();
+  if (t.includes('extranjer') || t === 'ce') return 'Carné de extranjería';
+  if (t.includes('pasaporte')) return 'Pasaporte';
+  if (t === 'otro') return 'Otro';
+  return 'DNI';
+}
+
+/**
+ * Formatea el documento de identidad con el estándar "<Tipo> - <Número>"
+ */
+export function formatearDocumentoIdentidad(tipo?: string, numero?: string | null): string {
+  const num = String(numero || '').trim();
+  if (!num) return '-';
+  return `${formatoTipoDocumento(tipo)} - ${num}`;
+}

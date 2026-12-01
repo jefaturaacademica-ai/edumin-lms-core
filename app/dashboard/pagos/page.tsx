@@ -22,6 +22,7 @@ import { DashboardLoader } from '@/components/dashboard/dashboard-loader';
 import { StudentPageHeader } from '@/components/dashboard/StudentPageHeader';
 import { formatearFechaVisual, resolverFechaVencimiento, esFechaVencida, evaluarEstadoDeuda, EvaluacionEstadoDeuda } from '@/lib/utils/fechasCuotas';
 import { getClientCachedData, fetchWithClientCache } from '@/lib/utils/clientCache';
+import { formatearDocumentoIdentidad } from '@/lib/utils/profileParser';
 
 export default function PagosEstudiantePage() {
   const { esOscuro } = useTheme();
@@ -107,7 +108,11 @@ export default function PagosEstudiantePage() {
       return [];
     }
 
-    const nombrePrograma = profile?.diplomado_actual || profile?.diplomados_json?.[0]?.titulo || (typeof profile?.diplomado_1 === 'string' && !profile.diplomado_1.startsWith('DIPLOMADOS_LIST|') ? profile.diplomado_1 : 'Programa académico');
+    const nombrePrograma =
+      profile?.diplomado_actual ||
+      profile?.diplomados_json?.[0]?.titulo ||
+      profile?.cursos_json?.[0]?.titulo ||
+      (typeof profile?.diplomado_1 === 'string' && !profile.diplomado_1.startsWith('DIPLOMADOS_LIST|') ? profile.diplomado_1 : '');
 
     const items: any[] = [];
 
@@ -122,7 +127,7 @@ export default function PagosEstudiantePage() {
           fecha_vencimiento: pago.created_at ? formatearFechaVisual(pago.created_at) : formatearFechaVisual(new Date().toISOString()),
           fecha_pago: pago.created_at ? formatearFechaVisual(pago.created_at) : formatearFechaVisual(new Date().toISOString()),
           comprobante: pago.nro_recibo || pago.comprobante || '-',
-          nro_operacion: pago.nro_operacion || 'N/A',
+          nro_operacion: pago.nro_operacion && pago.nro_operacion !== 'N/A' ? pago.nro_operacion : '-',
           medio: pago.metodo && pago.metodo !== 'Por Pagar' && !pago.metodo.startsWith('CREDITO_') ? pago.metodo : 'Yape / Plin',
           estado: pago.estado || 'Pagado',
           esPagada: true
@@ -161,12 +166,14 @@ export default function PagosEstudiantePage() {
           id: `${pago.id}-c${numCuota}`,
           numCuota,
           cuota: totalValidasCount === 1 ? 'Cuota única' : `Cuota ${nroFmt} de ${String(totalValidasCount).padStart(2, '0')}`,
-          concepto: totalValidasCount === 1 ? `Cuota única - ${nombrePrograma}` : `Cuota ${nroFmt} - ${nombrePrograma}`,
+          concepto: totalValidasCount === 1
+            ? (nombrePrograma ? `Cuota única - ${nombrePrograma}` : 'Cuota única')
+            : (nombrePrograma ? `Cuota ${nroFmt} - ${nombrePrograma}` : `Cuota ${nroFmt}`),
           monto: montoCuota,
           fecha_vencimiento: formatearFechaVisual(fechaCalculada),
           fecha_pago: esPagada ? (fechaPagoRaw ? formatearFechaVisual(fechaPagoRaw) : formatearFechaVisual(pago.created_at)) : '-',
           comprobante: esPagada ? (reciboCuota || pago.nro_recibo || '-') : '-',
-          nro_operacion: operacionCuota || (esPagada ? 'N/A' : null),
+          nro_operacion: (operacionCuota && operacionCuota !== 'N/A') ? operacionCuota : (esPagada ? '-' : null),
           medio: esPagada ? medioPagoCuota : '-',
           estado: estadoCuota,
           esPagada
@@ -592,13 +599,22 @@ export default function PagosEstudiantePage() {
                 <strong className="text-slate-900 dark:text-white">{profile?.nombres || 'Estudiante'} {profile?.apellidos || ''}</strong>
               </div>
               <div className="flex justify-between border-b border-slate-100 dark:border-slate-800 pb-2">
-                <span className="text-slate-500 font-semibold">DNI / CE:</span>
-                <strong className="tabular-nums text-slate-900 dark:text-white">{profile?.dni_ce || 'Sin DNI'}</strong>
+                <span className="text-slate-500 font-semibold">Documento de identidad:</span>
+                <strong className="tabular-nums text-slate-900 dark:text-white">
+                  {formatearDocumentoIdentidad(
+                    profile?.tipo_documento,
+                    profile?.numero_documento || profile?.dni_ce || profile?.dni
+                  )}
+                </strong>
               </div>
               <div className="flex justify-between border-b border-slate-100 dark:border-slate-800 pb-2">
                 <span className="text-slate-500 font-semibold">Programa:</span>
                 <strong className="text-indigo-600 dark:text-indigo-400">
-                  {profile?.diplomado_actual || profile?.diplomados_json?.[0]?.titulo || (typeof profile?.diplomado_1 === 'string' && !profile.diplomado_1.startsWith('DIPLOMADOS_LIST|') ? profile.diplomado_1 : 'DERECHO MINERO')}
+                  {profile?.diplomado_actual ||
+                    profile?.diplomados_json?.[0]?.titulo ||
+                    profile?.cursos_json?.[0]?.titulo ||
+                    (typeof profile?.diplomado_1 === 'string' && !profile.diplomado_1.startsWith('DIPLOMADOS_LIST|') ? profile.diplomado_1 : '') ||
+                    '-'}
                 </strong>
               </div>
               <div className="flex justify-between border-b border-slate-100 dark:border-slate-800 pb-2">
@@ -615,7 +631,7 @@ export default function PagosEstudiantePage() {
               </div>
               <div className="flex justify-between border-b border-slate-100 dark:border-slate-800 pb-2">
                 <span className="text-slate-500 font-semibold">N.º de operación bancaria:</span>
-                <strong className="tabular-nums text-slate-900 dark:text-white">{reciboSeleccionado.nro_operacion || 'No aplica (Efectivo)'}</strong>
+                <strong className="tabular-nums text-slate-900 dark:text-white">{(!reciboSeleccionado.nro_operacion || reciboSeleccionado.nro_operacion === 'N/A') ? '-' : reciboSeleccionado.nro_operacion}</strong>
               </div>
               <div className="flex justify-between border-b border-slate-100 dark:border-slate-800 pb-2">
                 <span className="text-slate-500 font-semibold">Fecha de pago:</span>

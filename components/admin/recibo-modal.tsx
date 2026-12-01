@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { Download, X } from 'lucide-react';
+import { formatearDocumentoIdentidad } from '@/lib/utils/profileParser';
 
 interface ReciboModalProps {
   reciboImprimir: any;
@@ -40,12 +41,23 @@ export default function ReciboModal({
             <strong className="text-slate-900 dark:text-white">{alumnoSeleccionado?.nombres} {alumnoSeleccionado?.apellidos}</strong>
           </div>
           <div className="flex justify-between border-b border-slate-100 dark:border-slate-800 pb-2">
-            <span className="text-slate-500 dark:text-slate-400 font-semibold">DNI / CE:</span>
-            <strong className="tabular-nums text-slate-900 dark:text-white">{alumnoSeleccionado?.dni_ce}</strong>
+            <span className="text-slate-500 dark:text-slate-400 font-semibold">Documento de identidad:</span>
+            <strong className="tabular-nums text-slate-900 dark:text-white">
+              {formatearDocumentoIdentidad(
+                alumnoSeleccionado?.tipo_documento,
+                alumnoSeleccionado?.numero_documento || alumnoSeleccionado?.dni_ce
+              )}
+            </strong>
           </div>
           <div className="flex justify-between border-b border-slate-100 dark:border-slate-800 pb-2">
             <span className="text-slate-500 dark:text-slate-400 font-semibold">Programa:</span>
-            <strong className="text-indigo-600 dark:text-indigo-400">{alumnoSeleccionado?.diplomado_actual || alumnoSeleccionado?.diplomado_1 || 'Programa académico'}</strong>
+            <strong className="text-indigo-600 dark:text-indigo-400">
+              {alumnoSeleccionado?.diplomado_actual ||
+                alumnoSeleccionado?.diplomados_json?.[0]?.titulo ||
+                alumnoSeleccionado?.cursos_json?.[0]?.titulo ||
+                (typeof alumnoSeleccionado?.diplomado_1 === 'string' && !alumnoSeleccionado.diplomado_1.startsWith('DIPLOMADOS_LIST|') ? alumnoSeleccionado.diplomado_1 : '') ||
+                '-'}
+            </strong>
           </div>
           <div className="flex justify-between border-b border-slate-100 dark:border-slate-800 pb-2">
             <span className="text-slate-500 dark:text-slate-400 font-semibold">Concepto:</span>
@@ -61,7 +73,7 @@ export default function ReciboModal({
           </div>
           <div className="flex justify-between border-b border-slate-100 dark:border-slate-800 pb-2">
             <span className="text-slate-500 dark:text-slate-400 font-semibold">N.º de operación bancaria:</span>
-            <strong className="tabular-nums text-slate-900 dark:text-white">{reciboImprimir.nro_operacion || 'No aplica (Efectivo)'}</strong>
+            <strong className="tabular-nums text-slate-900 dark:text-white">{(!reciboImprimir.nro_operacion || reciboImprimir.nro_operacion === 'N/A') ? '-' : reciboImprimir.nro_operacion}</strong>
           </div>
           <div className="flex justify-between border-b border-slate-100 dark:border-slate-800 pb-2">
             <span className="text-slate-500 dark:text-slate-400 font-semibold">Fecha de pago:</span>
