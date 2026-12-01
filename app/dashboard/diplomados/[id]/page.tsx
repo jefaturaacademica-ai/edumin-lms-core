@@ -1898,7 +1898,7 @@ export default function ReproductorClasesPage() {
                         setMenuFormatoAbierto(false);
                       }}
                       title="Ver grabación oficial en video"
-                      className={`text-xs font-bold px-3 py-1.5 rounded-xl border flex items-center gap-1.5 transition-all cursor-pointer ${
+                      className={`h-8 text-xs font-bold px-3 rounded-xl border flex items-center gap-1.5 transition-all cursor-pointer ${
                         contenidoPrincipal === 'video_clase'
                           ? 'bg-indigo-600 text-white border-indigo-500 shadow-2xs'
                           : esOscuro
@@ -1916,7 +1916,7 @@ export default function ReproductorClasesPage() {
                         <button
                           type="button"
                           onClick={() => setMenuFormatoAbierto(!menuFormatoAbierto)}
-                          className={`text-xs font-bold px-3 py-1.5 rounded-xl border flex items-center gap-1.5 transition-all cursor-pointer ${
+                          className={`h-8 text-xs font-bold px-3 rounded-xl border flex items-center gap-1.5 transition-all cursor-pointer ${
                             menuFormatoAbierto || contenidoPrincipal !== 'video_clase'
                               ? 'bg-indigo-600 text-white border-indigo-500 shadow-2xs'
                               : esOscuro
@@ -2019,7 +2019,7 @@ export default function ReproductorClasesPage() {
                         target="_blank"
                         rel="noopener noreferrer"
                         title="Abrir este recurso en una nueva pestaña"
-                        className={`p-2 rounded-xl border flex items-center justify-center transition-all cursor-pointer ${
+                        className={`h-8 w-8 rounded-xl border flex items-center justify-center transition-all cursor-pointer ${
                           esOscuro
                             ? 'bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-700 hover:text-white'
                             : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-200 shadow-2xs hover:text-slate-900'
@@ -2126,7 +2126,8 @@ export default function ReproductorClasesPage() {
                   </h2>
                 </div>
 
-                {/* Selector de Partes con ancho fijo y flex-wrap para pasar a 2da fila cuando hay muchas partes */}
+                {/* Selector de Partes con ancho fijo y flex-wrap (solo si el tema tiene más de 1 parte) */}
+                {partesDelTema.length > 1 && (
                 <div className="flex flex-wrap items-center gap-2.5 w-full">
                   {partesDelTema.map((claseItem: ClaseCompleta, pIdx: number) => {
                     const esParteActiva = claseActual?.id === claseItem.id;
@@ -2173,6 +2174,7 @@ export default function ReproductorClasesPage() {
                     );
                   })}
                 </div>
+                )}
 
                 {/* Navegación secuencial de temas (Anterior / Contador de Temas / Siguiente) */}
                 <div className="pt-1 flex items-center justify-between gap-3">
@@ -2343,7 +2345,7 @@ export default function ReproductorClasesPage() {
                           <button 
                             type="button"
                             onClick={() => activarRecursoEnVisor('video_clase', 'Grabación de la clase')}
-                            className={`text-xs font-bold px-3.5 py-2 rounded-xl flex items-center gap-1.5 transition-colors border cursor-pointer ${
+                            className={`h-9 text-xs font-bold px-3.5 rounded-xl flex items-center gap-1.5 transition-colors border cursor-pointer ${
                               esGrabacionActiva
                                 ? 'bg-indigo-600 text-white border-indigo-500 shadow-xs'
                                 : esOscuro ? 'bg-slate-800 hover:bg-slate-700 text-white border-slate-700' : 'bg-slate-100 hover:bg-slate-200 text-slate-800 border-slate-200'
@@ -2356,7 +2358,7 @@ export default function ReproductorClasesPage() {
                             target="_blank" 
                             rel="noopener noreferrer"
                             title="Abrir en nueva pestaña"
-                            className={`p-2 rounded-xl flex items-center justify-center transition-colors border cursor-pointer ${
+                            className={`h-9 w-9 rounded-xl flex items-center justify-center transition-colors border cursor-pointer ${
                               esOscuro ? 'bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-700' : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200'
                             }`}
                           >
@@ -2438,7 +2440,7 @@ export default function ReproductorClasesPage() {
                                   rec.tipo === 'mapamental' ? 'mapamental' : 'pdf_visor';
                                 activarRecursoEnVisor(visorTipo, rec.titulo || 'Recurso', rec.archivo || rec.url);
                               }}
-                              className={`text-xs font-bold px-3.5 py-2 rounded-xl flex items-center gap-1.5 transition-colors border cursor-pointer ${
+                              className={`h-9 text-xs font-bold px-3.5 rounded-xl flex items-center gap-1.5 transition-colors border cursor-pointer ${
                                 esRecursoActivo
                                   ? 'bg-indigo-600 text-white border-indigo-500 shadow-xs'
                                   : esOscuro ? 'bg-slate-800 hover:bg-slate-700 text-white border-slate-700' : 'bg-slate-100 hover:bg-slate-200 text-slate-800 border-slate-200'
@@ -2451,7 +2453,7 @@ export default function ReproductorClasesPage() {
                               target="_blank" 
                               rel="noopener noreferrer"
                               title="Abrir en nueva pestaña"
-                              className={`p-2 rounded-xl flex items-center justify-center transition-colors border cursor-pointer ${
+                              className={`h-9 w-9 rounded-xl flex items-center justify-center transition-colors border cursor-pointer ${
                                 esOscuro ? 'bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-700' : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200'
                               }`}
                             >

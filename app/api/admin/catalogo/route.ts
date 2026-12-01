@@ -147,7 +147,7 @@ function getLocalCatalogoData() {
       taller_aplicable: `${obtenerTallerParaDiplomado(titulo)?.codigo}: ${obtenerTallerParaDiplomado(titulo)?.titulo}`,
       docente: docenteDiplomado,
       duracion: '120 horas',
-      imagen: ALL_DIPLOMADOS[index]?.imagen || '/assets/images/daem/gestion-minera.webp',
+      imagen: ALL_DIPLOMADOS[index]?.imagen || '/assets/images/portada-default.svg',
       nivel: null,
       precio: 150.00,
       modulos: modulosFormateados
@@ -404,10 +404,10 @@ function reconstruirDiplomadosDesdeLecciones(leccionesRows: any[], cursosSupabas
           d.numId === parseCodeNumber(cod) || 
           d.titulo.toUpperCase() === titulo.toUpperCase()
         );
-        if (cursoExistente?.imagen && !cursoExistente.imagen.includes('gestion-minera.webp')) {
+        if (cursoExistente?.imagen && !cursoExistente.imagen.includes('gestion-minera.webp') && !cursoExistente.imagen.includes('portada-default.svg')) {
           return cursoExistente.imagen;
         }
-        return catalogoMatch?.imagen || cursoExistente?.imagen || localDip?.imagen || '/assets/images/daem/gestion-minera.webp';
+        return catalogoMatch?.imagen || cursoExistente?.imagen || localDip?.imagen || '/assets/images/portada-default.svg';
       })(),
       nivel: cursoExistente?.nivel ?? null,
       precio: cursoExistente?.precio ?? localDip?.precio ?? 150.00,
@@ -525,7 +525,7 @@ export async function GET(request?: Request) {
         duracion: ((c.horas !== null && c.horas !== undefined) ? c.horas : (tipo === 'taller' ? 20 : 40)) + ' horas',
         horas: (c.horas !== null && c.horas !== undefined && c.horas !== '') ? Number(c.horas) : (tipo === 'taller' ? 20 : 40),
         creditos: (c.creditos !== null && c.creditos !== undefined && c.creditos !== '') ? Number(c.creditos) : (tipo === 'diplomado' ? 13 : null),
-        imagen: c.imagen || '/assets/images/daem/gestion-minera.webp',
+        imagen: c.imagen || '/assets/images/portada-default.svg',
         nivel: c.nivel ?? null,
         precio: c.precio ?? (tipo === 'taller' ? 100.00 : 150.00),
         mostrar_en_catalogo: c.mostrar_en_catalogo !== false,
@@ -648,7 +648,7 @@ export async function POST(request: Request) {
 
     const { 
       id, codigo, version, ano, titulo, tipo, categoria, 
-      num_modulos, taller_aplicable, docente, precio, modulos, nivel 
+      num_modulos, taller_aplicable, docente, precio, modulos, nivel, imagen 
     } = body;
 
     if (!titulo) {
@@ -675,7 +675,7 @@ export async function POST(request: Request) {
       docente: docente || '',
       horas: (body.horas !== undefined && body.horas !== null && body.horas !== '') ? String(Number(body.horas)) : (tipoNormalizado === 'diplomado' ? '325' : tipoNormalizado === 'taller' ? '20' : '40'),
       creditos: (body.creditos !== undefined && body.creditos !== null && body.creditos !== '') ? Number(body.creditos) : (tipoNormalizado === 'diplomado' ? 13 : null),
-      imagen: '/assets/images/daem/gestion-minera.webp',
+      imagen: imagen && String(imagen).trim() ? String(imagen).trim() : '/assets/images/portada-default.svg',
       nivel: nivel !== undefined && nivel !== '' ? nivel : null,
       precio: Number(precio) || 150.00,
       mostrar_en_catalogo: body.mostrar_en_catalogo !== undefined ? Boolean(body.mostrar_en_catalogo) : true,
@@ -749,7 +749,7 @@ export async function PUT(request: Request) {
     const { 
       id, codigo, version, ano, titulo, categoria, nivel, num_modulos, 
       taller_aplicable, docente, precio, modulos,
-      horas, creditos, tipo 
+      horas, creditos, tipo, imagen 
     } = body;
 
     if (!id) {
@@ -782,6 +782,11 @@ export async function PUT(request: Request) {
     if (body.mostrar_en_catalogo !== undefined) {
       updateFields.mostrar_en_catalogo = Boolean(body.mostrar_en_catalogo);
     }
+    if (imagen !== undefined) {
+      updateFields.imagen = imagen && String(imagen).trim()
+        ? String(imagen).trim()
+        : '/assets/images/portada-default.svg';
+    }
 
     let { data, error } = await admin
       .from('diplomados_y_cursos')
@@ -804,6 +809,7 @@ export async function PUT(request: Request) {
         const basicFields: any = {};
         if (titulo !== undefined) basicFields.titulo = titulo.toUpperCase();
         if (precio !== undefined) basicFields.precio = Number(precio);
+        if (imagen !== undefined) basicFields.imagen = updateFields.imagen;
 
         const basicRes = await admin.from('diplomados_y_cursos').update(basicFields).eq('id', id).select().maybeSingle();
         data = basicRes.data || { id, ...updateFields };

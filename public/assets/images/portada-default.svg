@@ -1,0 +1,37 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 450" width="800" height="450" fill="none">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="800" y2="450" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0f172a" />
+      <stop offset="55%" stop-color="#1e1b4b" />
+      <stop offset="100%" stop-color="#312e81" />
+    </linearGradient>
+    <radialGradient id="glow1" cx="0.2" cy="0.2" r="0.6">
+      <stop offset="0%" stop-color="#6366f1" stop-opacity="0.32" />
+      <stop offset="100%" stop-color="#6366f1" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="glow2" cx="0.85" cy="0.85" r="0.55">
+      <stop offset="0%" stop-color="#0ea5e9" stop-opacity="0.22" />
+      <stop offset="100%" stop-color="#0ea5e9" stop-opacity="0" />
+    </radialGradient>
+    <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
+      <path d="M 40 0 L 0 0 0 40" stroke="#ffffff" stroke-opacity="0.045" stroke-width="1" />
+    </pattern>
+  </defs>
+
+  <rect width="800" height="450" fill="url(#bg)" />
+  <rect width="800" height="450" fill="url(#grid)" />
+  <rect width="800" height="450" fill="url(#glow1)" />
+  <rect width="800" height="450" fill="url(#glow2)" />
+
+  <!-- Decorative subtle rings -->
+  <circle cx="400" cy="225" r="135" stroke="#818cf8" stroke-opacity="0.14" stroke-width="1.5" />
+  <circle cx="400" cy="225" r="95" stroke="#a5b4fc" stroke-opacity="0.2" stroke-width="1" stroke-dasharray="6 6" />
+
+  <!-- Minimal academic emblem -->
+  <g transform="translate(364, 189)">
+    <rect x="0" y="0" width="72" height="72" rx="20" fill="#ffffff" fill-opacity="0.08" stroke="#a5b4fc" stroke-opacity="0.28" stroke-width="1.5" />
+    <path d="M36 20L16 29.5L36 39L56 29.5L36 20Z" stroke="#e0e7ff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M23 33.5V45.5C23 48.5 28.8 52 36 52C43.2 52 49 48.5 49 45.5V33.5" stroke="#e0e7ff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+    <path d="M53 31.5V43" stroke="#a5b4fc" stroke-width="2.2" stroke-linecap="round" />
+  </g>
+</svg>

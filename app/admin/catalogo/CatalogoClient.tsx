@@ -53,6 +53,7 @@ export default function CatalogoAdminPage({ initialTab }: { initialTab?: 'diplom
   const [nuevoPrecio, setNuevoPrecio] = useState('150.00');
   const [nuevaDuracion, setNuevaDuracion] = useState('325 horas académicas');
   const [nuevosCreditos, setNuevosCreditos] = useState('13');
+  const [nuevaImagen, setNuevaImagen] = useState('');
   const [nuevoMostrarEnCatalogo, setNuevoMostrarEnCatalogo] = useState(true);
 
   // Estado para archivo CSV
@@ -145,6 +146,7 @@ export default function CatalogoAdminPage({ initialTab }: { initialTab?: 'diplom
           docente: nuevoDocente,
           horas: Number(nuevaDuracion) || 30,
           creditos: Number(nuevosCreditos) || 0,
+          imagen: nuevaImagen.trim() || undefined,
           nivel: null,
           precio: Number(nuevoPrecio) || 150.00,
           mostrar_en_catalogo: nuevoMostrarEnCatalogo,
@@ -158,6 +160,7 @@ export default function CatalogoAdminPage({ initialTab }: { initialTab?: 'diplom
         await cargarCatalogoSupabase();
         setActiveTab(nuevoTipo === 'diplomado' ? 'diplomados' : nuevoTipo === 'taller' ? 'talleres' : 'cursos');
         setNuevoTitulo('');
+        setNuevaImagen('');
         setShowCreateModal(false);
         setMensajeExito(`¡Producto [${nuevoCodigo.toUpperCase()}] registrado exitosamente en Supabase!`);
         setTimeout(() => setMensajeExito(null), 4000);
@@ -191,6 +194,7 @@ export default function CatalogoAdminPage({ initialTab }: { initialTab?: 'diplom
           docente: itemEditando.docente,
           horas: itemEditando.horas !== undefined ? itemEditando.horas : 30,
           creditos: Number(itemEditando.creditos) || 0,
+          imagen: itemEditando.imagen ?? '',
           precio: itemEditando.precio,
           mostrar_en_catalogo: itemEditando.mostrar_en_catalogo !== false,
           modulos: itemEditando.modulos || [],
@@ -1991,6 +1995,35 @@ export default function CatalogoAdminPage({ initialTab }: { initialTab?: 'diplom
                   </>
                 )}
 
+                <div className="md:col-span-3">
+                  <label className="block text-[10px] font-bold text-slate-700 tracking-wider mb-1">Imagen de portada (URL)</label>
+                  <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3">
+                    <div className="flex-1 w-full">
+                      <input 
+                        type="text" 
+                        value={itemEditando.imagen || ''}
+                        onChange={(e) => setItemEditando({ ...itemEditando, imagen: e.target.value })}
+                        placeholder="https://... o /assets/images/..."
+                        className="w-full px-3 py-2 bg-white border border-slate-200 rounded-xl text-xs font-medium text-slate-900"
+                      />
+                      <p className="text-[11px] text-slate-500 mt-1">
+                        Si se deja vacío, se usará la portada predeterminada.
+                      </p>
+                    </div>
+                    {itemEditando.imagen && (
+                      <div className="w-24 h-14 rounded-xl overflow-hidden border border-slate-200 bg-slate-100 shrink-0">
+                        <img
+                          src={itemEditando.imagen}
+                          alt="Vista previa de portada"
+                          className="w-full h-full object-cover"
+                          onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }}
+                          onLoad={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'block'; }}
+                        />
+                      </div>
+                    )}
+                  </div>
+                </div>
+
                 <div className="md:col-span-3 p-3.5 bg-slate-50 border border-slate-200 rounded-2xl flex items-start gap-3">
                   <input 
                     type="checkbox" 
@@ -2607,15 +2640,15 @@ export default function CatalogoAdminPage({ initialTab }: { initialTab?: 'diplom
       {/* ========================================================= */}
       {showCreateModal && (
         <div onClick={(e) => { if (e.target === e.currentTarget) setShowCreateModal(false); }} className="fixed inset-0 bg-slate-950/70 backdrop-blur-md z-[9999] flex items-center justify-center p-4">
-          <div onClick={(e) => e.stopPropagation()} className="bg-white w-full max-w-lg rounded-3xl shadow-2xl overflow-hidden flex flex-col border border-slate-100 animate-in fade-in zoom-in-95 duration-200">
-            <div className="px-6 py-5 border-b border-slate-100 flex items-center justify-between bg-slate-50">
+          <div onClick={(e) => e.stopPropagation()} className="bg-white w-full max-w-lg max-h-[90vh] rounded-3xl shadow-2xl overflow-hidden flex flex-col border border-slate-100 animate-in fade-in zoom-in-95 duration-200">
+            <div className="px-6 py-5 border-b border-slate-100 flex items-center justify-between bg-slate-50 shrink-0">
               <h3 className="text-base font-bold text-slate-900">Agregar producto a Supabase</h3>
               <button onClick={() => setShowCreateModal(false)} className="p-1.5 hover:bg-slate-200 rounded-full transition-colors text-slate-500 cursor-pointer">
                 <X className="w-5 h-5" />
               </button>
             </div>
             
-            <form onSubmit={handleCrearProducto} className="p-6 space-y-4">
+            <form onSubmit={handleCrearProducto} className="p-6 space-y-4 overflow-y-auto">
               <div>
                 <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1.5">Tipo de Programa</label>
                 <select 
@@ -2786,6 +2819,33 @@ export default function CatalogoAdminPage({ initialTab }: { initialTab?: 'diplom
                   onChange={(e) => setNuevoPrecio(e.target.value)}
                   className="w-full px-4 py-2.5 border border-slate-200 rounded-xl text-xs font-bold bg-slate-50 text-emerald-700 focus:outline-none focus:ring-2 focus:ring-indigo-600"
                 />
+              </div>
+
+              <div>
+                <label className="block text-xs font-bold text-slate-700 tracking-wider mb-1.5">Imagen de portada (URL)</label>
+                <div className="flex items-center gap-3">
+                  <input 
+                    type="text" 
+                    value={nuevaImagen}
+                    onChange={(e) => setNuevaImagen(e.target.value)}
+                    placeholder="https://... o /assets/images/..."
+                    className="flex-1 px-4 py-2.5 border border-slate-200 rounded-xl text-xs font-medium bg-slate-50 focus:outline-none focus:ring-2 focus:ring-indigo-600 text-slate-800"
+                  />
+                  {nuevaImagen.trim() && (
+                    <div className="w-16 h-10 rounded-xl overflow-hidden border border-slate-200 bg-slate-100 shrink-0">
+                      <img
+                        src={nuevaImagen.trim()}
+                        alt="Vista previa de portada"
+                        className="w-full h-full object-cover"
+                        onError={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'none'; }}
+                        onLoad={(e) => { (e.currentTarget as HTMLImageElement).style.display = 'block'; }}
+                      />
+                    </div>
+                  )}
+                </div>
+                <p className="text-[11px] text-slate-500 mt-1">
+                  Si se deja vacío, se usará la portada predeterminada.
+                </p>
               </div>
 
               <div className="p-3.5 bg-slate-50 border border-slate-200 rounded-2xl flex items-start gap-3">

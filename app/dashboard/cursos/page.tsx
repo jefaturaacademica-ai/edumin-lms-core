@@ -647,7 +647,7 @@ export default function CursosPage() {
                       {/* PORTADA CON ETIQUETAS */}
                       <div className="relative h-44 w-full bg-slate-800 overflow-hidden">
                         <img 
-                          src={curso.imagen} 
+                          src={curso.imagen || '/assets/images/portada-default.svg'} 
                           alt={curso.titulo}
                           className={`object-cover w-full h-full transition-transform duration-300 ${
                             estaBloqueadoPorCuotas ? 'opacity-65' : 'opacity-90 group-hover:scale-105'

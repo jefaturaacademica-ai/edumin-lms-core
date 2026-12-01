@@ -190,7 +190,7 @@ export default function CanjearBeneficiosPage() {
           categoria: typeof d.categoria === 'string' ? d.categoria : (matchStatic?.categoria || ''),
           modulosCount: Array.isArray(mods) ? mods.length : (d.num_modulos || 3),
           totalTemas,
-          imagen: d.imagen || matchStatic?.imagen || '/assets/images/daem/gestion-minera.webp',
+          imagen: d.imagen || matchStatic?.imagen || '/assets/images/portada-default.svg',
           modulos: mods
         };
       });

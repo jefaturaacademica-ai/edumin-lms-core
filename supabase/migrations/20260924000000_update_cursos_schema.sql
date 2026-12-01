@@ -11,7 +11,7 @@ create table if not exists public.cursos (
   taller_aplicable text default 'Ninguno',
   docente text default 'Por asignar',
   duracion text default '40 horas',
-  imagen text default '/assets/images/daem/gestion-minera.webp',
+  imagen text default '/assets/images/portada-default.svg',
   nivel text default 'Especialización',
   precio numeric default 150.00,
   modulos jsonb default '[]'::jsonb,

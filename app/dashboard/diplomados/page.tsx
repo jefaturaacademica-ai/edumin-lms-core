@@ -220,9 +220,9 @@ export default function DiplomadosPage() {
               codigo: liveDip?.codigo || dipJson?.codigo || '',
               titulo: (liveDip?.titulo || matched.titulo).toUpperCase(),
               avance: avanceFinal,
-              imagen: (liveDip?.imagen && !liveDip.imagen.includes('gestion-minera.webp'))
+              imagen: (liveDip?.imagen && !liveDip.imagen.includes('gestion-minera.webp') && !liveDip.imagen.includes('portada-default.svg'))
               ? liveDip.imagen
-              : (matched.imagen || liveDip?.imagen || '/assets/images/daem/gestion-minera.webp'),
+              : (matched.imagen || liveDip?.imagen || '/assets/images/portada-default.svg'),
               completadosMap: compMap,
               modulos: modulosMap
             });
@@ -328,7 +328,7 @@ export default function DiplomadosPage() {
       listaModulosTitulos: [],
       modulosCount: Array.isArray(c.modulos) ? c.modulos.length : (c.num_modulos ?? 3),
       modulos: c.modulos || [],
-      imagen: c.imagen || '/assets/images/daem/gestion-minera.webp',
+      imagen: c.imagen || '/assets/images/portada-default.svg',
       mostrar_en_catalogo: c.mostrar_en_catalogo !== false
     }));
 
