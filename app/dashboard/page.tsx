@@ -272,12 +272,19 @@ export default async function DashboardPage() {
     creditosExtraDiplomados: cupos.diplomados.adicionales,
     creditosExtraCursos: cupos.cursos.adicionales,
     diplomadosRenovables: configPaqueteActual?.diplomadosRenovables,
-    creditosDiplomadosBase: configPaqueteActual?.creditosDiplomados,
-    creditosCursosBase: configPaqueteActual?.creditosCursos,
+    creditosDiplomadosBase: Math.max(Number(configPaqueteActual?.creditosDiplomados ?? 0), cupos.diplomados.asignados),
+    creditosCursosBase: Math.max(Number(configPaqueteActual?.creditosCursos ?? 0), cupos.cursos.asignados),
   });
 
-  // Motor Financiero Dinámico (solo montos reales de Supabase; 0 si no existen pagos registrados)
-  const esContado = 
+  // Motor Financiero Dinámico: mostrar el último crédito del estudiante en "Estado de cuenta"
+  const creditosRows = pagosReales.filter(
+    (p) => !p.is_cargo_extra && !(typeof p.metodo === 'string' && p.metodo.startsWith('CARGO_EXTRA|'))
+  );
+  const ultimoCredito = creditosRows.length > 0 ? creditosRows[creditosRows.length - 1] : null;
+  const totalCreditosEstudiante = creditosRows.length;
+  let ultimoNumCredito = totalCreditosEstudiante || 1;
+
+  const esContado =
     safeProfile.tipo_pago === 'CONTADO' ||
     String(safeProfile.paquete_adquirido || '').toUpperCase().includes('CONTADO');
 
@@ -288,109 +295,98 @@ export default async function DashboardPage() {
   let costoTotal = 0;
   let montoPagado = 0;
   let saldoPendiente = 0;
+  let cuotasPendientesUltimo = 0;
   let proximaFechaVencimiento: string | null = null;
 
-  if (pagosReales.length > 0) {
-    let totalAcumuladoPagado = 0;
-    let totalAcumuladoDeuda = 0;
-    let totalAcumuladoPlan = 0;
+  if (ultimoCredito) {
+    const p = ultimoCredito;
+    let pagadoFila = 0;
+    let deudaFila = 0;
     let tieneDeudaExplicit = false;
+    let cuotasArray: string[] = [p.cuota_01, p.cuota_02, p.cuota_03, p.cuota_04, p.cuota_05, p.cuota_06];
+    let fechasVencimientoFila: string[] | null = null;
+    let planCuotasArray: string[] | null = null;
 
-    pagosReales.forEach((p) => {
-      if (p.is_cargo_extra) return;
-
-      let pagadoFila = 0;
-      let deudaFila = 0;
-      let cuotasArray: string[] = [p.cuota_01, p.cuota_02, p.cuota_03, p.cuota_04, p.cuota_05, p.cuota_06];
-      let fechasVencimientoFila: string[] | null = null;
-      let planCuotasArray: string[] | null = null;
-
-      if (typeof p.metodo === 'string' && p.metodo.startsWith('CREDITO_')) {
-        try {
-          const jsonStr = p.metodo.substring(p.metodo.indexOf('|') + 1).trim();
-          const parsed = JSON.parse(jsonStr);
-          if (Array.isArray(parsed.cuotas)) {
-            cuotasArray = parsed.cuotas;
-          }
-          if (Array.isArray(parsed.plan_cuotas)) {
-            planCuotasArray = parsed.plan_cuotas;
-          }
-          if (Array.isArray(parsed.fechas_vencimiento)) {
-            fechasVencimientoFila = parsed.fechas_vencimiento;
-          }
-          if (parsed.total_pagado !== undefined) {
-            pagadoFila = Number(parsed.total_pagado) || 0;
-          }
-          if (parsed.total_deuda !== undefined) {
-            deudaFila = Number(parsed.total_deuda) || 0;
-            tieneDeudaExplicit = true;
-          }
-        } catch {
-          // ignore
+    if (typeof p.metodo === 'string' && p.metodo.startsWith('CREDITO_')) {
+      try {
+        const jsonStr = p.metodo.substring(p.metodo.indexOf('|') + 1).trim();
+        const parsed = JSON.parse(jsonStr);
+        if (parsed.num_credito) ultimoNumCredito = Number(parsed.num_credito);
+        if (Array.isArray(parsed.cuotas)) {
+          cuotasArray = parsed.cuotas;
         }
-      }
-
-      const cuotasValidas = cuotasArray.filter(v => v !== 'no corresponde');
-      if (cuotasValidas.length > 0) {
-        totalCuotas = cuotasValidas.length;
-      }
-
-      if (pagadoFila === 0) {
-        pagadoFila = cuotasArray.reduce((acc, c) => {
-          return c && c !== 'no corresponde' ? acc + (Number(c) || 0) : acc;
-        }, 0);
-      }
-
-      if (pagadoFila === 0 && (p.estado === 'Pagado' || p.estado === 'APROBADO' || p.estado === 'Completado')) {
-        pagadoFila = Number(p.monto) || 0;
-      }
-
-      // Determinar el monto total del plan contratado real de esta fila de pago
-      let planFila = Number(p.monto) || 0;
-      if (planCuotasArray && Array.isArray(planCuotasArray)) {
-        const sumPlan = planCuotasArray.filter(c => c !== 'no corresponde').reduce((acc, c) => acc + (Number(c) || 0), 0);
-        if (sumPlan > 0) planFila = sumPlan;
-      }
-      if (planFila === 0 && cuotasValidas.length > 0 && cuotasValidas.some(c => Number(c) > 0)) {
-        const sumValidas = cuotasValidas.reduce((acc, c) => acc + (Number(c) || 0), 0);
-        if (sumValidas > pagadoFila) planFila = sumValidas;
-      }
-      if (planFila === 0) {
-        planFila = pagadoFila + (deudaFila || 0);
-      }
-
-      if (!tieneDeudaExplicit) {
-        if (planFila > 0) {
-          deudaFila = Math.max(0, planFila - pagadoFila);
-        } else {
-          const cuotaMontoUnitario = precioBasePaquete / Math.max(1, totalCuotas);
-          const pendientesFila = cuotasValidas.filter(v => Number(v) === 0).length;
-          deudaFila = pendientesFila * cuotaMontoUnitario;
+        if (Array.isArray(parsed.plan_cuotas)) {
+          planCuotasArray = parsed.plan_cuotas;
         }
-      }
-
-      totalAcumuladoPagado += pagadoFila;
-      totalAcumuladoDeuda += deudaFila;
-      totalAcumuladoPlan += (planFila > 0 ? planFila : (pagadoFila + deudaFila));
-
-      // Buscar la primera cuota pendiente para su fecha de vencimiento real
-      if (!proximaFechaVencimiento && (deudaFila > 0 || cuotasArray.some(v => v !== 'no corresponde' && Number(v) === 0))) {
-        const primerPendienteIdx = cuotasArray.findIndex(v => v !== 'no corresponde' && Number(v) === 0);
-        if (primerPendienteIdx !== -1) {
-          proximaFechaVencimiento = resolverFechaVencimiento(
-            primerPendienteIdx,
-            fechasVencimientoFila,
-            p.created_at || safeProfile.created_at
-          );
+        if (Array.isArray(parsed.fechas_vencimiento)) {
+          fechasVencimientoFila = parsed.fechas_vencimiento;
         }
+        if (parsed.total_pagado !== undefined) {
+          pagadoFila = Number(parsed.total_pagado) || 0;
+        }
+        if (parsed.total_deuda !== undefined) {
+          deudaFila = Number(parsed.total_deuda) || 0;
+          tieneDeudaExplicit = true;
+        }
+      } catch {
+        // ignore
       }
-    });
-
-    if (totalAcumuladoPlan > 0) {
-      costoTotal = totalAcumuladoPlan;
     }
-    montoPagado = esContado ? costoTotal : totalAcumuladoPagado;
-    saldoPendiente = esContado ? 0 : (tieneDeudaExplicit ? totalAcumuladoDeuda : Math.max(0, costoTotal - montoPagado));
+
+    const cuotasValidas = cuotasArray.filter(v => v !== 'no corresponde');
+    if (cuotasValidas.length > 0) {
+      totalCuotas = cuotasValidas.length;
+    }
+
+    if (pagadoFila === 0) {
+      pagadoFila = cuotasArray.reduce((acc, c) => {
+        return c && c !== 'no corresponde' ? acc + (Number(c) || 0) : acc;
+      }, 0);
+    }
+
+    if (pagadoFila === 0 && (p.estado === 'Pagado' || p.estado === 'APROBADO' || p.estado === 'Completado')) {
+      pagadoFila = Number(p.monto) || 0;
+    }
+
+    let planFila = Number(p.monto) || 0;
+    if (planCuotasArray && Array.isArray(planCuotasArray)) {
+      const sumPlan = planCuotasArray.filter(c => c !== 'no corresponde').reduce((acc, c) => acc + (Number(c) || 0), 0);
+      if (sumPlan > 0) planFila = sumPlan;
+    }
+    if (planFila === 0 && cuotasValidas.length > 0 && cuotasValidas.some(c => Number(c) > 0)) {
+      const sumValidas = cuotasValidas.reduce((acc, c) => acc + (Number(c) || 0), 0);
+      if (sumValidas > pagadoFila) planFila = sumValidas;
+    }
+    if (planFila === 0) {
+      planFila = pagadoFila + (deudaFila || 0);
+    }
+
+    cuotasPendientesUltimo = cuotasValidas.filter(v => Number(v) === 0).length;
+
+    if (!tieneDeudaExplicit) {
+      if (planFila > 0) {
+        deudaFila = Math.max(0, planFila - pagadoFila);
+      } else {
+        const cuotaMontoUnitario = precioBasePaquete / Math.max(1, totalCuotas);
+        deudaFila = cuotasPendientesUltimo * cuotaMontoUnitario;
+      }
+    }
+
+    // Buscar la primera cuota pendiente del último crédito para su fecha de vencimiento real
+    if (deudaFila > 0 || cuotasPendientesUltimo > 0) {
+      const primerPendienteIdx = cuotasArray.findIndex(v => v !== 'no corresponde' && Number(v) === 0);
+      if (primerPendienteIdx !== -1) {
+        proximaFechaVencimiento = resolverFechaVencimiento(
+          primerPendienteIdx,
+          fechasVencimientoFila,
+          p.created_at || safeProfile.created_at
+        );
+      }
+    }
+
+    costoTotal = planFila > 0 ? planFila : (pagadoFila + deudaFila);
+    montoPagado = pagadoFila;
+    saldoPendiente = tieneDeudaExplicit ? deudaFila : Math.max(0, costoTotal - montoPagado);
   } else {
     // Estimación con base en cuotas_pagadas de su perfil
     const cuotaMonto = totalCuotas > 0 ? costoTotal / totalCuotas : 0;
@@ -399,17 +395,17 @@ export default async function DashboardPage() {
     saldoPendiente = esContado ? 0 : Math.max(0, costoTotal - montoPagado);
   }
 
-  // Si tiene cuotas pendientes registradas en estadoDeuda, asegurar que saldoPendiente refleje la deuda real
-  if (!esContado && estadoDeuda.cuotasPendientesCount > 0 && saldoPendiente <= 0) {
+  // Si tiene cuotas pendientes registradas en el último crédito, asegurar que saldoPendiente refleje la deuda real
+  if (!esContado && cuotasPendientesUltimo > 0 && saldoPendiente <= 0) {
     const valorCuotaAprox = costoTotal / Math.max(1, totalCuotas);
-    saldoPendiente = estadoDeuda.cuotasPendientesCount * valorCuotaAprox;
+    saldoPendiente = cuotasPendientesUltimo * valorCuotaAprox;
   }
 
-  // Deuda saldada real: solo si el paquete está 100% completado (sin cuotas pendientes ni deuda vencida)
-  const deudaSaldada = 
-    estadoDeuda.esCompletado || 
-    (esContado && !tieneDeudaVencida) || 
-    (saldoPendiente <= 0 && estadoDeuda.cuotasPendientesCount === 0);
+  // Deuda saldada real del último crédito
+  const deudaSaldada =
+    ultimoCredito
+      ? (saldoPendiente <= 0 && cuotasPendientesUltimo === 0 && !tieneDeudaVencida)
+      : (estadoDeuda.esCompletado || (esContado && !tieneDeudaVencida));
 
   // Si no se encontró fecha en pagos pero aún hay saldo pendiente
   const proximaFechaCalculada = estadoDeuda.proximaFechaPorVencer || proximaFechaVencimiento;
@@ -753,6 +749,12 @@ export default async function DashboardPage() {
             </div>
             
             <div className="space-y-3.5">
+              <div className="flex justify-between items-center border-b border-slate-100 dark:border-slate-800 pb-2.5">
+                <span className="text-xs text-slate-500 dark:text-slate-400">N.º de crédito</span>
+                <span className="text-sm font-semibold tabular-nums text-slate-900 dark:text-white">
+                  {ultimoCredito ? `#${ultimoNumCredito}` : '-'}
+                </span>
+              </div>
               <div className="flex justify-between items-center border-b border-slate-100 dark:border-slate-800 pb-2.5">
                 <span className="text-xs text-slate-500 dark:text-slate-400">Monto total</span>
                 <span className="text-sm font-semibold tabular-nums text-slate-900 dark:text-white">S/ {costoTotal}</span>

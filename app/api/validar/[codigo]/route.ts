@@ -1,6 +1,37 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { evaluarReglasCertificados, parseFechaCertificadoMs } from '@/lib/utils/credits';
+import { derivePaymentStateForCredits, evaluarReglasCertificados, parseFechaCertificadoMs } from '@/lib/utils/credits';
+
+function normPrograma(str?: string | null): string {
+  return String(str || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/^diplomado\s+(en\s+)?/i, '')
+    .replace(/[^a-z0-9]/g, '');
+}
+
+function creditoAsociadoPagado(pagos: any[], programaTitulo?: string | null): boolean | null {
+  const targetNorm = normPrograma(programaTitulo);
+  if (!targetNorm || !Array.isArray(pagos) || pagos.length === 0) return null;
+
+  for (const pag of pagos) {
+    if (!pag || typeof pag.metodo !== 'string' || !pag.metodo.startsWith('CREDITO_')) continue;
+    try {
+      const parsed = JSON.parse(pag.metodo.substring(pag.metodo.indexOf('|') + 1).trim());
+      const progNorm = normPrograma(parsed?.programa);
+      if (progNorm && (progNorm === targetNorm || progNorm.includes(targetNorm) || targetNorm.includes(progNorm))) {
+        const cuotasArr: string[] = Array.isArray(parsed.cuotas) ? parsed.cuotas : [];
+        const tienePendiente = cuotasArr.some((c) => c !== 'no corresponde' && Number(c) === 0);
+        const deuda = parsed.total_deuda !== undefined ? Number(parsed.total_deuda) : 0;
+        return deuda <= 0 && !tienePendiente;
+      }
+    } catch {
+      // ignore
+    }
+  }
+  return null;
+}
 
 async function verificarHabilitacionCertificado(admin: ReturnType<typeof createAdminClient>, certData: any): Promise<boolean> {
   if (certData.habilitado === false || certData.estado === 'Retenido_Deuda' || certData.estado === 'Anulado' || certData.estado_financiero_al_dia === false) {
@@ -16,15 +47,31 @@ async function verificarHabilitacionCertificado(admin: ReturnType<typeof createA
   if (!docCert) return true;
 
   try {
-    const { data: profile } = await admin
-      .from('profiles')
-      .select('id, numero_documento, bloqueado, cuotas_pagadas')
-      .eq('numero_documento', docCert)
-      .maybeSingle();
+    const [{ data: profile }, { data: pagos }] = await Promise.all([
+      admin
+        .from('profiles')
+        .select('id, numero_documento, bloqueado, cuotas_pagadas, paquete_adquirido')
+        .eq('numero_documento', docCert)
+        .maybeSingle(),
+      admin
+        .from('pagos')
+        .select('*')
+        .eq('dni_ce', docCert)
+    ]);
 
     if (!profile) return true;
+
+    const pagadoPorPrograma = creditoAsociadoPagado(pagos || [], certData.programa_titulo);
+    if (pagadoPorPrograma === true) return true;
+
+    const paymentState = derivePaymentStateForCredits({
+      pagos: pagos || [],
+      profile,
+    });
     const reglas = evaluarReglasCertificados({
-      cuotasPagadas: profile.cuotas_pagadas,
+      cuotasPagadas: paymentState.cuotasPagadas,
+      cuotasTotales: paymentState.cuotasTotales,
+      tipoPago: paymentState.tipoPago,
     });
     if (reglas.sinRestriccionPago) return true;
 

@@ -142,7 +142,11 @@ export async function fetchWithClientCache<T = any>(
 
   const fetchPromise = (async () => {
     try {
-      const res = await fetch(url, options);
+      const { forceRefresh: _fr, ttlMs: _ttl, ...fetchOpts } = options || {};
+      const res = await fetch(url, {
+        ...fetchOpts,
+        cache: force ? 'no-store' : fetchOpts.cache,
+      });
       if (!res.ok) {
         throw new Error(`HTTP ${res.status} al obtener ${url}`);
       }

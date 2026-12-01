@@ -230,14 +230,8 @@ export async function descargarCertificadoA4Pdf(data: CertificadoPdfData, nombre
   ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, canvasW, canvasH);
 
-  // Determinar URL de fondo
-  let bgUrl = data.imagenFondoUrl;
-  if (!bgUrl) {
-    const esDip = String(data.tipo).toUpperCase() === 'DIPLOMA';
-    bgUrl = esDip 
-      ? '/assets/certificates/plantilla_avanza_diploma_bg.png' 
-      : '/assets/certificates/plantilla_avanza_modular_bg.png';
-  }
+  // Determinar URL de fondo únicamente desde la plantilla oficial
+  const bgUrl = data.imagenFondoUrl || null;
 
   // Cargar fuentes web antes de dibujar en canvas para garantizar métricas y glifos idénticos
   if (typeof document !== 'undefined' && document.fonts) {

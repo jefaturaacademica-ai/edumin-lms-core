@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { obtenerSiguienteCorrelativo, parsearNumeroCorrelativo, formatearNroRecibo } from "@/lib/utils/reciboCorrelativo";
+import { obtenerSiguientePagare } from "@/lib/utils/pagareCorrelativo";
 import { calcularFechasVencimientoPorDefecto, resolverFechaVencimiento } from "@/lib/utils/fechasCuotas";
 
 function parseCreditoRow(pag: any, auditLogs: any[]) {
@@ -383,8 +384,11 @@ export async function POST(request: Request) {
     let parsedCredito = targetCreditRow ? parseCreditoRow(targetCreditRow, auditLogs || []) : null;
 
     if (!parsedCredito || parsedCredito.is_cargo_extra) {
+      const { data: allPagosForPagare } = await admin.from("pagos").select("nro_pagare, metodo");
+      const nuevoPagare = obtenerSiguientePagare(allPagosForPagare || [], auditLogs || []);
       const metadataMetodo = `CREDITO_1|${JSON.stringify({
         num_credito: 1,
+        nro_pagare: nuevoPagare,
         cuotas: [String(montoPago), 'no corresponde', 'no corresponde', 'no corresponde', 'no corresponde', 'no corresponde'],
         total_pagado: montoPago,
         total_deuda: 0
@@ -395,6 +399,7 @@ export async function POST(request: Request) {
         dni_ce: student.numero_documento,
         monto: montoPago,
         metodo: metadataMetodo,
+        nro_pagare: nuevoPagare,
         estado: "Pendiente"
       }).select().single();
 
@@ -740,7 +745,14 @@ export async function PATCH(request: Request) {
       }, 0);
 
       const totalDeudaCalculada = Math.max(0, totalMontoCredito - totalPagadoCalculado);
-      const nroPagareFinal = nro_pagare || prevParsed.nro_pagare;
+      let nroPagareFinal = nro_pagare || prevParsed.nro_pagare;
+      if (!nroPagareFinal) {
+        const [{ data: allPagos }, { data: allAudits }] = await Promise.all([
+          admin.from("pagos").select("nro_pagare, metodo"),
+          admin.from("audit_logs").select("detalles")
+        ]);
+        nroPagareFinal = obtenerSiguientePagare(allPagos || [], allAudits || []);
+      }
       const fechasVencimientoFinal = Array.isArray(fechas_vencimiento) ? fechas_vencimiento : (prevParsed.fechas_vencimiento || null);
 
       const metadataMetodo = `CREDITO_${num_credito || creditRow.num_credito || 1}|${JSON.stringify({

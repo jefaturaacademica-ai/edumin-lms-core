@@ -920,7 +920,7 @@ export default function Ficha360Modal({
                   <div>
                     <span className="tabular-nums text-[10px] text-slate-400 uppercase block font-semibold">Pagaré N.º</span>
                     <strong className="tabular-nums text-sm text-slate-900 dark:text-white">
-                      {creditoSeleccionado?.nro_pagare || `2026-I-000${alumnoSeleccionado.dni_ce.substring(0, 4)}`}
+                      {creditoSeleccionado?.nro_pagare || '-'}
                     </strong>
                   </div>
                   <div>

@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { obtenerSiguienteCorrelativo } from '@/lib/utils/reciboCorrelativo';
+import { obtenerSiguientePagare } from '@/lib/utils/pagareCorrelativo';
 import { calcularFechasVencimientoPorDefecto, resolverFechaVencimiento } from '@/lib/utils/fechasCuotas';
 import { calcularDiasInactivo } from '@/lib/utils/conexiones';
 import {
@@ -1568,6 +1569,7 @@ export async function POST(request: Request) {
       admin.from("audit_logs").select("*")
     ]);
     const initialRecibo = obtenerSiguienteCorrelativo(todosPagosExistentes || [], todosAuditsExistentes || []);
+    const initialPagare = obtenerSiguientePagare(todosPagosExistentes || [], todosAuditsExistentes || []);
     const fechasVencimientoIniciales = calcularFechasVencimientoPorDefecto(new Date(), numCuotasTotales);
 
     const initialCuotasRecibos = {
@@ -1580,6 +1582,7 @@ export async function POST(request: Request) {
 
     const initialMetodo = `CREDITO_1|${JSON.stringify({
       num_credito: 1,
+      nro_pagare: initialPagare,
       cuotas: cuotasArray,
       cuotas_recibos: initialCuotasRecibos,
       fechas_vencimiento: fechasVencimientoIniciales,
@@ -1601,6 +1604,7 @@ export async function POST(request: Request) {
         dni_ce: normalizedDni,
         monto: montoTotalNum,
         metodo: initialMetodo,
+        nro_pagare: initialPagare,
         estado: initialDeuda === 0 ? 'Completado' : 'Pendiente'
       });
     } catch (pagErr) {

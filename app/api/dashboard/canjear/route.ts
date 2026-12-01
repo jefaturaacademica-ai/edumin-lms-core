@@ -89,8 +89,8 @@ export async function POST(request: Request) {
       creditosExtraDiplomados: cuposActuales.diplomados.adicionales,
       creditosExtraCursos: cuposActuales.cursos.adicionales,
       diplomadosRenovables: pkgCfg?.diplomadosRenovables,
-      creditosDiplomadosBase: pkgCfg?.creditosDiplomados,
-      creditosCursosBase: pkgCfg?.creditosCursos,
+      creditosDiplomadosBase: Math.max(Number(pkgCfg?.creditosDiplomados ?? 0), cuposActuales.diplomados.asignados),
+      creditosCursosBase: Math.max(Number(pkgCfg?.creditosCursos ?? 0), cuposActuales.cursos.asignados),
     });
 
     const esCurso = tipo === 'CURSO';
@@ -189,8 +189,8 @@ export async function POST(request: Request) {
         creditosExtraDiplomados: cuposActuales.diplomados.adicionales,
         creditosExtraCursos: cuposActuales.cursos.adicionales,
         diplomadosRenovables: pkgCfg?.diplomadosRenovables,
-        creditosDiplomadosBase: pkgCfg?.creditosDiplomados,
-        creditosCursosBase: pkgCfg?.creditosCursos,
+        creditosDiplomadosBase: Math.max(Number(pkgCfg?.creditosDiplomados ?? 0), cuposActuales.diplomados.asignados),
+        creditosCursosBase: Math.max(Number(pkgCfg?.creditosCursos ?? 0), cuposActuales.cursos.asignados),
       });
 
       return NextResponse.json({
@@ -321,8 +321,8 @@ export async function POST(request: Request) {
       creditosExtraDiplomados: cuposActuales.diplomados.adicionales,
       creditosExtraCursos: cuposActuales.cursos.adicionales,
       diplomadosRenovables: pkgCfg?.diplomadosRenovables,
-      creditosDiplomadosBase: pkgCfg?.creditosDiplomados,
-      creditosCursosBase: pkgCfg?.creditosCursos,
+      creditosDiplomadosBase: Math.max(Number(pkgCfg?.creditosDiplomados ?? 0), cuposActuales.diplomados.asignados),
+      creditosCursosBase: Math.max(Number(pkgCfg?.creditosCursos ?? 0), cuposActuales.cursos.asignados),
     });
 
     return NextResponse.json({

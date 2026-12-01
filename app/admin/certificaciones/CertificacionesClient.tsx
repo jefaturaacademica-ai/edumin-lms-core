@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import AdminSidebar from '@/components/admin/admin-sidebar';
 import { useTabSlug } from '@/lib/hooks/useTabSlug';
+import { invalidateClientCache } from '@/lib/utils/clientCache';
 import AvanzaCertificateRenderer, { 
   DisenoCoordenadas, 
   PosicionElemento, 
@@ -693,6 +694,7 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ modelos: lista })
       });
+      invalidateClientCache('/api/admin/certificaciones/modelos');
     } catch (e) {
       console.warn('Error sincronizando modelos con Supabase:', e);
     }

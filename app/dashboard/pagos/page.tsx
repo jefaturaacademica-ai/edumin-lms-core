@@ -38,6 +38,7 @@ export default function PagosEstudiantePage() {
   const [tipoPlan, setTipoPlan] = useState<'cuotas' | 'contado'>('cuotas');
   
   const [pestanaActiva, setPestanaActiva] = useState<'cronograma' | 'historial'>('cronograma');
+  const [selectedCreditoIdx, setSelectedCreditoIdx] = useState<number>(-1);
 
   // Estado para el modal de recibo imprimible
   const [reciboSeleccionado, setReciboSeleccionado] = useState<any>(null);
@@ -102,27 +103,30 @@ export default function PagosEstudiantePage() {
     cargarDatosPagos();
   }, []);
 
-  // Construir cronograma real dinámicamente desde Supabase respetando fechas reales de vencimiento y pagos
-  const cronogramaRealSupabase = useMemo(() => {
+  // Construir cronograma agrupado por crédito y cargos extras
+  const { creditosAgrupados, cargosExtrasItems, cronogramaRealSupabase } = useMemo(() => {
     if (!pagosSupabase || pagosSupabase.length === 0) {
-      return [];
+      return { creditosAgrupados: [], cargosExtrasItems: [], cronogramaRealSupabase: [] };
     }
 
-    const nombrePrograma =
+    const nombreProgramaFallback =
       profile?.diplomado_actual ||
       profile?.diplomados_json?.[0]?.titulo ||
       profile?.cursos_json?.[0]?.titulo ||
       (typeof profile?.diplomado_1 === 'string' && !profile.diplomado_1.startsWith('DIPLOMADOS_LIST|') ? profile.diplomado_1 : '');
 
-    const items: any[] = [];
+    const creditosList: any[] = [];
+    const cargosList: any[] = [];
+    const allItems: any[] = [];
 
     pagosSupabase.forEach((pago: any) => {
       if (pago.is_cargo_extra) {
-        items.push({
+        const cargoItem = {
           id: pago.id,
           numCuota: 99,
           cuota: 'Cargo extra',
           concepto: pago.concepto || 'Examen sustitutorio',
+          programa: nombreProgramaFallback,
           monto: Number(pago.monto || 0),
           fecha_vencimiento: pago.created_at ? formatearFechaVisual(pago.created_at) : formatearFechaVisual(new Date().toISOString()),
           fecha_pago: pago.created_at ? formatearFechaVisual(pago.created_at) : formatearFechaVisual(new Date().toISOString()),
@@ -131,7 +135,9 @@ export default function PagosEstudiantePage() {
           medio: pago.metodo && pago.metodo !== 'Por Pagar' && !pago.metodo.startsWith('CREDITO_') ? pago.metodo : 'Yape / Plin',
           estado: pago.estado || 'Pagado',
           esPagada: true
-        });
+        };
+        cargosList.push(cargoItem);
+        allItems.push(cargoItem);
         return;
       }
 
@@ -139,6 +145,8 @@ export default function PagosEstudiantePage() {
       const cuotasValidas = cuotasArray.filter(v => v !== 'no corresponde');
       const totalValidasCount = cuotasValidas.length;
       const montoBaseCuota = pago.monto ? (pago.monto / Math.max(1, totalValidasCount)) : 300;
+      const programaCredito = pago.programa || nombreProgramaFallback;
+      const itemsCredito: any[] = [];
 
       cuotasArray.forEach((cVal: string, cIdx: number) => {
         if (cVal === 'no corresponde') return;
@@ -148,10 +156,9 @@ export default function PagosEstudiantePage() {
         const montoCuota = Number(cVal) > 0 ? Number(cVal) : montoBaseCuota;
         const esPagada = Number(cVal) > 0;
 
-        // Fecha de vencimiento real obtenida del plan guardado o calculada mensualmente desde la inscripción
         const fechaCalculada = resolverFechaVencimiento(
-          cIdx, 
-          pago.fechas_vencimiento, 
+          cIdx,
+          pago.fechas_vencimiento,
           pago.created_at || profile?.created_at
         );
         const estaVencida = !esPagada && esFechaVencida(fechaCalculada);
@@ -162,13 +169,14 @@ export default function PagosEstudiantePage() {
         const fechaPagoRaw = pago.cuotas_recibos?.[cIdx]?.fecha || (esPagada ? (pago.created_at || profile?.created_at) : null);
         const medioPagoCuota = pago.cuotas_recibos?.[cIdx]?.metodo || (pago.metodo && pago.metodo !== 'Por Pagar' && !pago.metodo.startsWith('CREDITO_') ? pago.metodo : 'Yape / Plin');
 
-        items.push({
+        const cuotaItem = {
           id: `${pago.id}-c${numCuota}`,
           numCuota,
           cuota: totalValidasCount === 1 ? 'Cuota única' : `Cuota ${nroFmt} de ${String(totalValidasCount).padStart(2, '0')}`,
           concepto: totalValidasCount === 1
-            ? (nombrePrograma ? `Cuota única - ${nombrePrograma}` : 'Cuota única')
-            : (nombrePrograma ? `Cuota ${nroFmt} - ${nombrePrograma}` : `Cuota ${nroFmt}`),
+            ? (programaCredito ? `Cuota única - ${programaCredito}` : 'Cuota única')
+            : (programaCredito ? `Cuota ${nroFmt} - ${programaCredito}` : `Cuota ${nroFmt}`),
+          programa: programaCredito,
           monto: montoCuota,
           fecha_vencimiento: formatearFechaVisual(fechaCalculada),
           fecha_pago: esPagada ? (fechaPagoRaw ? formatearFechaVisual(fechaPagoRaw) : formatearFechaVisual(pago.created_at)) : '-',
@@ -177,17 +185,106 @@ export default function PagosEstudiantePage() {
           medio: esPagada ? medioPagoCuota : '-',
           estado: estadoCuota,
           esPagada
-        });
+        };
+        itemsCredito.push(cuotaItem);
+        allItems.push(cuotaItem);
+      });
+
+      creditosList.push({
+        id: pago.id,
+        num_credito: pago.num_credito || (creditosList.length + 1),
+        paquete: pago.paquete || null,
+        programa: programaCredito,
+        nro_pagare: pago.nro_pagare || null,
+        monto: Number(pago.monto || 0),
+        total_pagado: Number(pago.total_pagado || 0),
+        total_deuda: Number(pago.total_deuda || 0),
+        estado: Number(pago.total_deuda || 0) === 0 ? 'Pagado' : 'Pendiente',
+        items: itemsCredito,
       });
     });
 
-    return items;
+    return {
+      creditosAgrupados: creditosList,
+      cargosExtrasItems: cargosList,
+      cronogramaRealSupabase: allItems,
+    };
   }, [pagosSupabase, profile]);
+
+  const mostrarSelectorCreditos = creditosAgrupados.length > 1 || (creditosAgrupados.length > 0 && cargosExtrasItems.length > 0);
+  const viendoCargosExtras = selectedCreditoIdx === -2 && cargosExtrasItems.length > 0;
+  const activeCreditoIndex =
+    creditosAgrupados.length === 0
+      ? 0
+      : (selectedCreditoIdx >= 0 && selectedCreditoIdx < creditosAgrupados.length
+          ? selectedCreditoIdx
+          : creditosAgrupados.length - 1);
+  const creditoActivo = viendoCargosExtras ? null : (creditosAgrupados[activeCreditoIndex] || null);
 
   const cronogramaActual = cronogramaRealSupabase;
 
   // Filtrar solo los comprobantes de cuotas pagadas o cargos extras para el Historial de Comprobantes
   const historialComprobantes = cronogramaActual.filter(item => item.esPagada || item.estado === 'Pagado' || item.estado === 'APROBADO' || item.cuota === 'Cargo extra');
+  const comprobantesVisibles = viendoCargosExtras
+    ? cargosExtrasItems
+    : (creditoActivo?.items || []).filter(
+        (item: any) => item.esPagada || item.estado === 'Pagado' || item.estado === 'APROBADO' || item.estado === 'Completado'
+      );
+
+  const selectorCreditosPills = mostrarSelectorCreditos ? (
+    <div className="flex flex-wrap items-center gap-2">
+      {creditosAgrupados.map((cred: any, idx: number) => {
+        const isSelected = !viendoCargosExtras && idx === activeCreditoIndex;
+        return (
+          <button
+            key={cred.id}
+            type="button"
+            onClick={() => setSelectedCreditoIdx(idx)}
+            className={`px-3.5 py-2 rounded-2xl text-xs font-bold border transition flex items-center gap-2 cursor-pointer ${
+              isSelected
+                ? 'bg-indigo-600 text-white border-transparent shadow-sm shadow-indigo-600/20'
+                : 'bg-slate-50 dark:bg-slate-800/70 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
+            }`}
+          >
+            <span>Crédito #{cred.num_credito}</span>
+            {cred.paquete && (
+              <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                isSelected ? 'bg-white/20 text-white' : 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300'
+              }`}>
+                {cred.paquete}
+              </span>
+            )}
+            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+              cred.estado === 'Pagado'
+                ? (isSelected ? 'bg-emerald-400/25 text-white' : 'bg-emerald-100 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300')
+                : (isSelected ? 'bg-amber-400/25 text-white' : 'bg-amber-100 dark:bg-amber-950/80 text-amber-700 dark:text-amber-300')
+            }`}>
+              {cred.estado}
+            </span>
+          </button>
+        );
+      })}
+
+      {cargosExtrasItems.length > 0 && (
+        <button
+          type="button"
+          onClick={() => setSelectedCreditoIdx(-2)}
+          className={`px-3.5 py-2 rounded-2xl text-xs font-bold border transition flex items-center gap-2 cursor-pointer ${
+            viendoCargosExtras
+              ? 'bg-indigo-600 text-white border-transparent shadow-sm shadow-indigo-600/20'
+              : 'bg-slate-50 dark:bg-slate-800/70 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
+          }`}
+        >
+          <span>Cargos extras</span>
+          <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+            viendoCargosExtras ? 'bg-white/20 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200'
+          }`}>
+            {cargosExtrasItems.length}
+          </span>
+        </button>
+      )}
+    </div>
+  ) : null;
 
   if (loading) {
     return <DashboardLoader />;
@@ -348,90 +445,172 @@ export default function PagosEstudiantePage() {
 
         {/* TABLA DE CRONOGRAMA */}
         {pestanaActiva === 'cronograma' && (
-          <div className="bg-white dark:bg-slate-900 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 p-6 space-y-4">
-            <div className="flex justify-between items-center border-b border-slate-100 dark:border-slate-800 pb-3">
-              <h3 className="text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wider">
-                Desglose de cuotas y vencimientos
-              </h3>
-              <span className="text-xs tabular-nums text-slate-500 dark:text-slate-400">
-                Coincidencia por DNI: {profile?.dni_ce}
-              </span>
-            </div>
+          <div className="space-y-6">
+            <div className="bg-white dark:bg-slate-900 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 p-6 space-y-5">
+              <div className="flex flex-wrap justify-between items-center gap-3 border-b border-slate-100 dark:border-slate-800 pb-3">
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wider">
+                  Desglose de cuotas y vencimientos
+                </h3>
+                <span className="text-xs tabular-nums text-slate-500 dark:text-slate-400">
+                  Coincidencia por DNI: {profile?.dni_ce}
+                </span>
+              </div>
 
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider text-[10px]">
-                    <th className="py-3 px-4">Cuota</th>
-                    <th className="py-3 px-4">Concepto</th>
-                    <th className="py-3 px-4">Monto</th>
-                    <th className="py-3 px-4">Fecha de vencimiento</th>
-                    <th className="py-3 px-4">Estado</th>
-                    <th className="py-3 px-4 text-right">Acción</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-medium">
-                  {cronogramaActual.length > 0 ? (
-                    cronogramaActual.map((item) => (
-                    <tr key={item.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition">
-                      <td className="py-4 px-4 font-bold text-slate-900 dark:text-white">{item.cuota}</td>
-                      <td className="py-4 px-4 text-slate-700 dark:text-slate-300">{item.concepto}</td>
-                      <td className="py-4 px-4 tabular-nums font-bold text-slate-900 dark:text-white">S/ {Number(item.monto).toFixed(2)}</td>
-                      <td className="py-4 px-4 tabular-nums font-semibold text-slate-700 dark:text-slate-300">{item.fecha_vencimiento}</td>
-                      <td className="py-4 px-4">
-                        <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold ${
-                          item.esPagada || item.estado === 'Pagado' || item.estado === 'APROBADO' || item.estado === 'Completado'
-                            ? 'bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300'
-                            : item.estado === 'Vencido'
-                              ? 'bg-red-100 dark:bg-red-950/80 text-red-800 dark:text-red-300'
-                              : 'bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300'
-                        }`}>
-                          {item.esPagada ? 'Pagado' : item.estado}
-                        </span>
-                      </td>
-                      <td className="py-4 px-4 text-right">
-                        {item.esPagada ? (
-                          <button
-                            onClick={() => setReciboSeleccionado(item)}
-                            className="bg-slate-100 dark:bg-slate-800 hover:bg-indigo-600 hover:text-white text-indigo-600 dark:text-indigo-400 px-3 py-1.5 rounded-xl font-bold text-[11px] transition inline-flex items-center gap-1 cursor-pointer"
-                          >
-                            <Eye className="size-3.5" /> Ver recibo
-                          </button>
-                        ) : (
-                          <button
-                            onClick={() => setCuotaParaPagar(item)}
-                            className="bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-1.5 rounded-xl font-bold text-[11px] transition inline-flex items-center gap-1.5 cursor-pointer shadow-sm hover:shadow"
-                          >
-                            <CreditCard className="size-3.5" /> Ir a pagar
-                          </button>
+              {/* Selector de créditos independiente y cargos extras */}
+              {selectorCreditosPills}
+
+              {/* Resumen del crédito seleccionado o de cargos extras */}
+              {viendoCargosExtras ? (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left border-collapse text-xs">
+                    <thead>
+                      <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider text-[10px]">
+                        <th className="py-3 px-4">Concepto</th>
+                        <th className="py-3 px-4">Monto</th>
+                        <th className="py-3 px-4">Fecha de pago</th>
+                        <th className="py-3 px-4">Estado</th>
+                        <th className="py-3 px-4 text-right">Acción</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-medium">
+                      {cargosExtrasItems.map((item: any) => (
+                        <tr key={item.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition">
+                          <td className="py-4 px-4 font-bold text-slate-900 dark:text-white">{item.concepto}</td>
+                          <td className="py-4 px-4 tabular-nums font-bold text-slate-900 dark:text-white">S/ {Number(item.monto).toFixed(2)}</td>
+                          <td className="py-4 px-4 tabular-nums text-slate-600 dark:text-slate-400">{item.fecha_pago}</td>
+                          <td className="py-4 px-4">
+                            <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300">
+                              Pagado
+                            </span>
+                          </td>
+                          <td className="py-4 px-4 text-right">
+                            <button
+                              onClick={() => setReciboSeleccionado(item)}
+                              className="bg-slate-100 dark:bg-slate-800 hover:bg-indigo-600 hover:text-white text-indigo-600 dark:text-indigo-400 px-3 py-1.5 rounded-xl font-bold text-[11px] transition inline-flex items-center gap-1 cursor-pointer"
+                            >
+                              <Eye className="size-3.5" /> Ver recibo
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              ) : (
+                <>
+                  {creditoActivo && (
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 text-xs">
+                      <div className="col-span-2 sm:col-span-1">
+                        <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 block">Programa / Pagaré</span>
+                        <strong className="text-slate-900 dark:text-white font-bold line-clamp-1">
+                          {creditoActivo.programa || 'Programa asignado'}
+                        </strong>
+                        {creditoActivo.nro_pagare && (
+                          <span className="text-[10px] tabular-nums text-slate-500 dark:text-slate-400">
+                            Pagaré: {creditoActivo.nro_pagare}
+                          </span>
                         )}
-                      </td>
-                    </tr>
-                    ))
-                  ) : (
-                    <tr>
-                      <td colSpan={6} className="text-center py-10 text-slate-400 italic">
-                        No cuentas con cuotas ni cronogramas de pago registrados aún.
-                      </td>
-                    </tr>
+                      </div>
+                      <div>
+                        <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 block">Monto total</span>
+                        <strong className="text-sm font-bold tabular-nums text-slate-900 dark:text-white">
+                          S/ {Number(creditoActivo.monto).toFixed(2)}
+                        </strong>
+                      </div>
+                      <div>
+                        <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 block">Total pagado</span>
+                        <strong className="text-sm font-bold tabular-nums text-emerald-600 dark:text-emerald-400">
+                          S/ {Number(creditoActivo.total_pagado).toFixed(2)}
+                        </strong>
+                      </div>
+                      <div>
+                        <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 block">Saldo pendiente</span>
+                        <strong className={`text-sm font-bold tabular-nums ${creditoActivo.total_deuda > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-emerald-600 dark:text-emerald-400'}`}>
+                          S/ {Number(creditoActivo.total_deuda).toFixed(2)}
+                        </strong>
+                      </div>
+                    </div>
                   )}
-                </tbody>
-              </table>
+
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-left border-collapse text-xs">
+                      <thead>
+                        <tr className="border-b border-slate-200 dark:border-slate-800 text-slate-400 dark:text-slate-500 font-bold uppercase tracking-wider text-[10px]">
+                          <th className="py-3 px-4">Cuota</th>
+                          <th className="py-3 px-4">Concepto</th>
+                          <th className="py-3 px-4">Monto</th>
+                          <th className="py-3 px-4">Fecha de vencimiento</th>
+                          <th className="py-3 px-4">Estado</th>
+                          <th className="py-3 px-4 text-right">Acción</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-medium">
+                        {creditoActivo && creditoActivo.items.length > 0 ? (
+                          creditoActivo.items.map((item: any) => (
+                          <tr key={item.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition">
+                            <td className="py-4 px-4 font-bold text-slate-900 dark:text-white">{item.cuota}</td>
+                            <td className="py-4 px-4 text-slate-700 dark:text-slate-300">{item.concepto}</td>
+                            <td className="py-4 px-4 tabular-nums font-bold text-slate-900 dark:text-white">S/ {Number(item.monto).toFixed(2)}</td>
+                            <td className="py-4 px-4 tabular-nums font-semibold text-slate-700 dark:text-slate-300">{item.fecha_vencimiento}</td>
+                            <td className="py-4 px-4">
+                              <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold ${
+                                item.esPagada || item.estado === 'Pagado' || item.estado === 'APROBADO' || item.estado === 'Completado'
+                                  ? 'bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300'
+                                  : item.estado === 'Vencido'
+                                    ? 'bg-red-100 dark:bg-red-950/80 text-red-800 dark:text-red-300'
+                                    : 'bg-amber-100 dark:bg-amber-950/80 text-amber-800 dark:text-amber-300'
+                              }`}>
+                                {item.esPagada ? 'Pagado' : item.estado}
+                              </span>
+                            </td>
+                            <td className="py-4 px-4 text-right">
+                              {item.esPagada ? (
+                                <button
+                                  onClick={() => setReciboSeleccionado(item)}
+                                  className="bg-slate-100 dark:bg-slate-800 hover:bg-indigo-600 hover:text-white text-indigo-600 dark:text-indigo-400 px-3 py-1.5 rounded-xl font-bold text-[11px] transition inline-flex items-center gap-1 cursor-pointer"
+                                >
+                                  <Eye className="size-3.5" /> Ver recibo
+                                </button>
+                              ) : (
+                                <button
+                                  onClick={() => setCuotaParaPagar(item)}
+                                  className="bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-1.5 rounded-xl font-bold text-[11px] transition inline-flex items-center gap-1.5 cursor-pointer shadow-sm hover:shadow"
+                                >
+                                  <CreditCard className="size-3.5" /> Ir a pagar
+                                </button>
+                              )}
+                            </td>
+                          </tr>
+                          ))
+                        ) : (
+                          <tr>
+                            <td colSpan={6} className="text-center py-10 text-slate-400 italic">
+                              No cuentas con cuotas ni cronogramas de pago registrados aún.
+                            </td>
+                          </tr>
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
+              )}
             </div>
           </div>
         )}
 
         {/* TABLA DE HISTORIAL DE COMPROBANTES */}
         {pestanaActiva === 'historial' && (
-          <div className="bg-white dark:bg-slate-900 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 p-6 space-y-4">
+          <div className="bg-white dark:bg-slate-900 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 p-6 space-y-5">
             <div className="flex justify-between items-center border-b border-slate-100 dark:border-slate-800 pb-3">
               <h3 className="text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wider">
                 Historial de recibos y comprobantes emitidos
               </h3>
               <span className="text-xs tabular-nums text-slate-500 dark:text-slate-400">
-                Total emitidos: {historialComprobantes.length}
+                Total emitidos: {comprobantesVisibles.length}
               </span>
             </div>
+
+            {selectorCreditosPills}
 
             <div className="overflow-x-auto">
               <table className="w-full text-left border-collapse text-xs">
@@ -446,8 +625,8 @@ export default function PagosEstudiantePage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-medium">
-                  {historialComprobantes.length > 0 ? (
-                    historialComprobantes.map((item) => (
+                  {comprobantesVisibles.length > 0 ? (
+                    comprobantesVisibles.map((item: any) => (
                       <tr key={item.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition">
                         <td className="py-4 px-4 tabular-nums font-bold text-indigo-600 dark:text-indigo-400">{item.comprobante}</td>
                         <td className="py-4 px-4 text-slate-700 dark:text-slate-300">{item.concepto}</td>
@@ -581,11 +760,10 @@ export default function PagosEstudiantePage() {
             <div className="flex justify-between items-center gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
               <div>
                 <h2 className="text-xl font-black tracking-tight">EDUMIN</h2>
-                <p className="text-[10px] text-slate-500 dark:text-slate-400 font-medium">Comprobante oficial de pago</p>
               </div>
               <div className="text-right shrink-0">
                 <span className="bg-indigo-50 dark:bg-indigo-950/80 text-indigo-700 dark:text-indigo-300 tabular-nums font-black text-xs px-2.5 py-1 rounded-md border border-indigo-200 dark:border-indigo-800 inline-block">
-                  RECIBO OFICIAL - {reciboSeleccionado.comprobante}
+                  {reciboSeleccionado.comprobante}
                 </span>
               </div>
             </div>
@@ -607,7 +785,8 @@ export default function PagosEstudiantePage() {
               <div className="grid grid-cols-[minmax(130px,42%)_minmax(0,1fr)] sm:grid-cols-[180px_minmax(0,1fr)] items-start gap-4 border-b border-slate-100 dark:border-slate-800 pb-2">
                 <span className="text-slate-500 font-semibold">Programa:</span>
                 <strong className="text-right break-words text-indigo-600 dark:text-indigo-400">
-                  {profile?.diplomado_actual ||
+                  {reciboSeleccionado.programa ||
+                    profile?.diplomado_actual ||
                     profile?.diplomados_json?.[0]?.titulo ||
                     profile?.cursos_json?.[0]?.titulo ||
                     (typeof profile?.diplomado_1 === 'string' && !profile.diplomado_1.startsWith('DIPLOMADOS_LIST|') ? profile.diplomado_1 : '') ||
@@ -619,7 +798,7 @@ export default function PagosEstudiantePage() {
                 <strong className="text-right break-words text-slate-900 dark:text-white">{reciboSeleccionado.concepto}</strong>
               </div>
               <div className="grid grid-cols-[minmax(130px,42%)_minmax(0,1fr)] sm:grid-cols-[180px_minmax(0,1fr)] items-start gap-4 border-b border-slate-100 dark:border-slate-800 pb-2">
-                <span className="text-slate-500 font-semibold">N.º de recibo oficial:</span>
+                <span className="text-slate-500 font-semibold">N.º de recibo:</span>
                 <strong className="text-right break-words tabular-nums text-indigo-600 dark:text-indigo-400 font-bold">{reciboSeleccionado.comprobante}</strong>
               </div>
               <div className="grid grid-cols-[minmax(130px,42%)_minmax(0,1fr)] sm:grid-cols-[180px_minmax(0,1fr)] items-start gap-4 border-b border-slate-100 dark:border-slate-800 pb-2">
@@ -627,7 +806,7 @@ export default function PagosEstudiantePage() {
                 <strong className="text-right break-words text-slate-800 dark:text-slate-200">{reciboSeleccionado.medio}</strong>
               </div>
               <div className="grid grid-cols-[minmax(130px,42%)_minmax(0,1fr)] sm:grid-cols-[180px_minmax(0,1fr)] items-start gap-4 border-b border-slate-100 dark:border-slate-800 pb-2">
-                <span className="text-slate-500 font-semibold">N.º de operación bancaria:</span>
+                <span className="text-slate-500 font-semibold">N.º de operación:</span>
                 <strong className="text-right break-words tabular-nums text-slate-900 dark:text-white">{(!reciboSeleccionado.nro_operacion || reciboSeleccionado.nro_operacion === 'N/A') ? '-' : reciboSeleccionado.nro_operacion}</strong>
               </div>
               <div className="grid grid-cols-[minmax(130px,42%)_minmax(0,1fr)] sm:grid-cols-[180px_minmax(0,1fr)] items-start gap-4 border-b border-slate-100 dark:border-slate-800 pb-2">

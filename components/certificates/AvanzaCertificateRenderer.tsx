@@ -681,14 +681,7 @@ export default function AvanzaCertificateRenderer({
   const anchoA4Cm = esVertical ? 21.0 : 29.7;
   const altoA4Cm = esVertical ? 29.7 : 21.0;
 
-  let bgImg: string | null = null;
-  if (imagenFondoUrl !== undefined) {
-    bgImg = imagenFondoUrl;
-  } else {
-    bgImg = esDiploma
-      ? '/assets/certificates/plantilla_avanza_diploma_bg.png'
-      : '/assets/certificates/plantilla_avanza_modular_bg.png';
-  }
+  const bgImg: string | null = imagenFondoUrl || null;
 
   const progClean = (programa || '')
     .replace(/^Diplomado de Alta Especialización en\s*/i, '')

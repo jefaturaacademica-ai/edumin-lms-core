@@ -822,7 +822,7 @@ export default function AdminDashboard360({ initialTab }: { initialTab?: 'analit
           if (cred) {
             const totalMonto = Number(cred.monto || cred.monto_total || alumnoSeleccionado.monto_total_programa || 900);
             setEditMontoTotal(totalMonto);
-            setEditNroPagare(cred.nro_pagare || ('2026-I-000' + (alumnoSeleccionado.dni_ce || '').substring(0, 4)));
+            setEditNroPagare(cred.nro_pagare || '');
 
             const rawPlan = Array.isArray(cred.plan_cuotas) && cred.plan_cuotas.length > 0 ? cred.plan_cuotas : null;
             const rawCuotas = Array.isArray(cred.cuotas) && cred.cuotas.length > 0 
@@ -881,7 +881,7 @@ export default function AdminDashboard360({ initialTab }: { initialTab?: 'analit
           if (cred) {
             const totalMonto = Number(cred.monto || cred.monto_total || alumnoSeleccionado.monto_total_programa || 900);
             setEditMontoTotal(totalMonto);
-            setEditNroPagare(cred.nro_pagare || ('2026-I-000' + (alumnoSeleccionado.dni_ce || '').substring(0, 4)));
+            setEditNroPagare(cred.nro_pagare || '');
             const rawPlan = Array.isArray(cred.plan_cuotas) && cred.plan_cuotas.length > 0 ? cred.plan_cuotas : null;
             const rawCuotas = Array.isArray(cred.cuotas) && cred.cuotas.length > 0 ? cred.cuotas : null;
             const fuente = rawPlan || rawCuotas;

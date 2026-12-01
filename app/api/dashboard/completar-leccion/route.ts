@@ -349,7 +349,7 @@ export async function POST(request: Request) {
               ...(creditosMod ? { creditos: creditosMod } : {}),
               ciudad: 'Arequipa',
               orientacion: modeloMod?.orientacion || 'horizontal',
-              imagenFondoUrl: modeloMod?.imagenFondoUrl || '/assets/certificates/plantilla_avanza_modular_bg.png',
+              imagenFondoUrl: modeloMod?.imagenFondoUrl || null,
               disenoCoordenadas: modeloMod?.disenoCoordenadas || null,
               incluyeQr: modeloMod?.incluyeQr !== false,
               fechaEmision: fechaEmisionHoy
@@ -432,7 +432,7 @@ export async function POST(request: Request) {
             ...(creditosDip ? { creditos: creditosDip } : {}),
             ciudad: 'Arequipa',
             orientacion: modeloDip?.orientacion || 'horizontal',
-            imagenFondoUrl: modeloDip?.imagenFondoUrl || '/assets/certificates/plantilla_avanza_diploma_bg.png',
+            imagenFondoUrl: modeloDip?.imagenFondoUrl || null,
             disenoCoordenadas: modeloDip?.disenoCoordenadas || null,
             incluyeQr: modeloDip?.incluyeQr !== false,
             fechaEmision: fechaEmisionHoy

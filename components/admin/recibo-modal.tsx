@@ -23,11 +23,10 @@ export default function ReciboModal({
         <div className="flex justify-between items-center gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
           <div>
             <h2 className="text-xl font-black text-slate-900 dark:text-white tracking-tight">EDUMIN</h2>
-            <p className="text-[10px] text-slate-500 dark:text-slate-400 font-medium">Comprobante oficial de pago</p>
           </div>
           <div className="text-right shrink-0">
             <span className="bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 tabular-nums font-black text-xs px-2.5 py-1 rounded-md border border-indigo-200 dark:border-indigo-800 inline-block">
-              RECIBO OFICIAL - {reciboImprimir.nro_recibo || reciboImprimir.comprobante || reciboImprimir.id || 'REC-2026-00001'}
+              {reciboImprimir.nro_recibo || reciboImprimir.comprobante || reciboImprimir.id || 'REC-2026-00001'}
             </span>
           </div>
         </div>
@@ -61,7 +60,7 @@ export default function ReciboModal({
             <strong className="text-right break-words text-slate-900 dark:text-white">{reciboImprimir.concepto || 'Cuota del programa'}</strong>
           </div>
           <div className="grid grid-cols-[minmax(130px,42%)_minmax(0,1fr)] sm:grid-cols-[180px_minmax(0,1fr)] items-start gap-4 border-b border-slate-100 dark:border-slate-800 pb-2">
-            <span className="text-slate-500 dark:text-slate-400 font-semibold">N.º de recibo oficial:</span>
+            <span className="text-slate-500 dark:text-slate-400 font-semibold">N.º de recibo:</span>
             <strong className="text-right break-words tabular-nums text-indigo-600 dark:text-indigo-400 font-bold">{reciboImprimir.nro_recibo || reciboImprimir.comprobante || reciboImprimir.id || 'REC-2026-00001'}</strong>
           </div>
           <div className="grid grid-cols-[minmax(130px,42%)_minmax(0,1fr)] sm:grid-cols-[180px_minmax(0,1fr)] items-start gap-4 border-b border-slate-100 dark:border-slate-800 pb-2">
@@ -69,7 +68,7 @@ export default function ReciboModal({
             <strong className="text-right break-words text-slate-800 dark:text-slate-200">{reciboImprimir.metodo || reciboImprimir.medio || 'Yape / Plin'}</strong>
           </div>
           <div className="grid grid-cols-[minmax(130px,42%)_minmax(0,1fr)] sm:grid-cols-[180px_minmax(0,1fr)] items-start gap-4 border-b border-slate-100 dark:border-slate-800 pb-2">
-            <span className="text-slate-500 dark:text-slate-400 font-semibold">N.º de operación bancaria:</span>
+            <span className="text-slate-500 dark:text-slate-400 font-semibold">N.º de operación:</span>
             <strong className="text-right break-words tabular-nums text-slate-900 dark:text-white">{(!reciboImprimir.nro_operacion || reciboImprimir.nro_operacion === 'N/A') ? '-' : reciboImprimir.nro_operacion}</strong>
           </div>
           <div className="grid grid-cols-[minmax(130px,42%)_minmax(0,1fr)] sm:grid-cols-[180px_minmax(0,1fr)] items-start gap-4 border-b border-slate-100 dark:border-slate-800 pb-2">

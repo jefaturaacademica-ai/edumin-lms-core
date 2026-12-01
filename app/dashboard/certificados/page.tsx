@@ -333,6 +333,7 @@ function CertificadosContent() {
   // Perfil real del estudiante y estado de créditos/cuotas desde Supabase
   const [loading, setLoading] = useState<boolean>(true);
   const [perfilEstudiante, setPerfilEstudiante] = useState<any>(null);
+  const [pagosEstudiante, setPagosEstudiante] = useState<any[]>([]);
   const [eduminCredits, setEduminCredits] = useState<any>(null);
   const [modelosCertificados, setModelosCertificados] = useState<any[]>([]);
   const [certificadosEmitidosDb, setCertificadosEmitidosDb] = useState<any[]>([]);
@@ -350,6 +351,9 @@ function CertificadosContent() {
         setCertificadosEmitidosDb(certData.certificaciones);
       }
       if (data) {
+        if (Array.isArray(data.pagos)) {
+          setPagosEstudiante(data.pagos);
+        }
         if (data.eduminCredits) {
           setEduminCredits(data.eduminCredits);
         }
@@ -378,8 +382,8 @@ function CertificadosContent() {
     const fetchMe = async () => {
       try {
         const [meData, modData, paqData] = await Promise.all([
-          fetchWithClientCache('/api/dashboard/me'),
-          fetchWithClientCache('/api/admin/certificaciones/modelos').catch(() => null),
+          fetchWithClientCache('/api/dashboard/me', { forceRefresh: true }),
+          fetchWithClientCache('/api/admin/certificaciones/modelos', { forceRefresh: true }).catch(() => null),
           fetchWithClientCache('/api/admin/configuracion-paquetes').catch(() => null)
         ]);
 
@@ -546,25 +550,28 @@ function CertificadosContent() {
         }
       }
 
-      // 3. Preservar SIEMPRE el snapshot congelado con el que se emitió el certificado;
-      //    solo usar la superplantilla actual como respaldo si no existe snapshot previo.
-      const orientacionDefecto = (tipoEsperado === 'CURSO' || tipoEsperado === 'TALLER') ? 'vertical' : 'horizontal';
-      const orientacionFinal = snap?.orientacion || modeloSuperplantilla?.orientacion || orientacionDefecto;
-      const fondoFinal = snap?.imagenFondoUrl || modeloSuperplantilla?.imagenFondoUrl ||
-            (orientacionFinal === 'vertical'
-              ? 'https://wluuomwkxywpfotbngwf.supabase.co/storage/v1/object/public/certificados/fondos/plantilla_1792606225470_g6hsm1j.webp'
-              : (tipoEsperado === 'DIPLOMA'
-                  ? '/assets/certificates/plantilla_avanza_diploma_bg.png'
-                  : '/assets/certificates/plantilla_avanza_modular_bg.png'));
+      // 3. Preservar el snapshot congelado con el que se emitió el certificado;
+      //    si el snapshot es incompleto (fallback antiguo sin coordenadas), usar la superplantilla actual.
+      const esSnapshotIncompleto = Boolean(
+        snap &&
+        !snap.disenoCoordenadas &&
+        typeof snap.imagenFondoUrl === 'string' &&
+        snap.imagenFondoUrl.startsWith('/assets/certificates/')
+      );
+      const snapEfectivo = esSnapshotIncompleto ? null : snap;
 
-      const coordsFinal = snap?.disenoCoordenadas || modeloSuperplantilla?.disenoCoordenadas || null;
+      const orientacionDefecto = (tipoEsperado === 'CURSO' || tipoEsperado === 'TALLER') ? 'vertical' : 'horizontal';
+      const orientacionFinal = snapEfectivo?.orientacion || modeloSuperplantilla?.orientacion || orientacionDefecto;
+      const fondoFinal = snapEfectivo?.imagenFondoUrl || modeloSuperplantilla?.imagenFondoUrl || null;
+
+      const coordsFinal = snapEfectivo?.disenoCoordenadas || modeloSuperplantilla?.disenoCoordenadas || null;
       const incluyeQrFinal = coordsFinal?.qr?.visible !== undefined
         ? Boolean(coordsFinal.qr.visible)
-        : (snap?.incluyeQr !== undefined ? snap.incluyeQr !== false : (modeloSuperplantilla?.incluyeQr !== false));
+        : (snapEfectivo?.incluyeQr !== undefined ? snapEfectivo.incluyeQr !== false : (modeloSuperplantilla?.incluyeQr !== false));
 
       return {
         ...(modeloSuperplantilla || {}),
-        ...(snap || {}),
+        ...(snapEfectivo || {}),
         estudiante_nombre: certDb?.estudiante_nombre || null,
         codigo_verificacion: certDb?.codigo_verificacion || null,
         programa_titulo: certDb?.programa_titulo || null,
@@ -572,7 +579,7 @@ function CertificadosContent() {
         imagenFondoUrl: fondoFinal,
         disenoCoordenadas: coordsFinal,
         incluyeQr: incluyeQrFinal,
-        horas: certParams.horas || certDb?.horas_lectivas || snap?.horas || modeloSuperplantilla?.horas
+        horas: certParams.horas || certDb?.horas_lectivas || snapEfectivo?.horas || modeloSuperplantilla?.horas
       };
     };
   }, [modelosCertificados, certificadosEmitidosDb]);
@@ -619,6 +626,23 @@ function CertificadosContent() {
     });
   }, [perfilEstudiante, eduminCredits]);
 
+  // Verifica si el crédito asociado a un diplomado específico ya está 100% pagado
+  const estaDiplomadoPagadoEnCreditos = (tituloDiplomado?: string | null): boolean => {
+    if (reglasCertificados.sinRestriccionPago) return true;
+    const creditos = (pagosEstudiante || []).filter((p: any) => p && !p.is_cargo_extra);
+    if (creditos.length === 0 || !tituloDiplomado) return reglasCertificados.sinRestriccionPago;
+
+    const credAsociado = creditos.find(
+      (p: any) => p.programa && sonProgramasEquivalentes(p.programa, tituloDiplomado)
+    );
+    if (!credAsociado) return reglasCertificados.sinRestriccionPago;
+
+    const tieneCuotaPendiente = Array.isArray(credAsociado.cuotas)
+      ? credAsociado.cuotas.some((c: string) => c !== 'no corresponde' && Number(c) === 0)
+      : false;
+    return Number(credAsociado.total_deuda || 0) <= 0 && !tieneCuotaPendiente;
+  };
+
   // 1. DIPLOMAS GENERALES DINÁMICOS DESDE SUPABASE (prioridad: habilitados > bloqueados por cuota > en progreso)
   const diplomadosProgreso = useMemo(() => {
     if (!perfilEstudiante) return [];
@@ -640,10 +664,11 @@ function CertificadosContent() {
 
       // REGLA ACADÉMICA + FINANCIERA:
       // 1) Aprobar todos los módulos del diplomado
-      // 2) Tener los certificados modulares habilitados sin restricciones de pago
+      // 2) Tener el crédito asociado al diplomado 100% pagado (sin deuda pendiente)
       const aprobadoAcademico = modularesAprobados >= modularesTotales || Boolean(certDbDip);
-      const bloqueadoPorCuota = aprobadoAcademico && !reglasCertificados.sinRestriccionPago;
-      const completado = aprobadoAcademico && reglasCertificados.sinRestriccionPago;
+      const programaSinRestriccion = estaDiplomadoPagadoEnCreditos(d.titulo);
+      const bloqueadoPorCuota = aprobadoAcademico && !programaSinRestriccion;
+      const completado = aprobadoAcademico && programaSinRestriccion;
 
       return {
         id: d.id || d.slug || `dip-${idx + 1}`,
@@ -665,6 +690,7 @@ function CertificadosContent() {
     // B. Añadir cualquier diploma oficial emitido en BD que no estuviera ya en el listado
     certificadosEmitidosDb.forEach((cd: any, idx: number) => {
       if (cd.tipo === 'DIPLOMA' && !mapeados.some((m: any) => m.codigo === cd.codigo_verificacion || sonProgramasEquivalentes(m.titulo, cd.programa_titulo))) {
+        const programaSinRestriccion = estaDiplomadoPagadoEnCreditos(cd.programa_titulo);
         mapeados.push({
           id: cd.id || `db-dip-${idx + 1}`,
           titulo: limpiarTituloDiplomado(cd.programa_titulo || 'Diplomado'),
@@ -672,8 +698,8 @@ function CertificadosContent() {
           modularesTotales: 3,
           promedio: cd.nota_final !== undefined && cd.nota_final !== null ? Number(cd.nota_final) : 18,
           aprobadoAcademico: true,
-          bloqueadoPorCuota: !reglasCertificados.sinRestriccionPago,
-          completado: reglasCertificados.sinRestriccionPago,
+          bloqueadoPorCuota: !programaSinRestriccion,
+          completado: programaSinRestriccion,
           horas: cd.horas_lectivas || '325 horas académicas y 13 créditos académicos',
           modelo_id: cd.plantilla_snapshot?.modelo_id || 'mod-avanza-dip',
           fecha: cd.fecha_emision ? String(cd.fecha_emision) : '15/03/2026',
@@ -685,7 +711,7 @@ function CertificadosContent() {
 
     const prioridadPeso = (d: any) => (d.completado ? 0 : d.bloqueadoPorCuota ? 1 : 2);
     return [...mapeados].sort((a, b) => prioridadPeso(a) - prioridadPeso(b));
-  }, [perfilEstudiante, certificadosEmitidosDb, reglasCertificados.sinRestriccionPago]);
+  }, [perfilEstudiante, certificadosEmitidosDb, pagosEstudiante, reglasCertificados.sinRestriccionPago]);
 
   // 2. CERTIFICADOS MODULARES DINÁMICOS DESDE SUPABASE
   // Regla global: 1ra cuota = 1er modular aprobado, 2da cuota = 2do modular aprobado, ..., sin deuda = todos.
@@ -783,7 +809,7 @@ function CertificadosContent() {
 
     return ordenadosPorFinalizacion.map((item, rank) => {
       const habilitadoPorCuota =
-        reglasCertificados.sinRestriccionPago || rank < reglasCertificados.limiteModularesPorCuota;
+        estaDiplomadoPagadoEnCreditos(item.diplomado) || rank < reglasCertificados.limiteModularesPorCuota;
       return {
         ...item,
         ordenDesbloqueo: rank + 1,
@@ -791,7 +817,7 @@ function CertificadosContent() {
         bloqueadoPorCuota: !habilitadoPorCuota
       };
     });
-  }, [perfilEstudiante, certificadosEmitidosDb, reglasCertificados.sinRestriccionPago, reglasCertificados.limiteModularesPorCuota, configPaqueteEstudiante?.incluyeModulares]);
+  }, [perfilEstudiante, certificadosEmitidosDb, pagosEstudiante, reglasCertificados.sinRestriccionPago, reglasCertificados.limiteModularesPorCuota, configPaqueteEstudiante?.incluyeModulares]);
 
   // Agrupación de modulares por diplomado: habilitados primero, luego bloqueados por cuota y orden del temario
   const modularesPorDiplomado = useMemo(() => {

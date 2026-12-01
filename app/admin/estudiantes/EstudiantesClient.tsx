@@ -1774,7 +1774,7 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
             if (cred) {
               const totalMonto = Number(cred.monto || cred.monto_total || alumnoSeleccionado.monto_total_programa || 900);
               setEditMontoTotal(totalMonto);
-              setEditNroPagare(cred.nro_pagare || ('2026-I-000' + (alumnoSeleccionado.dni_ce || '').substring(0, 4)));
+              setEditNroPagare(cred.nro_pagare || '');
 
               // Priorizar plan_cuotas si ya fue guardado previamente, de lo contrario cuotas / cuotas_desglose
               const rawPlan = Array.isArray(cred.plan_cuotas) && cred.plan_cuotas.length > 0 ? cred.plan_cuotas : null;

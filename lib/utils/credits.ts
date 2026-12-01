@@ -117,10 +117,23 @@ export function calculateEduminCredits(params: {
       }
       dipContratados = Math.max(dipContratados, dipLiberados);
     }
+  } else if (paquete === 'COMPLETO' || paquete === 'FULL') {
+    const baseDip = Math.max(0, Number(params.creditosDiplomadosBase ?? 1));
+    const baseCur = Math.max(0, Number(params.creditosCursosBase ?? (paquete === 'FULL' ? 5 : 3)));
+    dipContratados = baseDip;
+    curContratados = baseCur;
+
+    if (cuotasPagadas === 0) {
+      dipLiberados = 0;
+      curLiberados = 0;
+    } else {
+      dipLiberados = baseDip;
+      curLiberados = baseCur;
+    }
   } else if (tieneConfigPersonalizada || !esPaqueteBase) {
     // Paquete personalizado (incluyendo paquetes solo de cursos con 0 diplomados) o configuración dinámica desde BD
-    const baseDip = Math.max(0, Number(params.creditosDiplomadosBase ?? (paquete === 'FULL' ? 1 : 1)));
-    const baseCur = Math.max(0, Number(params.creditosCursosBase ?? (paquete === 'FULL' ? 5 : 3)));
+    const baseDip = Math.max(0, Number(params.creditosDiplomadosBase ?? 1));
+    const baseCur = Math.max(0, Number(params.creditosCursosBase ?? 3));
     dipContratados = baseDip;
     curContratados = baseCur;
 
@@ -135,28 +148,6 @@ export function calculateEduminCredits(params: {
       curLiberados = baseCur > 0
         ? Math.min(baseCur, Math.max(1, Math.ceil((baseCur * cuotasPagadas) / cuotasTotales)))
         : 0;
-    }
-  } else if (paquete === 'COMPLETO') {
-    dipContratados = 1;
-    curContratados = 3;
-
-    if (cuotasPagadas === 0) {
-      dipLiberados = 0;
-      curLiberados = 0;
-    } else {
-      dipLiberados = 1;
-      curLiberados = 3;
-    }
-  } else if (paquete === 'FULL') {
-    dipContratados = 1;
-    curContratados = 5;
-
-    if (cuotasPagadas === 0) {
-      dipLiberados = 0;
-      curLiberados = 0;
-    } else {
-      dipLiberados = 1;
-      curLiberados = 5;
     }
   }
 

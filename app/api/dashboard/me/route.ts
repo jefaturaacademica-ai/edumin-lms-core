@@ -125,6 +125,8 @@ function parseCreditoRow(pag: any) {
   let rowNroOperacion = nro_operacion;
   let rowComprobante = comprobante;
   let nro_pagare = pag.nro_pagare || undefined;
+  let paquete: string | undefined = undefined;
+  let programa: string | undefined = undefined;
   let ultimoMetodo = 'Yape / Plin';
 
   if (typeof pag.metodo === 'string' && pag.metodo.startsWith('CREDITO_')) {
@@ -133,6 +135,8 @@ function parseCreditoRow(pag: any) {
       const parsed = JSON.parse(jsonStr);
       num_credito = parsed.num_credito || num_credito;
       if (parsed.nro_pagare) nro_pagare = parsed.nro_pagare;
+      if (parsed.paquete) paquete = parsed.paquete;
+      if (parsed.programa) programa = parsed.programa;
       if (parsed.cuotas_recibos && typeof parsed.cuotas_recibos === 'object') {
         cuotas_recibos = { ...parsed.cuotas_recibos };
       }
@@ -218,6 +222,8 @@ function parseCreditoRow(pag: any) {
     dni_ce: pag.dni_ce,
     num_credito,
     nro_pagare,
+    paquete,
+    programa,
     nro_recibo: rowNroRecibo,
     nro_operacion: rowNroOperacion,
     comprobante: rowComprobante,
@@ -598,8 +604,8 @@ export async function GET(req: Request) {
       creditosExtraDiplomados: cupos.diplomados.adicionales,
       creditosExtraCursos: cupos.cursos.adicionales,
       diplomadosRenovables: effectivePkgCfg?.diplomadosRenovables,
-      creditosDiplomadosBase: effectivePkgCfg?.creditosDiplomados,
-      creditosCursosBase: effectivePkgCfg?.creditosCursos,
+      creditosDiplomadosBase: Math.max(Number(effectivePkgCfg?.creditosDiplomados ?? 0), cupos.diplomados.asignados),
+      creditosCursosBase: Math.max(Number(effectivePkgCfg?.creditosCursos ?? 0), cupos.cursos.asignados),
     });
 
     const fotoPerfilAutenticado = await resolverFotoPerfil(admin, profile);
@@ -626,7 +632,7 @@ export async function GET(req: Request) {
       eduminCredits
     }, {
       headers: {
-        'Cache-Control': 'private, max-age=10, stale-while-revalidate=30'
+        'Cache-Control': 'no-store'
       }
     });
   } catch (err: any) {
