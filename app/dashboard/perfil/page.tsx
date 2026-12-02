@@ -411,7 +411,7 @@ export default function PerfilEstudiante() {
               <button 
                 onClick={() => inputFotoRef.current?.click()}
                 title="Cambiar foto de perfil"
-                className="absolute bottom-0 right-0 p-2 bg-indigo-600 hover:bg-indigo-500 text-white rounded-full shadow-lg border-2 border-slate-900 transition-transform hover:scale-110 cursor-pointer"
+                className="absolute bottom-0 right-0 p-2 bg-indigo-600 hover:bg-indigo-700 text-white rounded-full shadow-lg border-2 border-slate-900 transition-transform hover:scale-110 cursor-pointer"
               >
                 <Camera className="w-4 h-4" />
               </button>
@@ -453,7 +453,7 @@ export default function PerfilEstudiante() {
                     <button
                       onClick={guardarNuevaFoto}
                       disabled={guardandoFoto}
-                      className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white font-semibold text-xs transition-all shadow-md flex items-center gap-2 cursor-pointer"
+                      className="px-4 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white font-semibold text-xs transition-all shadow-md flex items-center gap-2 cursor-pointer"
                     >
                       <Check className="w-4 h-4" />
                       <span>{guardandoFoto ? 'Guardando...' : 'Guardar foto'}</span>

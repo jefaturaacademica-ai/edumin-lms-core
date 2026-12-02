@@ -465,7 +465,7 @@ export function ExamenResultadoYRetroalimentacion({
         {aprobado ? (
           <Link
             href={certificadoHref}
-            className="h-10 px-4 rounded-xl text-xs sm:text-sm font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm transition-colors inline-flex items-center gap-2 cursor-pointer"
+            className="h-10 px-4 rounded-xl text-xs sm:text-sm font-bold bg-emerald-600 hover:bg-emerald-700 text-white shadow-sm transition-colors inline-flex items-center gap-2 cursor-pointer"
           >
             <Award className="w-4 h-4 shrink-0" />
             <span>Ver certificado</span>
@@ -475,7 +475,7 @@ export function ExamenResultadoYRetroalimentacion({
             href={whatsappSustitutorioHref}
             target="_blank"
             rel="noopener noreferrer"
-            className="h-10 px-4 rounded-xl text-xs sm:text-sm font-bold bg-amber-600 hover:bg-amber-500 text-white shadow-sm transition-colors inline-flex items-center gap-2"
+            className="h-10 px-4 rounded-xl text-xs sm:text-sm font-bold bg-amber-600 hover:bg-amber-700 text-white shadow-sm transition-colors inline-flex items-center gap-2"
           >
             <span>Solicitar sustitutorio</span>
           </a>

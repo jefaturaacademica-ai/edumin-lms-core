@@ -1,2285 +1,2277 @@
 'use client';
 
-import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { useState, useEffect, useMemo, useRef, Suspense } from 'react';
+import { useSearchParams } from 'next/navigation';
 import { 
-  CheckCircle2, 
-  Circle,
-  BookOpen,
+  Award, 
   FileText, 
-  ChevronLeft, 
-  ChevronRight, 
-  ChevronDown,
-  Folder,
-  ArrowLeft, 
   Download, 
-  Video, 
-  Headphones, 
-  Sparkles, 
-  Eye, 
-  Award,
+  CheckCircle2, 
+  AlertTriangle, 
+  ShieldCheck, 
+  Globe, 
+  BookOpen, 
+  GraduationCap, 
+  Lock, 
+  X,
+  Eye,
+  Share2,
+  Copy,
   Check,
-  Loader2,
-  Table,
-  ExternalLink,
-  Network,
-  Clapperboard,
-  PanelRightClose,
-  PanelRightOpen,
-  AlertCircle,
-  Globe,
-  Code,
-  X
+  LayoutGrid,
+  ChevronDown,
+  ChevronUp,
+  ArrowRight,
+  Rocket,
+  Clock
 } from 'lucide-react';
-import { useParams, useSearchParams } from 'next/navigation';
-import Link from 'next/link';
 import { useTheme } from '@/context/theme-context';
-import { useProfile } from '@/context/profile-context';
+import { StudentPageHeader } from '@/components/dashboard/StudentPageHeader';
 import { DashboardLoader } from '@/components/dashboard/dashboard-loader';
-import { parseCursosFromProfile } from '@/lib/utils/profileParser';
-import { fetchWithClientCache, invalidateClientCache } from '@/lib/utils/clientCache';
-import { PreguntaExamenEstudiante, DetalleCalificacionPregunta } from '@/lib/types/examenes';
-import {
-  ExamenBarraSuperior,
-  ExamenIndicacionesPanel,
-  ExamenResultadoYRetroalimentacion,
-  ConfigExamenEstudiante
-} from '@/components/dashboard/examen-estudiante-ui';
-import { parsearResumenTexto, ResumenData } from '@/lib/utils/resumenParser';
-import resumenesCacheJson from '@/lib/data/resumenes_clases_cache.json';
-import { 
-  obtenerRecursosConLinks, 
-  normalizeLeccionRow,
-  LeccionRow 
-} from '@/lib/data/diplomadosLeccionesService';
+import { parseDiplomadosFromProfile, parseCursosFromProfile, esCursoTaller } from '@/lib/utils/profileParser';
+import { evaluarReglasCertificados, parseFechaCertificadoMs } from '@/lib/utils/credits';
+import { getClientCachedData, fetchWithClientCache } from '@/lib/utils/clientCache';
+import configuracionExamenesJson from '@/lib/data/configuracion_examenes.json';
+import AvanzaCertificateRenderer from '@/components/certificates/AvanzaCertificateRenderer';
+import { generarUrlQRValidacion, formatearNotaCertificado, formatearHorasModulo } from '@/lib/utils/certificateUtils';
+import { descargarCertificadoA4Pdf } from '@/lib/utils/certificatePdf';
 
-export interface RecursoItem {
-  id: string;
-  tipo: 'pdf' | 'video' | 'audio' | 'interactivo' | 'mapamental' | 'excel' | 'material';
-  titulo: string;
-  descripcion: string;
-  archivo?: string;
-  url?: string;
-  duracion?: string;
-}
+function obtenerConfigNotaExamen(codigoProg?: string, modulo?: string) {
+  const codNorm = String(codigoProg || '').trim().toUpperCase();
+  const modNorm = String(modulo || '').trim().toLowerCase().replace(/ó/g, 'o');
+  const items = Object.values(configuracionExamenesJson as Record<string, any>);
+  const match =
+    (codNorm && modNorm
+      ? items.find(
+          (i: any) =>
+            String(i.codigo_programa || '').toUpperCase() === codNorm &&
+            String(i.modulo || '').trim().toLowerCase().replace(/ó/g, 'o') === modNorm
+        )
+      : null) ||
+    (codNorm
+      ? items.find((i: any) => String(i.codigo_programa || '').toUpperCase() === codNorm)
+      : null);
 
-export interface ParteClase {
-  id: string;
-  numero: number;
-  titulo: string;
-  subtitulo: string;
-  duracion: string;
-  videoUrl: string;
-  completada: boolean;
-  resumen?: ResumenData | null;
-  recursos: RecursoItem[];
-}
-
-export interface TemaCurso {
-  id: string;
-  numeroTema: number;
-  titulo: string;
-  completado: boolean;
-  partes: ParteClase[];
-}
-
-function formatearUrlVideoEmbed(url?: string): string {
-  if (!url) return '';
-  const trimmed = url.trim();
-
-  // Google Drive: convertir /view o /view?usp=sharing a /preview
-  if (trimmed.includes('drive.google.com')) {
-    return trimmed.replace(/\/view(\?.*)?$/, '/preview');
-  }
-
-  // YouTube: convertir watch?v= o youtu.be a embed
-  const ytMatch = trimmed.match(/(?:youtube\.com\/(?:watch\?.*v=|embed\/|live\/)|youtu\.be\/)([a-zA-Z0-9_-]{11})/);
-  if (ytMatch && ytMatch[1]) {
-    return `https://www.youtube.com/embed/${ytMatch[1]}`;
-  }
-
-  return trimmed;
-}
-
-export default function ReproductorCursoPage() {
-  const params = useParams();
-  const searchParams = useSearchParams();
-  const cursoId = (params.id as string) || '';
-
-  const { esOscuro } = useTheme();
-  const { nombres, apellidos } = useProfile();
-
-  // Estados de datos de Supabase y Catálogo
-  const [loading, setLoading] = useState(true);
-  const [completadosMap, setCompletadosMap] = useState<Record<string, boolean>>({});
-  const [cursoCatalogo, setCursoCatalogo] = useState<any>(null);
-  const [leccionesTabla, setLeccionesTabla] = useState<LeccionRow[]>([]);
-  const [recursoUrlActivo, setRecursoUrlActivo] = useState<string>('');
-  const [guardandoAvance, setGuardandoAvance] = useState(false);
-  const [dniAlumno, setDniAlumno] = useState<string>('71234567');
-  const [modoCine, setModoCine] = useState(false);
-  const [temarioMovilAbierto, setTemarioMovilAbierto] = useState<boolean>(false);
-
-  // Estados de Navegación del Curso
-  const [temaActivoId, setTemaActivoId] = useState<string>('');
-  const [parteSeleccionada, setParteSeleccionada] = useState<number>(1);
-
-  // Estados de contenido principal y pestañas
-  const [contenidoPrincipal, setContenidoPrincipal] = useState<'video_clase' | 'pdf_visor' | 'resumen_video' | 'resumen_audio' | 'resumen_interactivo' | 'mapamental'>('video_clase');
-  const [recursoActivoInfo, setRecursoActivoInfo] = useState<string>('Grabación de la clase');
-  const [tabActiva, setTabActiva] = useState<'resumen' | 'recursos'>('resumen');
-  const [menuFormatoAbierto, setMenuFormatoAbierto] = useState<boolean>(false);
-
-  // Estados del Examen del Curso
-  const [notaCurso, setNotaCurso] = useState<number | undefined>(undefined);
-  const [examenActivoModal, setExamenActivoModal] = useState<boolean>(false);
-  const [pasoModalExamen, setPasoModalExamen] = useState<'indicaciones' | 'cuestionario' | 'resultado' | 'ver_intento'>('indicaciones');
-  const [respuestasExamenDinamicas, setRespuestasExamenDinamicas] = useState<Record<string, number[]>>({});
-  const [preguntasExamenDinamicas, setPreguntasExamenDinamicas] = useState<PreguntaExamenEstudiante[]>([]);
-  const [errorCargaExamen, setErrorCargaExamen] = useState<string | null>(null);
-  const [cargandoPreguntasExamen, setCargandoPreguntasExamen] = useState(false);
-  const [cargandoConfigExamen, setCargandoConfigExamen] = useState(false);
-  const [detallesCalificacionExamen, setDetallesCalificacionExamen] = useState<DetalleCalificacionPregunta[] | null>(null);
-  const [tiempoRestanteSegundos, setTiempoRestanteSegundos] = useState<number>(30 * 60);
-  const [configExamenActivo, setConfigExamenActivo] = useState<ConfigExamenEstudiante | null>(null);
-  const [guardandoExamen, setGuardandoExamen] = useState(false);
-  const [resultadoExamen, setResultadoExamen] = useState<{ nota: number; aprobado: boolean } | null>(null);
-  const [tiempoRegistroExamen, setTiempoRegistroExamen] = useState<{ inicio: string | null; fin: string | null }>({
-    inicio: null,
-    fin: null
-  });
-  const [mostrarRetroalimentacion, setMostrarRetroalimentacion] = useState(false);
-  const [cargandoRetroalimentacion, setCargandoRetroalimentacion] = useState(false);
-  const [intentoVerificado, setIntentoVerificado] = useState(false);
-  const accionExamenProcesadaRef = useRef(false);
-  const fechaInicioExamenRef = useRef<string | null>(null);
-  const respuestasExamenRef = useRef<Record<string, number[]>>({});
-  const preguntasExamenRef = useRef<PreguntaExamenEstudiante[]>([]);
-
-  useEffect(() => {
-    respuestasExamenRef.current = respuestasExamenDinamicas;
-  }, [respuestasExamenDinamicas]);
-
-  useEffect(() => {
-    preguntasExamenRef.current = preguntasExamenDinamicas;
-  }, [preguntasExamenDinamicas]);
-
-  // Base de datos de fallback para cursos cortos cuando aún no se conectan a Supabase
-  const cursosDataFallback: Record<string, { titulo: string; categoria: string; grabaciones: { id: string; titulo: string; duracion: string; videoUrl: string }[]; material: string }> = {
-    'manejo-epps': {
-      titulo: "MANEJO DE EPPS SEGÚN LA NORMA TÉCNICA PERUANA LEY 29783",
-      categoria: "Seguridad Industrial",
-      grabaciones: [
-        { id: 'g1', titulo: 'Sesión 1: Marco normativo de EPPs en la Ley 29783', duracion: '35 min', videoUrl: 'https://www.youtube.com/embed/dQw4w9WgXcQ' },
-        { id: 'g2', titulo: 'Sesión 2: Clasificación y categorización de equipos de protección', duracion: '42 min', videoUrl: 'https://www.youtube.com/embed/dQw4w9WgXcQ' },
-        { id: 'g3', titulo: 'Sesión 3: Inspección, mantenimiento y casos prácticos', duracion: '38 min', videoUrl: 'https://www.youtube.com/embed/dQw4w9WgXcQ' },
-      ],
-      material: 'Guia_Practica_EPPs_Ley29783.pdf'
-    },
-    'big-data': {
-      titulo: "FUNDAMENTOS DE BIG DATA Y ANALÍTICA PREDICTIVA PARA OPERACIONES",
-      categoria: "Tecnología Minera",
-      grabaciones: [
-        { id: 'g1', titulo: 'Sesión 1: Introducción al Big Data en entornos industriales', duracion: '45 min', videoUrl: 'https://www.youtube.com/embed/dQw4w9WgXcQ' },
-        { id: 'g2', titulo: 'Sesión 2: Recopilación y limpieza de datos operativos', duracion: '50 min', videoUrl: 'https://www.youtube.com/embed/dQw4w9WgXcQ' },
-        { id: 'g3', titulo: 'Sesión 3: Modelos predictivos para mantenimiento', duracion: '40 min', videoUrl: 'https://www.youtube.com/embed/dQw4w9WgXcQ' },
-        { id: 'g4', titulo: 'Sesión 4: Visualización de KPIs con herramientas modernas', duracion: '35 min', videoUrl: 'https://www.youtube.com/embed/dQw4w9WgXcQ' },
-      ],
-      material: 'Manual_BigData_Operaciones.pdf'
-    },
-    'riesgos-criticos': {
-      titulo: "GESTIÓN DE RIESGOS CRÍTICOS Y AST",
-      categoria: "Seguridad Industrial",
-      grabaciones: [
-        { id: 'g1', titulo: 'Sesión 1: Identificación de peligros y evaluación de riesgos', duracion: '40 min', videoUrl: 'https://www.youtube.com/embed/dQw4w9WgXcQ' },
-        { id: 'g2', titulo: 'Sesión 2: Elaboración y aplicación correcta del AST', duracion: '45 min', videoUrl: 'https://www.youtube.com/embed/dQw4w9WgXcQ' },
-      ],
-      material: 'Formato_AST_Guia.pdf'
-    },
-    'logistica-minera': {
-      titulo: "INTRODUCCIÓN A LA CADENA DE SUMINISTRO Y LOGÍSTICA MINERA",
-      categoria: "Logística",
-      grabaciones: [
-        { id: 'g1', titulo: 'Sesión 1: Ecosistema logístico en proyectos mineros', duracion: '50 min', videoUrl: 'https://www.youtube.com/embed/dQw4w9WgXcQ' },
-        { id: 'g2', titulo: 'Sesión 2: Gestión de inventarios críticos en locación', duracion: '45 min', videoUrl: 'https://www.youtube.com/embed/dQw4w9WgXcQ' },
-        { id: 'g3', titulo: 'Sesión 3: Cadena de suministro y selección de proveedores', duracion: '40 min', videoUrl: 'https://www.youtube.com/embed/dQw4w9WgXcQ' },
-        { id: 'g4', titulo: 'Sesión 4: Optimización de transporte de minerales', duracion: '45 min', videoUrl: 'https://www.youtube.com/embed/dQw4w9WgXcQ' },
-      ],
-      material: 'Separata_Logistica_Minera.pdf'
-    }
+  const esTaller = codNorm.startsWith('TAL-');
+  return {
+    aplicaExamen: match?.aplica_examen !== undefined ? Boolean(match.aplica_examen) : !esTaller,
+    notaMinima: Number(match?.nota_minima ?? 12)
   };
+}
 
-  // Cargar datos de Supabase (/api/dashboard/me, /api/admin/catalogo y /api/admin/diplomados-lecciones)
-  const cargarDatosSupabase = useCallback(async () => {
-    try {
-      setLoading(true);
-      const [meData, catData, leccData] = await Promise.all([
-        fetchWithClientCache('/api/dashboard/me').catch(() => null),
-        fetchWithClientCache('/api/admin/catalogo').catch(() => null),
-        fetchWithClientCache(`/api/admin/diplomados-lecciones?slug=${encodeURIComponent(cursoId)}&tipo=curso`).catch(() => null)
-      ]);
+function esModuloAprobadoParaCertificado(dip: any, mod: any, mIdx: number): { aprobado: boolean; nota: number } {
+  const modClave = mod.codigo || `MÓDULO ${(mIdx + 1).toString().padStart(2, '0')}`;
+  const { aplicaExamen, notaMinima } = obtenerConfigNotaExamen(dip.codigo || dip.slug, modClave);
+  const tieneNotaNumerica = mod.nota !== undefined && mod.nota !== null && mod.nota !== '';
+  const notaNum = tieneNotaNumerica ? Number(mod.nota) : 0;
 
-      let userDni = '71234567';
+  if (mod.codigo_cert) {
+    return { aprobado: true, nota: notaNum > 0 ? notaNum : 18 };
+  }
+  if (!aplicaExamen) {
+    const ok = Boolean(mod.completado);
+    return { aprobado: ok, nota: notaNum > 0 ? notaNum : 18 };
+  }
+  if (tieneNotaNumerica) {
+    return { aprobado: notaNum >= notaMinima, nota: notaNum };
+  }
+  return { aprobado: Boolean(mod.completado), nota: mod.completado ? 18 : 0 };
+}
 
-      if (meData) {
-        const profile = meData.profile || meData;
-        if (profile?.dni_ce || profile?.dni) {
-          userDni = profile.dni_ce || profile.dni;
-          setDniAlumno(userDni);
-        }
+function normalizarProgramaTitulo(titulo?: string | null): string {
+  return String(titulo || '')
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/^diplomado\s+(?:de\s+alta\s+especializaci[oó]n\s+)?en\s+/i, '')
+    .replace(/^diplomado\s+en\s+/i, '')
+    .replace(/^diplomado\s+/i, '')
+    .replace(/^curso\s+(?:de\s+alta\s+especializaci[oó]n\s+)?en\s+/i, '')
+    .replace(/^curso\s+en\s+/i, '')
+    .replace(/^curso\s+/i, '')
+    .replace(/^taller\s+(?:de\s+alta\s+especializaci[oó]n\s+)?(?:en|de)\s+/i, '')
+    .replace(/^taller\s+(?:en|de)\s+/i, '')
+    .replace(/^taller\s+/i, '')
+    .trim();
+}
 
-        const cursos = profile?.cursos_json || (Array.isArray(profile?.cursos) ? profile.cursos : parseCursosFromProfile(profile));
-        const normSlug = (s?: string) => (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-        const targetNorm = normSlug(cursoId);
-        const targetNumeric = /^\d+$/.test(cursoId.trim()) ? cursoId.trim() : (cursoId.match(/^(?:cur|tal)-?(\d+)$/i)?.[1] || '');
-        const curEnPerfil = Array.isArray(cursos)
-          ? cursos.find((c: any) => {
-              const cId = normSlug(String(c.id || ''));
-              const cCod = normSlug(String(c.codigo || ''));
-              const cTit = normSlug(String(c.titulo || ''));
-              return (
-                (cId && cId === targetNorm) ||
-                (cCod && cCod === targetNorm) ||
-                (targetNumeric && cId === targetNumeric) ||
-                (cTit && (cTit === targetNorm || (targetNorm.length > 3 && cTit.includes(targetNorm))))
-              );
-            })
-          : null;
+export function limpiarTituloDiplomado(titulo?: string | null): string {
+  if (!titulo) return '';
+  return String(titulo)
+    .replace(/^(?:diplomado|programa)\s+(?:de\s+alta\s+especializaci[oó]n\s+)?en\s+/i, '')
+    .replace(/^(?:diplomado|programa)\s+en\s+/i, '')
+    .replace(/^(?:diplomado|programa)\s+/i, '')
+    .trim();
+}
 
-        if (curEnPerfil) {
-          const map: Record<string, boolean> = {};
-          if (curEnPerfil.completadosMap && typeof curEnPerfil.completadosMap === 'object') {
-            Object.assign(map, curEnPerfil.completadosMap);
-          }
-          if (curEnPerfil.completado) {
-            map[curEnPerfil.id || cursoId] = true;
-          }
-          setCompletadosMap(map);
+function sonProgramasEquivalentes(p1?: string | null, p2?: string | null): boolean {
+  if (!p1 || !p2) return false;
+  const n1 = normalizarProgramaTitulo(p1);
+  const n2 = normalizarProgramaTitulo(p2);
+  if (!n1 || !n2) return false;
+  return n1 === n2 || n1.includes(n2) || n2.includes(n1);
+}
 
-          if (
-            curEnPerfil.nota !== undefined &&
-            curEnPerfil.nota !== null &&
-            (curEnPerfil.rendido === true || Number(curEnPerfil.nota) > 0)
-          ) {
-            setNotaCurso(Number(curEnPerfil.nota));
-          }
-        }
-      }
+function formatearFechaDDMMYYYY(fecha?: string | null): string {
+  const raw = String(fecha || '').trim();
+  if (!raw) return '';
+  const isoMatch = raw.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (isoMatch) {
+    return `${isoMatch[3]}/${isoMatch[2]}/${isoMatch[1]}`;
+  }
+  const slashYmdMatch = raw.match(/^(\d{4})\/(\d{2})\/(\d{2})/);
+  if (slashYmdMatch) {
+    return `${slashYmdMatch[3]}/${slashYmdMatch[2]}/${slashYmdMatch[1]}`;
+  }
+  const dmyDashMatch = raw.match(/^(\d{2})-(\d{2})-(\d{4})$/);
+  if (dmyDashMatch) {
+    return `${dmyDashMatch[1]}/${dmyDashMatch[2]}/${dmyDashMatch[3]}`;
+  }
+  return raw;
+}
 
-      let resolvedCatItem: any = null;
-      if (catData) {
-        const todos = [
-          ...(catData.cursosEspecializacion || []),
-          ...(catData.talleres || []),
-          ...(catData.cursos || []),
-          ...(catData.todos || [])
-        ].filter((c: any) => c.tipo !== 'diplomado' && !String(c.codigo || '').toUpperCase().startsWith('DIP-'));
-        const norm = (s: string) => (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-        const targetNorm = norm(cursoId);
-        const targetNumeric = /^\d+$/.test(cursoId.trim()) ? `cur-${cursoId.trim().padStart(2, '0')}` : '';
-        const catItem =
-          todos.find((c: any) =>
-            String(c.id || '').toLowerCase() === cursoId.toLowerCase() ||
-            (c.codigo && c.codigo.toLowerCase() === cursoId.toLowerCase()) ||
-            (targetNumeric && c.codigo && c.codigo.toLowerCase() === targetNumeric) ||
-            (c.titulo && norm(c.titulo) === targetNorm)
-          ) ||
-          todos.find((c: any) => c.titulo && targetNorm.length > 3 && norm(c.titulo).includes(targetNorm));
-        if (catItem) {
-          resolvedCatItem = catItem;
-          setCursoCatalogo(catItem);
-        }
-      }
+function obtenerMetadatosTarjeta({
+  modelo,
+  horas,
+  creditos,
+  fecha,
+  codigo,
+  esDiploma = false,
+  bloqueadoPorCuota = false,
+}: {
+  modelo: any;
+  horas?: string | number | null;
+  creditos?: string | number | null;
+  fecha?: string | null;
+  codigo?: string | null;
+  esDiploma?: boolean;
+  bloqueadoPorCuota?: boolean;
+}): Array<{ label: string; value: string; mono?: boolean }> {
+  const diseno = modelo?.disenoCoordenadas || {};
+  const filas: Array<{ label: string; value: string; mono?: boolean }> = [];
 
-      let leccionesValidas: LeccionRow[] = [];
-      if (leccData) {
-        if (leccData && Array.isArray(leccData.filas) && leccData.filas.length > 0) {
-          leccionesValidas = leccData.filas.filter((f: any) => !String(f.CodigoDiplomado || '').toUpperCase().startsWith('DIP-'));
-        }
-      }
+  // 1. Duración (siempre visible en la card según la duración oficial del producto/emisión)
+  const rawHoras = String(horas ?? modelo?.horas ?? diseno?.horas?.horasValor ?? '').trim();
+  const matchNumH = rawHoras.match(/\d+/);
+  const sufijoH = String(diseno?.horas?.sufijo ?? diseno?.horas?.sufijoHoras ?? '').trim() || 'horas académicas';
+  if (matchNumH) {
+    filas.push({ label: 'Duración', value: `${matchNumH[0]} ${sufijoH}` });
+  } else if (rawHoras) {
+    filas.push({ label: 'Duración', value: rawHoras });
+  }
 
-      if (leccionesValidas.length === 0 && resolvedCatItem?.codigo) {
-        const retryData = await fetchWithClientCache(`/api/admin/diplomados-lecciones?codigo=${encodeURIComponent(resolvedCatItem.codigo)}&tipo=curso`).catch(() => null);
-        if (retryData && Array.isArray(retryData.filas) && retryData.filas.length > 0) {
-          leccionesValidas = retryData.filas.filter((f: any) => !String(f.CodigoDiplomado || '').toUpperCase().startsWith('DIP-'));
-        }
-      }
+  // 2. Créditos (solo si el modelo tiene visible la variable de créditos)
+  if (diseno?.creditos?.visible === true) {
+    const rawCred = String(creditos ?? modelo?.creditos ?? diseno?.creditos?.creditosValor ?? '').trim();
+    const matchNumC = rawCred.match(/\d+/);
+    const numCred = matchNumC ? matchNumC[0] : (esDiploma ? '13' : '4');
+    const sufijoC = String(diseno?.creditos?.sufijo ?? diseno?.creditos?.sufijoCreditos ?? '').trim() || 'créditos académicos';
+    filas.push({ label: 'Créditos', value: `${numCred} ${sufijoC}` });
+  }
 
-      if (leccionesValidas.length > 0) {
-        setLeccionesTabla(leccionesValidas);
-      }
-    } catch (e) {
-      console.error('Error al cargar datos del curso:', e);
-    } finally {
-      setLoading(false);
+  // 3. Fecha de emisión en formato DD/MM/YYYY
+  if (diseno?.fecha?.visible !== false && fecha) {
+    const fechaFmt = formatearFechaDDMMYYYY(fecha);
+    if (fechaFmt) {
+      filas.push({ label: 'Emisión', value: fechaFmt, mono: true });
     }
-  }, [cursoId]);
+  }
 
-  useEffect(() => {
-    accionExamenProcesadaRef.current = false;
-    setIntentoVerificado(false);
-    cargarDatosSupabase();
-  }, [cursoId, cargarDatosSupabase]);
-
-  // Resolver el código oficial de curso (ej: CUR-01, CUR-19, TAL-01...)
-  const codigoCursoActual: string = useMemo(() => {
-    if (leccionesTabla && leccionesTabla[0]?.CodigoDiplomado) {
-      return leccionesTabla[0].CodigoDiplomado;
-    }
-    const match = (cursoId || '').match(/^(cur|tal)-?(\d+)$/i);
-    if (match) {
-      return `${match[1].toUpperCase()}-${match[2].padStart(2, '0')}`;
-    }
-    if (/^\d+$/.test((cursoId || '').trim())) {
-      return `CUR-${cursoId.trim().padStart(2, '0')}`;
-    }
-    if (cursoCatalogo?.codigo) {
-      return cursoCatalogo.codigo;
-    }
-    return '';
-  }, [leccionesTabla, cursoId, cursoCatalogo]);
-
-  // Consultar notas_modulos en Supabase para saber si ya rindió el examen del curso y cargar configuración
-  useEffect(() => {
-    if (loading) return;
-    if (!codigoCursoActual || !dniAlumno) {
-      setIntentoVerificado(true);
-      return;
-    }
-    fetch(`/api/dashboard/examenes?codigoDiplomado=${encodeURIComponent(codigoCursoActual)}&modulo=${encodeURIComponent('Examen del Curso')}&dni=${encodeURIComponent(dniAlumno)}&accion=ver_intento`)
-      .then(r => r.json())
-      .then(d => {
-        if (d.success) {
-          if (d.config) {
-            setConfigExamenActivo(d.config);
-          }
-          if (d.intento && d.intento.nota !== undefined && d.intento.nota !== null) {
-            setNotaCurso(Number(d.intento.nota));
-            if (d.intento.detalles_examen) {
-              setDetallesCalificacionExamen(d.intento.detalles_examen);
-            }
-          }
-        }
-      })
-      .catch(err => console.warn('Error al verificar intento previo del curso:', err))
-      .finally(() => setIntentoVerificado(true));
-  }, [loading, codigoCursoActual, dniAlumno]);
-
-  // Si la URL viene con ?accion=examen, abrir automáticamente la evaluación una sola vez al cargar
-  useEffect(() => {
-    if (loading || !intentoVerificado || accionExamenProcesadaRef.current) return;
-    const accion = searchParams.get('accion');
-    if (accion === 'examen') {
-      accionExamenProcesadaRef.current = true;
-      if (configExamenActivo && configExamenActivo.aplica_examen === false) {
-        return;
-      }
-      if (notaCurso !== undefined) {
-        abrirVerIntento();
-      } else {
-        abrirModalExamen();
-      }
-    }
-  }, [loading, intentoVerificado, searchParams, notaCurso, configExamenActivo]);
-
-  // Fallback si no hay filas cargadas en Supabase aún
-  const fallback = cursosDataFallback[cursoId] || cursosDataFallback['manejo-epps'];
-
-  // Construir la estructura oficial del curso y sus temas
-  const cursoEstructurado = useMemo(() => {
-    let globalClaseCounter = 1;
-
-    // 1. PRIORIDAD: Usar datos de la tabla lecciones de Supabase
-    if (leccionesTabla && leccionesTabla.length > 0) {
-      const temasMap = new Map<string, LeccionRow[]>();
-      let tituloOficial = leccionesTabla[0].Diplomado || cursoCatalogo?.titulo || fallback.titulo;
-      let docenteOficial = cursoCatalogo?.docente || leccionesTabla[0].Docente || '';
-
-      leccionesTabla.forEach(f => {
-        const r = normalizeLeccionRow(f);
-        const tKey = r.Tema || 'Tema 01: Contenido del Curso';
-        if (!temasMap.has(tKey)) {
-          temasMap.set(tKey, []);
-        }
-        temasMap.get(tKey)!.push(r);
-      });
-
-      const temas: TemaCurso[] = Array.from(temasMap.entries()).map(([temaTituloRaw, rows], tIdx) => {
-        const numTema = tIdx + 1;
-        const numTemaStr = numTema < 10 ? `0${numTema}` : `${numTema}`;
-        const temaLimpio = temaTituloRaw
-          .replace(/^Tema\s*\d+[:\-\s]*/i, '')
-          .replace(/^(Clase|CLASE|Sesión|SESIÓN)\s*\d+[:\-\s]*/i, '')
-          .trim();
-        const temaTituloFinal = `Tema ${numTemaStr}: ${temaLimpio || 'Contenido de la Sesión'}`;
-
-        const partes: ParteClase[] = rows.map((r, pIdx) => {
-          const numParte = pIdx + 1;
-          const parteId = r.id || `tema-${numTema}-parte-${numParte}`;
-          const recursos = obtenerRecursosConLinks(r, globalClaseCounter++);
-          const resumenParsed = parsearResumenTexto(r.ResumenTexto) || (resumenesCacheJson as any)[parteId] || null;
-
-          return {
-            id: parteId,
-            numero: numParte,
-            titulo: r.Sesion || (rows.length > 1 ? `Parte ${numParte}` : 'Clase Completa'),
-            subtitulo: r.Docente ? `Docente: ${r.Docente}` : `Tema ${numTemaStr}`,
-            duracion: 'Clase Completa',
-            videoUrl: formatearUrlVideoEmbed(r.VideoUrl || ''),
-            completada: Boolean(completadosMap[parteId]),
-            resumen: resumenParsed,
-            recursos: recursos
-          };
-        });
-
-        const esTemaCompletado = partes.length > 0 && partes.every(p => p.completada);
-
-        return {
-          id: `tema-${numTema}`,
-          numeroTema: numTema,
-          titulo: temaTituloFinal,
-          completado: esTemaCompletado,
-          partes: partes
-        };
-      });
-
-      return {
-        titulo: tituloOficial,
-        categoria: cursoCatalogo?.categoria || fallback.categoria,
-        docente: docenteOficial,
-        temas: temas
-      };
-    }
-
-    // 2. FALLBACK: Construir a partir de catálogo o base de datos de respaldo
-    const clasesDesdeCatalogo = (() => {
-      if (cursoCatalogo?.modulos?.[0]?.clases && Array.isArray(cursoCatalogo.modulos[0].clases) && cursoCatalogo.modulos[0].clases.length > 0) {
-        return cursoCatalogo.modulos[0].clases;
-      }
-      if (Array.isArray(cursoCatalogo?.clases) && cursoCatalogo.clases.length > 0) {
-        return cursoCatalogo.clases;
-      }
-      return null;
-    })();
-
-    const listaRaw = clasesDesdeCatalogo || fallback.grabaciones;
-
-    const temas: TemaCurso[] = listaRaw.map((item: any, idx: number) => {
-      const numTema = idx + 1;
-      const numTemaStr = numTema < 10 ? `0${numTema}` : `${numTema}`;
-      const rawTitulo = typeof item === 'string' ? item : (item.titulo || `Tema ${numTemaStr}`);
-      const temaLimpio = rawTitulo
-        .replace(/^Tema\s*\d+[:\-\s]*/i, '')
-        .replace(/^(Clase|CLASE|Sesión|SESIÓN)\s*\d+[:\-\s]*/i, '')
-        .trim();
-      const temaTituloFinal = `Tema ${numTemaStr}: ${temaLimpio || 'Contenido de la Sesión'}`;
-
-      const rawVideo = typeof item === 'object' ? (item.videoUrl || item.iframe_url || '') : '';
-      const mat1 = typeof item === 'object' ? (item.material1 || item.pdfUrl || fallback.material) : fallback.material;
-      const mat2 = typeof item === 'object' ? (item.material2 || item.excelUrl || '') : '';
-      const parteId = (typeof item === 'object' && item.id) ? item.id : `tema-${numTema}-parte-1`;
-
-      const recursos: RecursoItem[] = [];
-      if (mat1) {
-        recursos.push({
-          id: `rec-mat1-${numTema}`,
-          tipo: 'pdf',
-          titulo: 'Material de la clase',
-          descripcion: 'Diapositivas y contenidos oficiales de la sesión en PDF',
-          archivo: mat1,
-          url: mat1
-        });
-      }
-      if (mat2) {
-        recursos.push({
-          id: `rec-mat2-${numTema}`,
-          tipo: 'excel',
-          titulo: 'Material adicional',
-          descripcion: 'Recurso complementario de estudio',
-          archivo: mat2,
-          url: mat2
-        });
-      }
-
-      const parte: ParteClase = {
-        id: parteId,
-        numero: 1,
-        titulo: 'Parte 1',
-        subtitulo: cursoCatalogo?.docente || 'Docente especializado',
-        duracion: typeof item === 'object' && item.duracion ? item.duracion : 'Clase Completa',
-        videoUrl: formatearUrlVideoEmbed(rawVideo),
-        completada: Boolean(completadosMap[parteId]),
-        resumen: null,
-        recursos: recursos
-      };
-
-      return {
-        id: `tema-${numTema}`,
-        numeroTema: numTema,
-        titulo: temaTituloFinal,
-        completado: Boolean(completadosMap[parteId]),
-        partes: [parte]
-      };
+  // 4. Código de verificación (oculto si el certificado está bloqueado por cuota)
+  if (diseno?.codigo?.visible !== false && codigo) {
+    filas.push({
+      label: 'Código',
+      value: bloqueadoPorCuota ? '•••••••' : String(codigo).trim(),
+      mono: true,
     });
+  }
 
-    return {
-      titulo: cursoCatalogo?.titulo || fallback.titulo,
-      categoria: cursoCatalogo?.categoria || fallback.categoria,
-      docente: cursoCatalogo?.docente || '',
-      temas: temas
-    };
-  }, [leccionesTabla, cursoCatalogo, fallback, completadosMap]);
+  return filas;
+}
 
-  // Inicializar tema activo y parte seleccionada
-  useEffect(() => {
-    if (cursoEstructurado.temas.length > 0) {
-      if (!temaActivoId || !cursoEstructurado.temas.some(t => t.id === temaActivoId)) {
-        setTemaActivoId(cursoEstructurado.temas[0].id);
-        setParteSeleccionada(1);
-      }
-    }
-  }, [cursoEstructurado.temas, temaActivoId]);
+/**
+ * Cabecera visual de tarjeta con el certificado real usando AvanzaCertificateRenderer.
+ * Se integra directamente en la parte superior de la tarjeta (sin bordes anidados),
+ * mostrando la hoja A4 completa en su alto total tanto en horizontal como en vertical,
+ * junto con su QR oficial real.
+ */
+function CertificadoMiniatura({
+  tipo,
+  orientacion = 'horizontal',
+  estudiante,
+  programa,
+  modulo,
+  horas,
+  fecha,
+  codigo,
+  imagenFondoUrl,
+  diseno,
+  incluyeQr = true,
+  bloqueadoPorCuota = false,
+  onPreview,
+  esOscuro = true,
+}: {
+  tipo: 'DIPLOMA' | 'MODULAR' | 'CURSO' | 'TALLER';
+  orientacion?: 'horizontal' | 'vertical';
+  estudiante: string;
+  programa: string;
+  modulo?: string | null;
+  horas?: string;
+  fecha?: string;
+  codigo: string;
+  imagenFondoUrl?: string | null;
+  diseno?: React.ComponentProps<typeof AvanzaCertificateRenderer>['diseno'];
+  incluyeQr?: boolean;
+  bloqueadoPorCuota?: boolean;
+  onPreview?: () => void;
+  esOscuro?: boolean;
+}) {
+  const esVertical = orientacion === 'vertical';
+  const tituloAccesible = modulo || programa;
 
-  // Actualizar el título de la pestaña del navegador con el nombre del curso
-  useEffect(() => {
-    if (cursoEstructurado?.titulo) {
-      document.title = `${cursoEstructurado.titulo.toUpperCase()} | EDUMIN`;
-    }
-  }, [cursoEstructurado?.titulo]);
+  const contenido = (
+    <div
+      className={`relative w-full h-48 sm:h-52 border-b flex items-center justify-center p-3 overflow-hidden transition-colors ${
+        bloqueadoPorCuota
+          ? esOscuro
+            ? 'bg-purple-950/20 border-purple-500/20'
+            : 'bg-purple-50/70 border-purple-200/80'
+          : esOscuro
+            ? 'bg-slate-950/75 border-slate-800/90'
+            : 'bg-slate-100/85 border-slate-200/80'
+      }`}
+    >
+      {/* Hoja A4 completa centrada sobre el fondo superior de la tarjeta */}
+      <div
+        className={`pointer-events-none select-none h-full flex items-center justify-center ${
+          esVertical ? 'aspect-[210/297]' : 'aspect-[297/210] max-w-full'
+        } ${
+          bloqueadoPorCuota
+            ? 'blur-[2.5px] opacity-70 scale-[0.98]'
+            : ''
+        }`}
+      >
+        <AvanzaCertificateRenderer
+          tipo={tipo}
+          orientacion={orientacion}
+          estudiante={estudiante}
+          programa={programa}
+          modulo={modulo}
+          horas={horas}
+          fecha={fecha}
+          codigo={bloqueadoPorCuota ? 'EDUMIN-BLOQUEADO' : codigo}
+          imagenFondoUrl={imagenFondoUrl}
+          diseno={diseno}
+          incluyeQr={bloqueadoPorCuota ? false : incluyeQr}
+          className="!shadow-md !border-slate-200/70 !rounded-md"
+        />
+      </div>
 
-  // Tema activo y parte activa en el reproductor
-  const temaActual = useMemo(() => {
-    return cursoEstructurado.temas.find(t => t.id === temaActivoId) || cursoEstructurado.temas[0] || null;
-  }, [cursoEstructurado.temas, temaActivoId]);
-
-  const parteActiva = useMemo(() => {
-    if (!temaActual || temaActual.partes.length === 0) return null;
-    return temaActual.partes.find(p => p.numero === parteSeleccionada) || temaActual.partes[0];
-  }, [temaActual, parteSeleccionada]);
-
-  // Lista plana de todas las partes para navegación secuencial y cálculo de avance
-  const todasLasPartes = useMemo(() => {
-    const lista: { tema: TemaCurso; parte: ParteClase }[] = [];
-    cursoEstructurado.temas.forEach(t => {
-      t.partes.forEach(p => {
-        lista.push({ tema: t, parte: p });
-      });
-    });
-    return lista;
-  }, [cursoEstructurado.temas]);
-
-  // Cálculo de avance porcentual del curso
-  const totalPartesContadas = todasLasPartes.length;
-  const partesCompletadasContadas = todasLasPartes.filter(item => completadosMap[item.parte.id]).length;
-  const avancePorcentaje = totalPartesContadas > 0 
-    ? Math.round((partesCompletadasContadas / totalPartesContadas) * 100) 
-    : 0;
-
-  // Determinar si la parte activa tiene resumen pedagógico
-  const tieneResumen = Boolean(
-    parteActiva?.resumen?.parrafo || 
-    (parteActiva?.resumen?.temasClave && parteActiva.resumen.temasClave.length > 0)
+      {/* Overlay si falta cuota */}
+      {bloqueadoPorCuota && (
+        <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
+          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-purple-600/95 text-white shadow-lg border border-purple-300/30 backdrop-blur-xs">
+            <Lock className="size-3 shrink-0" />
+            Desbloquea con tu cuota
+          </span>
+        </div>
+      )}
+    </div>
   );
 
-  useEffect(() => {
-    if (!tieneResumen && tabActiva === 'resumen') {
-      setTabActiva('recursos');
-    }
-  }, [tieneResumen, tabActiva]);
-
-  // Navegación secuencial Anterior / Siguiente
-  const indiceActualPlano = useMemo(() => {
-    if (!temaActual || !parteActiva) return -1;
-    return todasLasPartes.findIndex(
-      item => item.tema.id === temaActual.id && item.parte.numero === parteActiva.numero
+  if (onPreview && !bloqueadoPorCuota) {
+    return (
+      <button
+        type="button"
+        onClick={onPreview}
+        className="w-full text-left cursor-pointer focus:outline-none block"
+        title={`Vista previa de ${tituloAccesible}`}
+      >
+        {contenido}
+      </button>
     );
-  }, [todasLasPartes, temaActual, parteActiva]);
-
-  const itemAnterior = indiceActualPlano > 0 ? todasLasPartes[indiceActualPlano - 1] : null;
-  const itemSiguiente = indiceActualPlano >= 0 && indiceActualPlano < todasLasPartes.length - 1 ? todasLasPartes[indiceActualPlano + 1] : null;
-
-  // Contador de temas para la interfaz
-  const totalTemas = cursoEstructurado.temas.length;
-  const numeroTemaActual = temaActual ? (cursoEstructurado.temas.findIndex(t => t.id === temaActual.id) + 1) : 1;
-
-  // Activar un recurso específico en el visor
-  const activarRecursoEnVisor = (tipo: 'video_clase' | 'pdf_visor' | 'resumen_video' | 'resumen_audio' | 'resumen_interactivo' | 'mapamental', titulo: string, url?: string) => {
-    setContenidoPrincipal(tipo);
-    setRecursoActivoInfo(titulo);
-    if (url) {
-      setRecursoUrlActivo(url);
-    }
-  };
-
-  // Marcar automáticamente la lección como completada
-  const marcarLeccionCompletadaAuto = useCallback(async (targetId: string) => {
-    if (!targetId || completadosMap[targetId]) return;
-
-    try {
-      const nuevoMap = { ...completadosMap, [targetId]: true };
-      setCompletadosMap(nuevoMap);
-
-      const completadasCount = todasLasPartes.filter(item => nuevoMap[item.parte.id]).length;
-      const totalContadas = todasLasPartes.length;
-      const nuevoAvance = totalContadas > 0 ? Math.round((completadasCount / totalContadas) * 100) : 0;
-
-      await fetch('/api/dashboard/completar-leccion', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          cursoId: cursoId,
-          cursoSlug: cursoId,
-          cursoTitulo: cursoEstructurado.titulo,
-          claseId: targetId,
-          sesionId: targetId,
-          completado: true,
-          completadosMap: nuevoMap,
-          avancePorcentaje: nuevoAvance,
-          dni: dniAlumno
-        })
-      });
-    } catch (err) {
-      console.warn('Error al guardar avance automático:', err);
-    }
-  }, [completadosMap, todasLasPartes, cursoId, cursoEstructurado.titulo, dniAlumno]);
-
-  // Selección de tema y de parte
-  const seleccionarTema = (tema: TemaCurso) => {
-    setExamenActivoModal(false);
-    setTemarioMovilAbierto(false);
-    setTemaActivoId(tema.id);
-    setParteSeleccionada(1);
-    activarRecursoEnVisor('video_clase', 'Grabación de la clase');
-    if (tema.partes[0]) {
-      marcarLeccionCompletadaAuto(tema.partes[0].id);
-    }
-  };
-
-  const seleccionarParte = (tema: TemaCurso, parteNum: number) => {
-    setExamenActivoModal(false);
-    setTemarioMovilAbierto(false);
-    setTemaActivoId(tema.id);
-    setParteSeleccionada(parteNum);
-    activarRecursoEnVisor('video_clase', tema.partes.length > 1 ? `Grabación (Parte ${parteNum})` : 'Grabación de la clase');
-    const targetParte = tema.partes.find(p => p.numero === parteNum) || tema.partes[0];
-    if (targetParte) {
-      marcarLeccionCompletadaAuto(targetParte.id);
-    }
-  };
-
-  useEffect(() => {
-    if (parteActiva && !loading && !completadosMap[parteActiva.id]) {
-      marcarLeccionCompletadaAuto(parteActiva.id);
-    }
-  }, [parteActiva, loading, completadosMap, marcarLeccionCompletadaAuto]);
-
-  const irAAnterior = () => {
-    if (itemAnterior) {
-      seleccionarParte(itemAnterior.tema, itemAnterior.parte.numero);
-    }
-  };
-
-  const irASiguiente = () => {
-    if (itemSiguiente) {
-      seleccionarParte(itemSiguiente.tema, itemSiguiente.parte.numero);
-    }
-  };
-
-  // Temporizador para el examen
-  useEffect(() => {
-    if (pasoModalExamen !== 'cuestionario' || cargandoPreguntasExamen || guardandoExamen) {
-      return;
-    }
-
-    const interval = setInterval(() => {
-      setTiempoRestanteSegundos(prev => {
-        if (prev <= 1) {
-          clearInterval(interval);
-          rendirExamenCurso();
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-
-    return () => clearInterval(interval);
-  }, [pasoModalExamen, cargandoPreguntasExamen, guardandoExamen]);
-
-  const formatearTiempoDisponible = (segundos: number) => {
-    const m = Math.floor(segundos / 60);
-    const s = segundos % 60;
-    return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
-  };
-
-  const scrollExamenArriba = () => {
-    const cuerpo = document.getElementById('examen-cuerpo-scroll');
-    if (cuerpo) {
-      cuerpo.scrollTo({ top: 0, behavior: 'smooth' });
-    }
-    const zona = document.getElementById('zona-reproductor-principal');
-    if (zona) {
-      zona.scrollTo({ top: 0, behavior: 'smooth' });
-      if (zona.parentElement) {
-        zona.parentElement.scrollTo({ top: 0, behavior: 'smooth' });
-      }
-    }
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
-  // Abrir vista previa de indicaciones del examen
-  const abrirModalExamen = async () => {
-    if (configExamenActivo && configExamenActivo.aplica_examen === false) {
-      return;
-    }
-    if (notaCurso !== undefined) {
-      const permitidos = configExamenActivo?.intentos_permitidos ?? 1;
-      if (permitidos <= 1) {
-        abrirVerIntento();
-        return;
-      }
-    }
-
-    setExamenActivoModal(true);
-    setPasoModalExamen('indicaciones');
-    setRespuestasExamenDinamicas({});
-    setPreguntasExamenDinamicas([]);
-    setResultadoExamen(null);
-    setTiempoRegistroExamen({ inicio: null, fin: null });
-    setDetallesCalificacionExamen(null);
-    setMostrarRetroalimentacion(false);
-    fechaInicioExamenRef.current = null;
-    setTiempoRestanteSegundos((configExamenActivo?.tiempo_minutos || 30) * 60);
-    scrollExamenArriba();
-
-    try {
-      setCargandoConfigExamen(!configExamenActivo);
-      const res = await fetch(
-        `/api/dashboard/examenes?codigoDiplomado=${encodeURIComponent(codigoCursoActual)}&modulo=${encodeURIComponent('Examen del Curso')}&dni=${encodeURIComponent(dniAlumno || '71234567')}&accion=ver_intento`
-      );
-      const data = await res.json();
-      if (data.config) {
-        setConfigExamenActivo(data.config);
-        const minutos = data.config.tiempo_minutos || 30;
-        setTiempoRestanteSegundos(minutos * 60);
-      }
-      const permitidos = data.intentosPermitidos ?? data.config?.intentos_permitidos ?? 1;
-      const realizados = data.intentosRealizados ?? (data.intento ? 1 : 0);
-      if (data.intento && realizados >= permitidos) {
-        const notaGuardada = Number(data.intento.nota ?? 0);
-        setNotaCurso(notaGuardada);
-        if (data.intento.detalles_examen) {
-          setDetallesCalificacionExamen(data.intento.detalles_examen);
-        }
-        setTiempoRegistroExamen({
-          inicio: data.intento.fecha_inicio || null,
-          fin: data.intento.fecha_fin || data.intento.updated_at || null
-        });
-        setResultadoExamen({
-          nota: notaGuardada,
-          aprobado: notaGuardada >= (data.config?.nota_minima ?? 12)
-        });
-        setMostrarRetroalimentacion(false);
-        setPasoModalExamen('ver_intento');
-      }
-    } catch (err) {
-      console.error('Error al cargar configuración de examen del curso:', err);
-    } finally {
-      setCargandoConfigExamen(false);
-    }
-  };
-
-  // Iniciar cuestionario: mantiene la barra superior y carga las preguntas en la segunda parte
-  const comenzarExamenCurso = async () => {
-    setPasoModalExamen('cuestionario');
-    setRespuestasExamenDinamicas({});
-    setPreguntasExamenDinamicas([]);
-    setErrorCargaExamen(null);
-    setMostrarRetroalimentacion(false);
-    setCargandoPreguntasExamen(true);
-    fechaInicioExamenRef.current = new Date().toISOString();
-    setTiempoRestanteSegundos((configExamenActivo?.tiempo_minutos || 30) * 60);
-    scrollExamenArriba();
-
-    try {
-      const res = await fetch(
-        `/api/dashboard/examenes?codigoDiplomado=${encodeURIComponent(codigoCursoActual)}&modulo=${encodeURIComponent('Examen del Curso')}&dni=${encodeURIComponent(dniAlumno || '71234567')}`
-      );
-      const data = await res.json();
-      if (data.config) {
-        setConfigExamenActivo(data.config);
-        const minutos = data.config.tiempo_minutos || 30;
-        setTiempoRestanteSegundos(minutos * 60);
-      }
-      if (data.intentoAgotado && data.intento) {
-        const notaGuardada = Number(data.intento.nota ?? 0);
-        setNotaCurso(notaGuardada);
-        setDetallesCalificacionExamen(data.intento.detalles_examen || null);
-        setTiempoRegistroExamen({
-          inicio: data.intento.fecha_inicio || null,
-          fin: data.intento.fecha_fin || data.intento.updated_at || null
-        });
-        setResultadoExamen({
-          nota: notaGuardada,
-          aprobado: notaGuardada >= (data.config?.nota_minima ?? configExamenActivo?.nota_minima ?? 12)
-        });
-        setMostrarRetroalimentacion(false);
-        setPasoModalExamen('ver_intento');
-        return;
-      }
-      if (data.aplica_examen === false || data.config?.aplica_examen === false) {
-        setPreguntasExamenDinamicas([]);
-        return;
-      }
-      if (!res.ok || !data.success) {
-        setErrorCargaExamen(data?.error || 'No se pudo cargar el examen. Verifica tu sesión e intenta nuevamente.');
-        setPreguntasExamenDinamicas([]);
-      } else if (data.preguntas && data.preguntas.length > 0) {
-        fechaInicioExamenRef.current = new Date().toISOString();
-        setPreguntasExamenDinamicas(data.preguntas);
-      } else {
-        setPreguntasExamenDinamicas([]);
-      }
-    } catch (err) {
-      console.error('Error al cargar preguntas de examen del curso:', err);
-      setErrorCargaExamen('Error de conexión al cargar el examen. Intenta nuevamente.');
-      setPreguntasExamenDinamicas([]);
-    } finally {
-      setCargandoPreguntasExamen(false);
-    }
-  };
-
-  // Ver Intento Previo de Examen
-  const abrirVerIntento = async () => {
-    setExamenActivoModal(true);
-    setPasoModalExamen('ver_intento');
-    setMostrarRetroalimentacion(false);
-    const nota = notaCurso || 0;
-    const notaMinima = configExamenActivo?.nota_minima ?? 12;
-    setResultadoExamen({ nota, aprobado: nota >= notaMinima });
-    scrollExamenArriba();
-
-    if (!detallesCalificacionExamen || detallesCalificacionExamen.length === 0 || !tiempoRegistroExamen.fin) {
-      try {
-        setCargandoRetroalimentacion(true);
-        const res = await fetch(`/api/dashboard/examenes?codigoDiplomado=${encodeURIComponent(codigoCursoActual)}&modulo=${encodeURIComponent('Examen del Curso')}&dni=${encodeURIComponent(dniAlumno)}&accion=ver_intento`);
-        const data = await res.json();
-        if (data.config) {
-          setConfigExamenActivo(data.config);
-          setResultadoExamen({ nota, aprobado: nota >= (data.config.nota_minima ?? 12) });
-        }
-        if (data.intento && data.intento.nota !== undefined && data.intento.nota !== null) {
-          const n = Number(data.intento.nota);
-          setNotaCurso(n);
-          setResultadoExamen({ nota: n, aprobado: n >= (data.config?.nota_minima ?? notaMinima) });
-        }
-        if (data.intento) {
-          setTiempoRegistroExamen({
-            inicio: data.intento.fecha_inicio || null,
-            fin: data.intento.fecha_fin || data.intento.updated_at || null
-          });
-        }
-        if (data.success && data.intento?.detalles_examen) {
-          setDetallesCalificacionExamen(data.intento.detalles_examen);
-        }
-      } catch (e) {
-        console.warn('No se pudo recuperar intento previo de notas_modulos:', e);
-      } finally {
-        setCargandoRetroalimentacion(false);
-      }
-    }
-  };
-
-  const seleccionarOpcionDinamica = (preguntaId: string, indice: number, esMultiple: boolean) => {
-    setRespuestasExamenDinamicas(prevMap => {
-      const actual = prevMap[preguntaId] || [];
-      if (esMultiple) {
-        const yaExiste = actual.includes(indice);
-        const siguiente = yaExiste ? actual.filter(i => i !== indice) : [...actual, indice];
-        return { ...prevMap, [preguntaId]: siguiente };
-      } else {
-        return { ...prevMap, [preguntaId]: [indice] };
-      }
-    });
-  };
-
-  // Entregar y calificar el examen (sin restricción de preguntas obligatorias)
-  const rendirExamenCurso = async () => {
-    try {
-      setGuardandoExamen(true);
-      const preguntasActuales = preguntasExamenRef.current;
-      const respuestasActuales = respuestasExamenRef.current;
-      const respuestasCompletas: Record<string, number[]> = {};
-      preguntasActuales.forEach(p => {
-        respuestasCompletas[p.id] = respuestasActuales[p.id] || [];
-      });
-
-      const res = await fetch('/api/dashboard/examenes', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          codigoDiplomado: codigoCursoActual,
-          modulo: 'Examen del Curso',
-          dni: dniAlumno,
-          fechaInicio: fechaInicioExamenRef.current,
-          respuestasUsuario: Object.keys(respuestasCompletas).length > 0 ? respuestasCompletas : respuestasActuales
-        })
-      });
-
-      const data = await res.json();
-      if (data.intentoAgotado && data.intento) {
-        const notaGuardada = Number(data.intento.nota ?? 0);
-        setNotaCurso(notaGuardada);
-        setDetallesCalificacionExamen(data.intento.detalles_examen || null);
-        setTiempoRegistroExamen({
-          inicio: data.intento.fecha_inicio || null,
-          fin: data.intento.fecha_fin || data.intento.updated_at || null
-        });
-        setResultadoExamen({
-          nota: notaGuardada,
-          aprobado: notaGuardada >= (configExamenActivo?.nota_minima ?? 12)
-        });
-        setMostrarRetroalimentacion(false);
-        setPasoModalExamen('resultado');
-        scrollExamenArriba();
-        return;
-      }
-
-      if (data.success && data.resultado) {
-        const { nota, aprobado, detalles, fechaInicio, fechaFin } = data.resultado;
-        setNotaCurso(nota);
-        setResultadoExamen({ nota, aprobado });
-        setTiempoRegistroExamen({
-          inicio: fechaInicio || fechaInicioExamenRef.current || null,
-          fin: fechaFin || new Date().toISOString()
-        });
-        setDetallesCalificacionExamen(detalles || null);
-        setMostrarRetroalimentacion(false);
-        setPasoModalExamen('resultado');
-        scrollExamenArriba();
-
-        try {
-          await fetch('/api/dashboard/completar-leccion', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              cursoId: codigoCursoActual || cursoId,
-              cursoSlug: cursoId,
-              cursoTitulo: cursoEstructurado.titulo,
-              tipo: 'curso',
-              nota: Number(nota),
-              rendido: true,
-              completado: Boolean(aprobado),
-              dni: dniAlumno,
-              ...(aprobado ? { avancePorcentaje: 100 } : {})
-            })
-          });
-          invalidateClientCache('/api/dashboard/me');
-          invalidateClientCache('/api/admin/certificaciones');
-          invalidateClientCache();
-        } catch (err) {
-          console.error('Error sincronizando evaluación de curso con perfil:', err);
-        }
-      } else {
-        alert(data.error || 'Hubo un problema al calificar el examen. Intente nuevamente.');
-      }
-    } catch (e) {
-      console.error('Error al entregar examen:', e);
-      alert('Error de conexión al enviar tus respuestas.');
-    } finally {
-      setGuardandoExamen(false);
-    }
-  };
-
-  if (loading || !temaActual || !parteActiva) {
-    return <DashboardLoader />;
   }
 
-  const esTaller = cursoEstructurado.titulo.toUpperCase().includes('TALLER') || (cursoCatalogo?.tipo || '').toLowerCase().includes('taller');
+  return contenido;
+}
+
+
+type TabTipo = 'TODOS' | 'DIPLOMAS' | 'MODULARES' | 'CONVENIOS' | 'CURSOS_TALLERES';
+
+const TAB_SLUG_MAP: Record<TabTipo, string> = {
+  CURSOS_TALLERES: 'cursos',
+  MODULARES: 'modulares',
+  DIPLOMAS: 'diplomas',
+  CONVENIOS: 'convenios',
+  TODOS: 'todos',
+};
+
+function parseTabFromSlug(param?: string | null): TabTipo | null {
+  if (!param) return null;
+  const p = param.trim().toLowerCase();
+  if (p === 'cursos' || p === 'curso' || p === 'talleres' || p === 'taller' || p === 'cursos_talleres') {
+    return 'CURSOS_TALLERES';
+  }
+  if (p === 'modulares' || p === 'modular' || p === 'modulos' || p === 'modulo') {
+    return 'MODULARES';
+  }
+  if (p === 'diplomas' || p === 'diploma' || p === 'diplomados' || p === 'diplomado') {
+    return 'DIPLOMAS';
+  }
+  if (p === 'convenios' || p === 'convenio' || p === 'adicionales' || p === 'adicional') {
+    return 'CONVENIOS';
+  }
+  if (p === 'todos' || p === 'all') {
+    return 'TODOS';
+  }
+  return null;
+}
+
+function CertificadosContent() {
+  const { esOscuro } = useTheme();
+
+  // Perfil real del estudiante y estado de créditos/cuotas desde Supabase
+  const [loading, setLoading] = useState<boolean>(true);
+  const [perfilEstudiante, setPerfilEstudiante] = useState<any>(null);
+  const [pagosEstudiante, setPagosEstudiante] = useState<any[]>([]);
+  const [eduminCredits, setEduminCredits] = useState<any>(null);
+  const [modelosCertificados, setModelosCertificados] = useState<any[]>([]);
+  const [certificadosEmitidosDb, setCertificadosEmitidosDb] = useState<any[]>([]);
+  const [paquetesConfig, setPaquetesConfig] = useState<Record<string, any>>({});
+
+  useEffect(() => {
+    function procesarCertificadosPayload(data: any, modData: any, paqData: any, certData?: any) {
+      if (modData && Array.isArray(modData.modelos)) {
+        setModelosCertificados(modData.modelos);
+      }
+      if (paqData && paqData.paquetes) {
+        setPaquetesConfig(paqData.paquetes);
+      }
+      if (certData && Array.isArray(certData.certificaciones)) {
+        setCertificadosEmitidosDb(certData.certificaciones);
+      }
+      if (data) {
+        if (Array.isArray(data.pagos)) {
+          setPagosEstudiante(data.pagos);
+        }
+        if (data.eduminCredits) {
+          setEduminCredits(data.eduminCredits);
+        }
+        if (data.profile) {
+          setPerfilEstudiante(data.profile);
+          if (data.profile.diplomado_1) {
+            setDiplomadoSeleccionado(data.profile.diplomado_1);
+          }
+        }
+      }
+    }
+
+    // 1. Hidratación instantánea desde caché si existe (solo si los modelos también están en caché para evitar parpadeo)
+    const cachedMe = getClientCachedData('/api/dashboard/me');
+    const cachedModelos = getClientCachedData('/api/admin/certificaciones/modelos');
+    const cachedPaquetes = getClientCachedData('/api/admin/configuracion-paquetes');
+    const cachedDni = cachedMe?.profile?.dni_ce || cachedMe?.profile?.dni;
+    const cachedCerts = cachedDni ? getClientCachedData(`/api/admin/certificaciones?dni=${encodeURIComponent(cachedDni)}`) : null;
+
+    if (cachedMe && cachedModelos && Array.isArray(cachedModelos.modelos) && cachedModelos.modelos.length > 0) {
+      procesarCertificadosPayload(cachedMe, cachedModelos, cachedPaquetes, cachedCerts);
+      setLoading(false);
+    }
+
+    // 2. Revalidación en segundo plano (stale-while-revalidate)
+    const fetchMe = async () => {
+      try {
+        const [meData, modData, paqData] = await Promise.all([
+          fetchWithClientCache('/api/dashboard/me', { forceRefresh: true }),
+          fetchWithClientCache('/api/admin/certificaciones/modelos', { forceRefresh: true }).catch(() => null),
+          fetchWithClientCache('/api/admin/configuracion-paquetes').catch(() => null)
+        ]);
+
+        let certData: any = null;
+        const dni = meData?.profile?.dni_ce || meData?.profile?.dni;
+        if (dni) {
+          try {
+            certData = await fetchWithClientCache(`/api/admin/certificaciones?dni=${encodeURIComponent(dni)}`, { forceRefresh: true }).catch(() => null);
+          } catch {
+            // Continuar con datos del perfil
+          }
+        }
+
+        procesarCertificadosPayload(meData, modData, paqData, certData);
+      } catch (e) {
+        console.error('Error fetching student profile for certificates:', e);
+      } finally {
+        setLoading(false);
+      }
+    };
+    fetchMe();
+  }, []);
+
+  const searchParams = useSearchParams();
+  const tabParam = searchParams.get('tab');
+  const tabFromUrl = useMemo(() => parseTabFromSlug(tabParam), [tabParam]);
+
+  // Navegación por pestañas (Tabs Navigation)
+  const [tabActiva, setTabActiva] = useState<TabTipo>(() => tabFromUrl || 'CURSOS_TALLERES');
+  const tabInicialAplicadaRef = useRef(Boolean(tabFromUrl));
+
+  useEffect(() => {
+    if (tabFromUrl) {
+      setTabActiva(tabFromUrl);
+      tabInicialAplicadaRef.current = true;
+    }
+  }, [tabFromUrl]);
+
+  const cambiarTab = (nuevaTab: TabTipo) => {
+    setTabActiva(nuevaTab);
+    if (typeof window !== 'undefined') {
+      const slug = TAB_SLUG_MAP[nuevaTab] || 'todos';
+      const url = new URL(window.location.href);
+      url.searchParams.set('tab', slug);
+      window.history.replaceState(null, '', url.toString());
+    }
+  };
+
+  // Control de despliegue de acordeón por diplomado en Certificados Modulares
+  const [modularesAbiertos, setModularesAbiertos] = useState<Record<string, boolean>>({});
+
+  const toggleModularesDiplomado = (diplomadoNombre: string) => {
+    setModularesAbiertos(prev => ({
+      ...prev,
+      [diplomadoNombre]: prev[diplomadoNombre] === false ? true : false
+    }));
+  };
+
+  // Estados de modal de convenios (CIP / MIAMI)
+  const [modalAbierto, setModalAbierto] = useState(false);
+  const [tipoCertificacion, setTipoCertificacion] = useState<'CIP' | 'MIAMI'>('CIP');
+  const [terminosAceptados, setTerminosAceptados] = useState(false);
+  const [solicitudEnviada, setSolicitudEnviada] = useState(false);
+
+  // Estados de Vista Previa de Certificado
+  const [modalVistaPrevia, setModalVistaPrevia] = useState<{
+    abierto: boolean;
+    id?: string;
+    titulo: string;
+    subtitulo: string;
+    categoria?: string;
+    fecha: string;
+    codigo: string;
+    horas?: string;
+    modelo_id?: string;
+    nota?: number;
+    tipo: 'Diplomado' | 'Modular' | 'Curso' | 'Taller';
+  } | null>(null);
+
+  const [copiadoLink, setCopiadoLink] = useState(false);
+
+  // Resolución dinámica de superplantilla/modelo para vista previa o descarga directa
+  const resolverModeloParaCertificado = useMemo(() => {
+    return (certParams: {
+      tipo: 'Diplomado' | 'Modular' | 'Curso' | 'Taller';
+      titulo: string;
+      codigo?: string;
+      horas?: string;
+      modelo_id?: string;
+    }) => {
+      const tipoEsperado = certParams.tipo === 'Diplomado'
+        ? 'DIPLOMA'
+        : certParams.tipo === 'Modular'
+          ? 'MODULAR'
+          : (certParams.tipo === 'Taller' ? 'TALLER' : 'CURSO');
+
+      // 1. Buscar coincidencia en BD de certificados emitidos
+      let certDb: any = null;
+      if (certificadosEmitidosDb.length > 0) {
+        certDb = certificadosEmitidosDb.find((c: any) => {
+          if (certParams.codigo && c.codigo_verificacion === certParams.codigo) return true;
+          if (certParams.tipo === 'Modular') {
+            return c.tipo === 'MODULAR' && (
+              c.modulo_titulo?.toLowerCase().includes(certParams.titulo.toLowerCase()) ||
+              certParams.titulo.toLowerCase().includes(c.modulo_titulo?.toLowerCase() || '')
+            );
+          }
+          if (c.tipo === tipoEsperado || (tipoEsperado === 'CURSO' && c.tipo === 'TALLER') || (tipoEsperado === 'TALLER' && c.tipo === 'CURSO')) {
+            return sonProgramasEquivalentes(c.programa_titulo, certParams.titulo);
+          }
+          return false;
+        });
+      }
+
+      // 2. Prioridad ABSOLUTA: Buscar si existe un modelo de producto específico asignado
+      const snap = certDb?.plantilla_snapshot || null;
+      const limpiar = (s: string) => (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+      const titNorm = limpiar(certParams.titulo);
+      const codNorm = (certParams.codigo || '').trim().toUpperCase();
+
+      let modeloSuperplantilla = (modelosCertificados || []).find((m: any) => {
+        if (String(m.tipo).toUpperCase() !== tipoEsperado || m.asignacionAlcance !== 'PRODUCTO_ESPECIFICO') return false;
+        if (codNorm && (
+          m.recursoAsignadoCodigo?.toUpperCase() === codNorm ||
+          m.recursoAsignadoId?.toUpperCase() === codNorm
+        )) return true;
+        if (m.recursoAsignadoNombre) {
+          const nomNorm = limpiar(m.recursoAsignadoNombre);
+          if (nomNorm && titNorm && (titNorm.includes(nomNorm) || nomNorm.includes(titNorm) || sonProgramasEquivalentes(m.recursoAsignadoNombre, certParams.titulo))) return true;
+        }
+        if (m.nombre) {
+          const modNomNorm = limpiar(m.nombre);
+          if (modNomNorm && titNorm && (titNorm.includes(modNomNorm) || modNomNorm.includes(titNorm) || sonProgramasEquivalentes(m.nombre, certParams.titulo))) return true;
+        }
+        return false;
+      });
+
+      // 3. Si no hay modelo específico, buscar por snapshot congelado de BD o modelo_id explícito
+      if (!modeloSuperplantilla) {
+        const modeloIdBuscado = snap?.modelo_id || certDb?.modelo_id || certParams.modelo_id;
+        if (modeloIdBuscado) {
+          modeloSuperplantilla = (modelosCertificados || []).find((m: any) => m.id === modeloIdBuscado);
+        }
+      }
+
+      // 4. Superplantilla global del tipo correspondiente
+      if (!modeloSuperplantilla && modelosCertificados && modelosCertificados.length > 0) {
+        // A. Superplantilla global predeterminada
+        modeloSuperplantilla = modelosCertificados.find((m: any) =>
+          String(m.tipo).toUpperCase() === tipoEsperado &&
+          (m.asignacionAlcance === 'SUPERPLANTILLA_GLOBAL' || m.esPredeterminado)
+        );
+
+        // Si es Taller y no hay específico, usar CURSO global
+        if (!modeloSuperplantilla && tipoEsperado === 'TALLER') {
+          modeloSuperplantilla = modelosCertificados.find((m: any) =>
+            String(m.tipo).toUpperCase() === 'CURSO' &&
+            (m.asignacionAlcance === 'SUPERPLANTILLA_GLOBAL' || m.esPredeterminado)
+          );
+        }
+
+        if (!modeloSuperplantilla) {
+          modeloSuperplantilla = modelosCertificados.find((m: any) => String(m.tipo).toUpperCase() === tipoEsperado);
+        }
+      }
+
+      // 3. Preservar el snapshot congelado con el que se emitió el certificado;
+      //    si el snapshot es incompleto (fallback antiguo sin coordenadas), usar la superplantilla actual.
+      const esSnapshotIncompleto = Boolean(
+        snap &&
+        !snap.disenoCoordenadas &&
+        typeof snap.imagenFondoUrl === 'string' &&
+        snap.imagenFondoUrl.startsWith('/assets/certificates/')
+      );
+      const snapEfectivo = esSnapshotIncompleto ? null : snap;
+
+      const orientacionDefecto = (tipoEsperado === 'CURSO' || tipoEsperado === 'TALLER') ? 'vertical' : 'horizontal';
+      const orientacionFinal = snapEfectivo?.orientacion || modeloSuperplantilla?.orientacion || orientacionDefecto;
+      const fondoFinal = snapEfectivo?.imagenFondoUrl || modeloSuperplantilla?.imagenFondoUrl || null;
+
+      const coordsFinal = snapEfectivo?.disenoCoordenadas || modeloSuperplantilla?.disenoCoordenadas || null;
+      const incluyeQrFinal = coordsFinal?.qr?.visible !== undefined
+        ? Boolean(coordsFinal.qr.visible)
+        : (snapEfectivo?.incluyeQr !== undefined ? snapEfectivo.incluyeQr !== false : (modeloSuperplantilla?.incluyeQr !== false));
+
+      return {
+        ...(modeloSuperplantilla || {}),
+        ...(snapEfectivo || {}),
+        estudiante_nombre: certDb?.estudiante_nombre || null,
+        codigo_verificacion: certDb?.codigo_verificacion || null,
+        programa_titulo: certDb?.programa_titulo || null,
+        orientacion: orientacionFinal,
+        imagenFondoUrl: fondoFinal,
+        disenoCoordenadas: coordsFinal,
+        incluyeQr: incluyeQrFinal,
+        horas: certParams.horas || certDb?.horas_lectivas || snapEfectivo?.horas || modeloSuperplantilla?.horas
+      };
+    };
+  }, [modelosCertificados, certificadosEmitidosDb]);
+
+  const modeloActivo = useMemo(() => {
+    if (!modalVistaPrevia) return null;
+    return resolverModeloParaCertificado(modalVistaPrevia);
+  }, [modalVistaPrevia, resolverModeloParaCertificado]);
+
+  // Nombre completo del estudiante desde Supabase
+  const nombreEstudianteCompleto = perfilEstudiante
+    ? `${perfilEstudiante.nombres || ''} ${perfilEstudiante.apellidos || ''}`.trim()
+    : 'Estudiante EDUMIN';
+
+  const paqueteUsuario = perfilEstudiante?.paquete_adquirido || '';
+  const configPaqueteEstudiante = paqueteUsuario
+    ? (paquetesConfig[String(paqueteUsuario).toUpperCase()] || null)
+    : null;
+  const tieneActividadAcademica = Boolean(
+    perfilEstudiante &&
+    (
+      (perfilEstudiante.cupos_creditos?.diplomados?.asignados ?? 0) > 0 ||
+      (perfilEstudiante.cupos_creditos?.cursos?.asignados ?? 0) > 0 ||
+      parseDiplomadosFromProfile(perfilEstudiante).length > 0 ||
+      parseCursosFromProfile(perfilEstudiante).length > 0
+    )
+  );
+  const incluyeCipEstudiante = Boolean(configPaqueteEstudiante?.certCip) && tieneActividadAcademica;
+  const incluyeMiamiEstudiante = Boolean(configPaqueteEstudiante?.certInternacional) && tieneActividadAcademica;
+  const incluyeDreambuilderEstudiante = Boolean(configPaqueteEstudiante?.dreambuilder) && tieneActividadAcademica;
+  const totalCertificadosAdicionales =
+    (incluyeCipEstudiante ? 1 : 0) +
+    (incluyeMiamiEstudiante ? 1 : 0) +
+    (incluyeDreambuilderEstudiante ? 1 : 0);
+  const dreambuilderUrl = process.env.NEXT_PUBLIC_DREAMBUILDER_URL ?? "https://dreambuilder.bluedrop.io/client/dreambuilder/?cl=program&lang=es";
+
+  // Reglas financieras centralizadas para emisión de certificados (cuotas pagadas vs saldo pendiente)
+  const reglasCertificados = useMemo(() => {
+    return evaluarReglasCertificados({
+      cuotasPagadas: eduminCredits?.cuotasPagadas ?? perfilEstudiante?.cuotas_pagadas ?? 0,
+      cuotasTotales: eduminCredits?.cuotasTotales ?? perfilEstudiante?.cuotas_totales ?? 3,
+      tipoPago: perfilEstudiante?.tipo_pago,
+      esContado: eduminCredits?.esContado
+    });
+  }, [perfilEstudiante, eduminCredits]);
+
+  // Verifica si el crédito asociado a un diplomado específico ya está 100% pagado
+  const estaDiplomadoPagadoEnCreditos = (tituloDiplomado?: string | null): boolean => {
+    if (reglasCertificados.sinRestriccionPago) return true;
+    const creditos = (pagosEstudiante || []).filter((p: any) => p && !p.is_cargo_extra);
+    if (creditos.length === 0 || !tituloDiplomado) return reglasCertificados.sinRestriccionPago;
+
+    const credAsociado = creditos.find(
+      (p: any) => p.programa && sonProgramasEquivalentes(p.programa, tituloDiplomado)
+    );
+    if (!credAsociado) return reglasCertificados.sinRestriccionPago;
+
+    const tieneCuotaPendiente = Array.isArray(credAsociado.cuotas)
+      ? credAsociado.cuotas.some((c: string) => c !== 'no corresponde' && Number(c) === 0)
+      : false;
+    return Number(credAsociado.total_deuda || 0) <= 0 && !tieneCuotaPendiente;
+  };
+
+  // 1. DIPLOMAS GENERALES DINÁMICOS DESDE SUPABASE (prioridad: habilitados > bloqueados por cuota > en progreso)
+  const diplomadosProgreso = useMemo(() => {
+    if (!perfilEstudiante) return [];
+
+    const rawDiplomados = parseDiplomadosFromProfile(perfilEstudiante);
+    const mapeados = rawDiplomados.map((d: any, idx: number) => {
+      const modulos = d.modulos || [];
+      const evalModulos: { aprobado: boolean; nota: number }[] = modulos.map((m: any, mIdx: number) =>
+        esModuloAprobadoParaCertificado(d, m, mIdx)
+      );
+      const modulosAprobadosEval = evalModulos.filter((e) => e.aprobado);
+      const modularesAprobados = modulosAprobadosEval.length;
+      const modularesTotales = Math.max(3, modulos.length || 3);
+      const sumaNotas = modulosAprobadosEval.reduce((sum, e) => sum + e.nota, 0);
+      const promedio = modularesAprobados > 0 ? Number((sumaNotas / modularesAprobados).toFixed(1)) : 0;
+
+      // Buscar si ya tiene certificado oficial de diploma en DB (búsqueda flexible por título equivalente)
+      const certDbDip = certificadosEmitidosDb.find(c => c.tipo === 'DIPLOMA' && sonProgramasEquivalentes(c.programa_titulo, d.titulo));
+
+      // REGLA ACADÉMICA + FINANCIERA:
+      // 1) Aprobar todos los módulos del diplomado
+      // 2) Tener el crédito asociado al diplomado 100% pagado (sin deuda pendiente)
+      const aprobadoAcademico = modularesAprobados >= modularesTotales || Boolean(certDbDip);
+      const programaSinRestriccion = estaDiplomadoPagadoEnCreditos(d.titulo);
+      const bloqueadoPorCuota = aprobadoAcademico && !programaSinRestriccion;
+      const completado = aprobadoAcademico && programaSinRestriccion;
+
+      return {
+        id: d.id || d.slug || `dip-${idx + 1}`,
+        titulo: limpiarTituloDiplomado(certDbDip?.programa_titulo || d.titulo || 'Diplomado'),
+        modularesAprobados,
+        modularesTotales,
+        promedio: certDbDip?.nota_final !== undefined && certDbDip.nota_final !== null ? Number(certDbDip.nota_final) : (d.promedio || promedio),
+        aprobadoAcademico,
+        bloqueadoPorCuota,
+        completado,
+        horas: certDbDip?.horas_lectivas || d.horas || '325 horas académicas y 13 créditos académicos',
+        modelo_id: certDbDip?.plantilla_snapshot?.modelo_id || (d as any).modelo_id || 'mod-avanza-dip',
+        fecha: certDbDip?.fecha_emision ? String(certDbDip.fecha_emision) : (d.fecha || '15/03/2026'),
+        codigo: certDbDip?.codigo_verificacion || d.codigo || `EDUMIN-DIP-${perfilEstudiante.dni_ce || '71234567'}-${(d.id || 'DIP').substring(0, 3).toUpperCase()}`,
+        plantilla_snapshot: certDbDip?.plantilla_snapshot || null
+      };
+    });
+
+    // B. Añadir cualquier diploma oficial emitido en BD que no estuviera ya en el listado
+    certificadosEmitidosDb.forEach((cd: any, idx: number) => {
+      if (cd.tipo === 'DIPLOMA' && !mapeados.some((m: any) => m.codigo === cd.codigo_verificacion || sonProgramasEquivalentes(m.titulo, cd.programa_titulo))) {
+        const programaSinRestriccion = estaDiplomadoPagadoEnCreditos(cd.programa_titulo);
+        mapeados.push({
+          id: cd.id || `db-dip-${idx + 1}`,
+          titulo: limpiarTituloDiplomado(cd.programa_titulo || 'Diplomado'),
+          modularesAprobados: 3,
+          modularesTotales: 3,
+          promedio: cd.nota_final !== undefined && cd.nota_final !== null ? Number(cd.nota_final) : 18,
+          aprobadoAcademico: true,
+          bloqueadoPorCuota: !programaSinRestriccion,
+          completado: programaSinRestriccion,
+          horas: cd.horas_lectivas || '325 horas académicas y 13 créditos académicos',
+          modelo_id: cd.plantilla_snapshot?.modelo_id || 'mod-avanza-dip',
+          fecha: cd.fecha_emision ? String(cd.fecha_emision) : '15/03/2026',
+          codigo: cd.codigo_verificacion,
+          plantilla_snapshot: cd.plantilla_snapshot || null
+        });
+      }
+    });
+
+    const prioridadPeso = (d: any) => (d.completado ? 0 : d.bloqueadoPorCuota ? 1 : 2);
+    return [...mapeados].sort((a, b) => prioridadPeso(a) - prioridadPeso(b));
+  }, [perfilEstudiante, certificadosEmitidosDb, pagosEstudiante, reglasCertificados.sinRestriccionPago]);
+
+  // 2. CERTIFICADOS MODULARES DINÁMICOS DESDE SUPABASE
+  // Regla global: 1ra cuota = 1er modular aprobado, 2da cuota = 2do modular aprobado, ..., sin deuda = todos.
+  const certificadosModulares = useMemo(() => {
+    if (!perfilEstudiante) return [];
+    if (configPaqueteEstudiante?.incluyeModulares === false) return [];
+
+    const rawDiplomados = parseDiplomadosFromProfile(perfilEstudiante);
+    const acumulados: any[] = [];
+    const codigosVistos = new Set<string>();
+    let counter = 1;
+
+    const normalizarProgKey = (titulo?: string) =>
+      String(titulo || '')
+        .toLowerCase()
+        .replace(/^diplomado\s+(?:de\s+alta\s+especializaci[oó]n\s+)?en\s+/i, '')
+        .trim();
+
+    // A. Módulos aprobados del perfil del estudiante
+    rawDiplomados.forEach((d: any, dIdx: number) => {
+      (d.modulos || []).forEach((m: any, mIdx: number) => {
+        const evalMod = esModuloAprobadoParaCertificado(d, m, mIdx);
+        if (evalMod.aprobado) {
+          const codModStd = m.codigo || `MÓDULO ${(mIdx + 1).toString().padStart(2, '0')}`;
+          const modNombre = m.nombre ? `${codModStd}: ${m.nombre}` : codModStd;
+          const cod = m.codigo_cert || `EDUMIN-MOD-${perfilEstudiante.dni_ce || '71234567'}-${counter}`;
+
+          const certDb = certificadosEmitidosDb.find(c =>
+            c.codigo_verificacion === cod ||
+            (c.tipo === 'MODULAR' && (
+              c.modulo_titulo?.toLowerCase().includes((m.nombre || '').toLowerCase()) ||
+              (m.nombre && (m.nombre || '').toLowerCase().includes(c.modulo_titulo?.toLowerCase() || ''))
+            ))
+          );
+
+          const codFinal = certDb?.codigo_verificacion || cod;
+          codigosVistos.add(codFinal);
+          if (m.nombre) codigosVistos.add(`${normalizarProgKey(d.titulo)}::${m.nombre.toLowerCase().trim()}`);
+
+          const fechaOrdenRaw =
+            (m as any).fecha_examen ||
+            certDb?.created_at ||
+            certDb?.fecha_emision ||
+            m.fecha ||
+            null;
+
+          acumulados.push({
+            id: counter++,
+            diplomadoIdx: dIdx,
+            moduloIdx: mIdx,
+            modulo: modNombre,
+            moduloNombreSolo: m.nombre || m.codigo || `MÓDULO ${(mIdx + 1).toString().padStart(2, '0')}`,
+            diplomado: limpiarTituloDiplomado(d.titulo),
+            nota: certDb?.nota_final !== undefined && certDb.nota_final !== null ? Number(certDb.nota_final) : evalMod.nota,
+            horas: certDb?.horas_lectivas || m.horas || formatearHorasModulo(mIdx, d.modulos.length, (d as any).horas || 325),
+            modelo_id: certDb?.plantilla_snapshot?.modelo_id || (m as any).modelo_id || 'mod-avanza-mod',
+            fecha: certDb?.fecha_emision ? String(certDb.fecha_emision) : (m.fecha || '15/01/2026'),
+            fechaOrdenMs: parseFechaCertificadoMs(fechaOrdenRaw),
+            codigo: codFinal
+          });
+        }
+      });
+    });
+
+    // B. Añadir cualquier certificación modular oficial emitida en BD que no estuviera ya listada
+    certificadosEmitidosDb.forEach((c: any) => {
+      const claveModDb = `${normalizarProgKey(c.programa_titulo)}::${String(c.modulo_titulo || '').toLowerCase().trim()}`;
+      if (c.tipo === 'MODULAR' && !codigosVistos.has(c.codigo_verificacion) && !codigosVistos.has(claveModDb)) {
+        codigosVistos.add(c.codigo_verificacion);
+        acumulados.push({
+          id: counter++,
+          diplomadoIdx: 99,
+          moduloIdx: counter,
+          modulo: /^M[ÓO]DULO\b/i.test(c.modulo_titulo || '') ? c.modulo_titulo : `MÓDULO: ${c.modulo_titulo}`,
+          moduloNombreSolo: c.modulo_titulo,
+          diplomado: limpiarTituloDiplomado(c.programa_titulo),
+          nota: Number(c.nota_final) || 16,
+          horas: c.horas_lectivas || '108 horas académicas',
+          modelo_id: c.plantilla_snapshot?.modelo_id || 'mod-avanza-mod',
+          fecha: c.fecha_emision ? String(c.fecha_emision) : '15/01/2026',
+          fechaOrdenMs: parseFechaCertificadoMs(c.created_at || c.fecha_emision),
+          codigo: c.codigo_verificacion
+        });
+      }
+    });
+
+    // Orden cronológico real (el 1er módulo terminado obtiene prioridad en cuota 1, 2do en cuota 2, etc.)
+    const ordenadosPorFinalizacion = [...acumulados].sort((a, b) => {
+      const msA = a.fechaOrdenMs ?? 0;
+      const msB = b.fechaOrdenMs ?? 0;
+      if (msA !== msB) return msA - msB;
+      if (a.diplomadoIdx !== b.diplomadoIdx) return a.diplomadoIdx - b.diplomadoIdx;
+      return a.moduloIdx - b.moduloIdx;
+    });
+
+    return ordenadosPorFinalizacion.map((item, rank) => {
+      const habilitadoPorCuota =
+        estaDiplomadoPagadoEnCreditos(item.diplomado) || rank < reglasCertificados.limiteModularesPorCuota;
+      return {
+        ...item,
+        ordenDesbloqueo: rank + 1,
+        cuotaRequerida: rank + 1,
+        bloqueadoPorCuota: !habilitadoPorCuota
+      };
+    });
+  }, [perfilEstudiante, certificadosEmitidosDb, pagosEstudiante, reglasCertificados.sinRestriccionPago, reglasCertificados.limiteModularesPorCuota, configPaqueteEstudiante?.incluyeModulares]);
+
+  // Agrupación de modulares por diplomado: habilitados primero, luego bloqueados por cuota y orden del temario
+  const modularesPorDiplomado = useMemo(() => {
+    const grouped = certificadosModulares.reduce((acc: Record<string, any[]>, cert: any) => {
+      if (!acc[cert.diplomado]) {
+        acc[cert.diplomado] = [];
+      }
+      acc[cert.diplomado].push(cert);
+      return acc;
+    }, {});
+    Object.values(grouped).forEach((lista) => {
+      lista.sort((a, b) => {
+        const pA = a.bloqueadoPorCuota ? 1 : 0;
+        const pB = b.bloqueadoPorCuota ? 1 : 0;
+        if (pA !== pB) return pA - pB;
+        return (a.moduloIdx ?? 0) - (b.moduloIdx ?? 0);
+      });
+    });
+    return grouped;
+  }, [certificadosModulares]);
+
+  // 3. CERTIFICADOS DE CURSOS Y TALLERES DINÁMICOS DESDE SUPABASE
+  // Talleres de regalo: se habilitan al completarlos en cualquier momento sin bloqueo por cuotas.
+  const certificadosCursos = useMemo(() => {
+    if (!perfilEstudiante) return [];
+
+    const rawCursos = parseCursosFromProfile(perfilEstudiante);
+    const result: any[] = [];
+    const codigosVistos = new Set<string>();
+
+    const normalizarHorasTexto = (val: any, fallback: string) => {
+      if (val === undefined || val === null || val === '') return fallback;
+      const str = String(val).trim();
+      if (/horas|hrs/i.test(str)) return str;
+      return `${str} horas académicas`;
+    };
+
+    rawCursos
+      .filter((c: any) => {
+        if (c.codigo_cert) return true;
+
+        const { aplicaExamen, notaMinima } = obtenerConfigNotaExamen(c.codigo || c.id);
+        const tieneNota = c.nota !== undefined && c.nota !== null && c.nota !== '';
+        const examenAprobado = tieneNota && Number(c.nota) >= notaMinima;
+
+        // Si aprobó el examen, califica directamente para su certificado
+        if (examenAprobado) return true;
+
+        // Si no aplica examen, requiere haber completado las lecciones
+        if (!aplicaExamen) {
+          return Boolean(c.completado) || Number(c.avance) >= 100;
+        }
+
+        // Si no aprobó el examen todavía, requiere avance 100% y aprobación
+        return (Boolean(c.completado) || Number(c.avance) >= 100) && examenAprobado;
+      })
+      .forEach((c: any, idx: number) => {
+        const certDb = certificadosEmitidosDb.find(cd =>
+          (c.codigo_cert && cd.codigo_verificacion === c.codigo_cert) ||
+          ((cd.tipo === 'CURSO' || cd.tipo === 'TALLER') && sonProgramasEquivalentes(cd.programa_titulo, c.titulo))
+        );
+
+        const esTaller = esCursoTaller(c) || certDb?.tipo === 'TALLER';
+
+        // Buscar modelo de producto específico directamente en el catálogo de modelos
+        const modeloEspecifico = (modelosCertificados || []).find((m: any) =>
+          m.asignacionAlcance === 'PRODUCTO_ESPECIFICO' &&
+          (m.tipo === (esTaller ? 'TALLER' : 'CURSO')) &&
+          (
+            (c.codigo && m.recursoAsignadoCodigo?.toUpperCase() === c.codigo.toUpperCase()) ||
+            (c.id && m.recursoAsignadoId?.toUpperCase() === c.id.toUpperCase()) ||
+            (c.titulo && m.recursoAsignadoNombre && sonProgramasEquivalentes(m.recursoAsignadoNombre, c.titulo)) ||
+            (c.titulo && m.nombre && sonProgramasEquivalentes(m.nombre, c.titulo))
+          )
+        );
+
+        // NUNCA usar c.codigo (el código del curso como CUR-IA) como código de verificación de certificado
+        const codFinal = certDb?.codigo_verificacion || c.codigo_cert || `EDUMIN-${c.codigo || 'CUR'}-${perfilEstudiante.dni_ce || '71234567'}`;
+
+        codigosVistos.add(codFinal);
+        if (c.titulo) codigosVistos.add(c.titulo.toLowerCase());
+
+        const rawHoras = certDb?.horas_lectivas || c.horas || c.duracion || modeloEspecifico?.horas;
+        const horasFinal = normalizarHorasTexto(rawHoras, esTaller ? '20 horas académicas' : '40 horas académicas');
+        const modeloIdFinal = certDb?.plantilla_snapshot?.modelo_id || modeloEspecifico?.id || (c as any).modelo_id || 'mod-226455';
+
+        result.push({
+          id: c.id || `cur-${idx + 1}`,
+          titulo: c.titulo,
+          tipo: (esTaller ? 'Taller' : 'Curso') as 'Curso' | 'Taller',
+          esRegalo: esTaller,
+          horas: horasFinal,
+          modelo_id: modeloIdFinal,
+          fecha: certDb?.fecha_emision ? String(certDb.fecha_emision) : (c.fecha || '18/02/2026'),
+          nota: typeof certDb?.nota_final === 'number' && certDb.nota_final > 0
+            ? Number(certDb.nota_final)
+            : (typeof c.nota === 'number' && c.nota > 0 ? Number(c.nota) : undefined),
+          codigo: codFinal,
+          bloqueadoPorCuota: false
+        });
+      });
+
+    // Añadir certificaciones de cursos o talleres emitidas en BD que no aparecían en el JSON
+    certificadosEmitidosDb.forEach((cd: any, idx: number) => {
+      if ((cd.tipo === 'CURSO' || cd.tipo === 'TALLER') && !codigosVistos.has(cd.codigo_verificacion) && !codigosVistos.has(cd.programa_titulo?.toLowerCase())) {
+        codigosVistos.add(cd.codigo_verificacion);
+        const esTaller = cd.tipo === 'TALLER' || cd.programa_titulo?.toUpperCase().includes('TALLER');
+        const modeloEspecifico = (modelosCertificados || []).find((m: any) =>
+          m.asignacionAlcance === 'PRODUCTO_ESPECIFICO' &&
+          (m.tipo === (esTaller ? 'TALLER' : 'CURSO')) &&
+          (
+            (cd.programa_titulo && m.recursoAsignadoNombre && sonProgramasEquivalentes(m.recursoAsignadoNombre, cd.programa_titulo)) ||
+            (cd.programa_titulo && m.nombre && sonProgramasEquivalentes(m.nombre, cd.programa_titulo))
+          )
+        );
+        result.push({
+          id: cd.id || `db-cur-${idx + 1}`,
+          titulo: cd.programa_titulo,
+          tipo: (esTaller ? 'Taller' : 'Curso') as 'Curso' | 'Taller',
+          esRegalo: esTaller,
+          horas: normalizarHorasTexto(cd.horas_lectivas || modeloEspecifico?.horas, esTaller ? '20 horas académicas' : '40 horas académicas'),
+          modelo_id: cd.plantilla_snapshot?.modelo_id || modeloEspecifico?.id || 'mod-226455',
+          fecha: cd.fecha_emision ? String(cd.fecha_emision) : '18/02/2026',
+          nota: typeof cd.nota_final === 'number' && cd.nota_final > 0 ? Number(cd.nota_final) : undefined,
+          codigo: cd.codigo_verificacion,
+          bloqueadoPorCuota: false
+        });
+      }
+    });
+
+    return result;
+  }, [perfilEstudiante, certificadosEmitidosDb]);
+
+  const descargarCertificadoDirecto = async (certParams: {
+    tipo: 'Diplomado' | 'Modular' | 'Curso' | 'Taller';
+    titulo: string;
+    subtitulo?: string;
+    horas?: string;
+    fecha: string;
+    codigo: string;
+    modelo_id?: string;
+  }) => {
+    try {
+      const modelo = resolverModeloParaCertificado(certParams);
+      const tipoPdf =
+        certParams.tipo === 'Diplomado'
+          ? 'DIPLOMA'
+          : certParams.tipo === 'Modular'
+            ? 'MODULAR'
+            : certParams.tipo === 'Taller'
+              ? 'TALLER'
+              : 'CURSO';
+      const defaultHoras =
+        certParams.tipo === 'Diplomado'
+          ? '325 horas académicas y 13 créditos académicos'
+          : certParams.tipo === 'Modular'
+            ? '108 horas académicas'
+            : '24 horas académicas';
+
+      const docDni = (perfilEstudiante?.dni_ce || perfilEstudiante?.dni || '').trim();
+      const sufijoDoc = docDni ? `_${docDni}` : '';
+      const cod = certParams.codigo || 'EDUMIN';
+
+      await descargarCertificadoA4Pdf(
+        {
+          tipo: tipoPdf,
+          estudiante: modelo.estudiante_nombre || nombreEstudianteCompleto || 'ESTUDIANTE EDUMIN',
+          programa: certParams.tipo === 'Modular' ? (certParams.subtitulo || certParams.titulo) : (modelo.programa_titulo || certParams.titulo),
+          modulo: certParams.tipo === 'Modular' ? certParams.titulo : undefined,
+          horas: certParams.horas || modelo.horas || defaultHoras,
+          fecha: certParams.fecha,
+          codigo: cod,
+          dni: docDni,
+          orientacion: modelo.orientacion,
+          imagenFondoUrl: modelo.imagenFondoUrl,
+          diseno: modelo.disenoCoordenadas,
+          incluyeQr: modelo.incluyeQr !== false
+        },
+        `Certificado_${cod}${sufijoDoc}.pdf`
+      );
+    } catch (e) {
+      console.error('Error al descargar certificado:', e);
+      alert('Error al descargar el certificado en PDF.');
+    }
+  };
+
+  const [diplomadoSeleccionado, setDiplomadoSeleccionado] = useState('');
+
+  useEffect(() => {
+    if (diplomadosProgreso.length > 0 && (!diplomadoSeleccionado || !diplomadosProgreso.some(d => d.titulo === diplomadoSeleccionado))) {
+      setDiplomadoSeleccionado(diplomadosProgreso[0].titulo);
+    }
+  }, [diplomadosProgreso, diplomadoSeleccionado]);
+
+  // Habilitación de Certificados Especiales
+  const tieneDiplomaGeneral = diplomadosProgreso.some(d => d.completado);
+
+  const abrirModal = (tipo: 'CIP' | 'MIAMI') => {
+    setTipoCertificacion(tipo);
+    setTerminosAceptados(false);
+    setSolicitudEnviada(false);
+    setModalAbierto(true);
+  };
+
+  const enviarSolicitud = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!terminosAceptados) return;
+    setSolicitudEnviada(true);
+
+    try {
+      await fetch('/api/admin/certificaciones', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          tipo: tipoCertificacion,
+          programa: diplomadoSeleccionado,
+          dni: perfilEstudiante?.dni_ce
+        })
+      });
+    } catch (err) {
+      console.error('Error registrando solicitud de certificado CIP/Miami:', err);
+    }
+
+    setTimeout(() => {
+      setModalAbierto(false);
+      setSolicitudEnviada(false);
+    }, 1200);
+  };
+
+  const abrirVistaPrevia = (certData: {
+    titulo: string;
+    subtitulo: string;
+    categoria?: string;
+    fecha: string;
+    codigo: string;
+    horas?: string;
+    modelo_id?: string;
+    nota?: number;
+    tipo: 'Diplomado' | 'Modular' | 'Curso' | 'Taller';
+  }) => {
+    setCopiadoLink(false);
+    setModalVistaPrevia({ abierto: true, ...certData });
+  };
+
+  const copiarLinkValidacion = () => {
+    if (!modalVistaPrevia) return;
+    const urlValidacion = generarUrlQRValidacion(modalVistaPrevia.codigo);
+    navigator.clipboard.writeText(urlValidacion);
+    setCopiadoLink(true);
+    setTimeout(() => setCopiadoLink(false), 2500);
+  };
+
+  const compartirLinkedIn = () => {
+    if (!modalVistaPrevia) return;
+    const urlValidacion = generarUrlQRValidacion(modalVistaPrevia.codigo);
+
+    // Extraer año y mes reales de modalVistaPrevia.fecha (soporta DD/MM/YYYY y YYYY-MM-DD)
+    const fechaFmt = formatearFechaDDMMYYYY(modalVistaPrevia.fecha);
+    const matchFecha = fechaFmt.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+    const ahora = new Date();
+    const issueMonth = matchFecha ? Number(matchFecha[2]) : (ahora.getMonth() + 1);
+    const issueYear = matchFecha ? Number(matchFecha[3]) : ahora.getFullYear();
+
+    const params = new URLSearchParams({
+      startTask: 'CERTIFICATION_NAME',
+      name: modalVistaPrevia.titulo,
+      organizationName: 'EDUMIN - Escuela de Especialización Minera',
+      issueYear: String(issueYear),
+      issueMonth: String(issueMonth),
+      certId: modalVistaPrevia.codigo || '',
+      certUrl: urlValidacion,
+    });
+
+    window.open(`https://www.linkedin.com/profile/add?${params.toString()}`, '_blank', 'noopener,noreferrer');
+  };
+
+  const totalModularesCount = Object.values(modularesPorDiplomado).flat().length;
+  const modularesHabilitadosCount = certificadosModulares.filter(c => !c.bloqueadoPorCuota).length;
+  const modularesBloqueadosCount = totalModularesCount - modularesHabilitadosCount;
+  const totalCursosCount = certificadosCursos.length;
+
+  // Solo mostrar en Diplomas generales los diplomados con al menos 1 módulo aprobado o con diploma completo/habilitable
+  const diplomadosVisibles = useMemo(
+    () =>
+      diplomadosProgreso.filter(
+        d => d.completado || d.bloqueadoPorCuota || d.modularesAprobados >= 1
+      ),
+    [diplomadosProgreso]
+  );
+
+  // Orden dinámico de pestañas según el avance del estudiante ('Todos' siempre al final)
+  const tabsOrdenadas = useMemo(() => {
+    const tabDiplomas = {
+      id: 'DIPLOMAS' as TabTipo,
+      label: 'Diplomas generales',
+      icon: GraduationCap,
+      badge: diplomadosVisibles.length,
+    };
+    const tabModulares = {
+      id: 'MODULARES' as TabTipo,
+      label: 'Certificados modulares',
+      icon: FileText,
+      badge: totalModularesCount,
+    };
+    const tabCursos = {
+      id: 'CURSOS_TALLERES' as TabTipo,
+      label: 'Certificados de cursos',
+      icon: BookOpen,
+      badge: totalCursosCount,
+    };
+    const tabConvenios = {
+      id: 'CONVENIOS' as TabTipo,
+      label: 'Certificados adicionales',
+      icon: Globe,
+      badge: totalCertificadosAdicionales,
+    };
+    const tabTodos = {
+      id: 'TODOS' as TabTipo,
+      label: 'Todos',
+      icon: LayoutGrid,
+      badge: diplomadosVisibles.length + totalModularesCount + totalCursosCount + totalCertificadosAdicionales,
+    };
+
+    const tieneDiplomaCompleto = diplomadosVisibles.some(
+      d => d.completado || d.bloqueadoPorCuota
+    );
+    const tieneAlgunModular = totalModularesCount > 0 || diplomadosVisibles.length > 0;
+
+    if (tieneDiplomaCompleto) {
+      return [tabDiplomas, tabModulares, tabCursos, tabConvenios, tabTodos];
+    }
+    if (tieneAlgunModular) {
+      return [tabModulares, tabDiplomas, tabCursos, tabConvenios, tabTodos];
+    }
+    return [tabCursos, tabModulares, tabDiplomas, tabConvenios, tabTodos];
+  }, [diplomadosVisibles, totalModularesCount, totalCursosCount, incluyeDreambuilderEstudiante]);
+
+  useEffect(() => {
+    if (!loading && !tabInicialAplicadaRef.current && tabsOrdenadas.length > 0) {
+      tabInicialAplicadaRef.current = true;
+      setTabActiva(tabsOrdenadas[0].id);
+    }
+  }, [loading, tabsOrdenadas]);
+
+  if (loading) {
+    return (
+      <div className="w-full h-full min-h-[calc(100vh-5rem)] flex items-center justify-center">
+        <DashboardLoader minHeight="min-h-full" />
+      </div>
+    );
+  }
 
   return (
-    <div className={`w-full h-full max-h-full flex flex-col overflow-hidden transition-colors duration-200 ${
-      esOscuro ? 'bg-slate-950 text-slate-100' : 'bg-slate-50 text-slate-900'
-    }`}>
-      
-      {/* TOP BAR FIJA EN EL ENCABEZADO */}
-      <header className={`sticky top-0 z-30 h-14 sm:h-16 min-h-14 sm:min-h-16 max-h-14 sm:max-h-16 border-b px-3 sm:px-6 flex items-center justify-between shrink-0 backdrop-blur-md transition-colors ${
-        esOscuro ? 'border-slate-800 bg-slate-900/95' : 'border-slate-200 bg-white/95'
-      }`}>
-        <div className="flex items-center gap-2.5 sm:gap-4 min-w-0 flex-1 pr-2 sm:pr-3">
-          <Link 
-            href="/dashboard/cursos"
-            className={`inline-flex items-center justify-center gap-1.5 sm:gap-2 text-xs sm:text-sm font-semibold transition-colors px-2.5 sm:px-3 py-1.5 rounded-xl border shrink-0 ${
-              esOscuro 
-                ? 'text-slate-400 hover:text-white bg-slate-800/50 border-slate-700/50' 
-                : 'text-slate-600 hover:text-slate-900 bg-slate-100 border-slate-200 hover:bg-slate-200'
-            }`}
-            title="Volver"
-          >
-            <ArrowLeft className="w-4 h-4" /> 
-            <span className="hidden sm:inline">Volver</span>
-          </Link>
-          <div className={`h-5 w-px hidden sm:block shrink-0 ${esOscuro ? 'bg-slate-800' : 'bg-slate-200'}`} />
-          <div className="min-w-0">
-            <h1 className={`text-xs sm:text-sm font-bold line-clamp-1 sm:line-clamp-2 leading-tight uppercase ${
-              esOscuro ? 'text-white' : 'text-slate-900'
-            }`}>
-              {cursoEstructurado.titulo}
-            </h1>
-          </div>
-        </div>
-
-        {/* Botón Temario: Con el mismo estilo e icono (PanelRight) en desktop y móvil */}
-        <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => {
-              if (typeof window !== 'undefined' && window.innerWidth >= 1024) {
-                setModoCine(!modoCine);
-              } else {
-                setTemarioMovilAbierto(!temarioMovilAbierto);
-              }
-            }}
-            className={`text-xs font-semibold px-2.5 sm:px-3 py-1.5 rounded-xl border flex items-center gap-1.5 transition-all cursor-pointer ${
-              esOscuro
-                ? 'bg-slate-800/80 hover:bg-slate-700 text-slate-300 border-slate-700'
-                : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200'
-            }`}
-            title="Temario"
-          >
-            {/* Vista Desktop (≥ lg) */}
-            <span className="hidden lg:flex items-center gap-1.5">
-              {modoCine ? (
-                <>
-                  <PanelRightOpen className="w-4 h-4 text-slate-500 dark:text-slate-400" />
-                  <span>Mostrar temario</span>
-                </>
-              ) : (
-                <>
-                  <PanelRightClose className="w-4 h-4 text-slate-500 dark:text-slate-400" />
-                  <span>Ocultar temario</span>
-                </>
-              )}
-            </span>
-
-            {/* Vista Móvil (< lg) */}
-            <span className="lg:hidden flex items-center gap-1.5">
-              {temarioMovilAbierto ? (
-                <>
-                  <PanelRightClose className="w-4 h-4 text-slate-500 dark:text-slate-400" />
-                  <span className="hidden sm:inline">Ocultar temario</span>
-                </>
-              ) : (
-                <>
-                  <PanelRightOpen className="w-4 h-4 text-slate-500 dark:text-slate-400" />
-                  <span className="hidden sm:inline">Temario</span>
-                </>
-              )}
-            </span>
-          </button>
-        </div>
-      </header>
-
-      {/* LAYOUT PRINCIPAL */}
-      <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-y-auto lg:overflow-hidden relative">
+    <main className={`min-h-screen p-6 sm:p-10 lg:p-16 pb-24 transition-colors duration-200 ${esOscuro ? 'bg-slate-950 text-slate-100' : 'bg-slate-50 text-slate-900'}`}>
+      <div className="max-w-7xl mx-auto space-y-6 sm:space-y-8">
         
-        {/* ZONA PRINCIPAL DE REPRODUCCIÓN (70%) O ENTORNO DE EVALUACIÓN */}
-        <div id="zona-reproductor-principal" className={`flex-1 lg:h-full min-h-0 p-3 sm:p-6 lg:p-10 ${modoCine ? 'lg:border-r-0' : 'lg:border-r'} ${
-          examenActivoModal ? 'lg:overflow-hidden lg:flex lg:flex-col' : 'lg:overflow-y-auto space-y-6'
-        } ${
-          esOscuro ? 'lg:border-slate-800' : 'lg:border-slate-200'
-        }`}>
-          {examenActivoModal ? (
-            /* ENTORNO DE EVALUACIÓN OFICIAL INTEGRADO (BARRA SUPERIOR CONTINUA + CUERPO) */
-            <div
-              className={`w-full shrink-0 lg:shrink lg:min-h-0 lg:max-h-full rounded-2xl overflow-x-clip lg:overflow-hidden shadow-lg border flex flex-col animate-in fade-in duration-200 ${
-                esOscuro ? 'border-slate-800 bg-slate-900/90 text-white' : 'border-slate-300 bg-white text-slate-900'
-              }`}
-            >
-              <ExamenBarraSuperior
-                titulo="Examen del curso"
-                esOscuro={esOscuro}
-                enCuestionario={pasoModalExamen === 'cuestionario'}
-                respondidas={Object.values(respuestasExamenDinamicas).filter(arr => arr && arr.length > 0).length}
-                totalPreguntas={preguntasExamenDinamicas.length || configExamenActivo?.cantidad_preguntas || 0}
-                tiempoRestanteSegundos={tiempoRestanteSegundos}
-                tiempoFormateado={formatearTiempoDisponible(tiempoRestanteSegundos)}
-              />
+        {/* Encabezado Unificado */}
+        <StudentPageHeader
+          icon={Award}
+          title="Mis certificados"
+        />
 
-              {/* SEGUNDA PARTE: INDICACIONES / CARGADOR / PREGUNTAS / RESULTADO */}
-              <div id="examen-cuerpo-scroll" className="p-5 sm:p-8 lg:flex-1 lg:min-h-0 lg:overflow-y-auto">
-                {/* PASO 1: INDICACIONES PREVIAS */}
-                {pasoModalExamen === 'indicaciones' && (
-                  <ExamenIndicacionesPanel
-                    esOscuro={esOscuro}
-                    cargandoConfig={cargandoConfigExamen}
-                    config={configExamenActivo}
-                    tipo="curso"
-                    onCancelar={() => setExamenActivoModal(false)}
-                    onComenzar={comenzarExamenCurso}
-                  />
-                )}
+        {/* NAVEGACIÓN POR PESTAÑAS (TABS) */}
+        <div className="flex items-center gap-2 overflow-x-auto max-w-full touch-pan-x pb-2 pr-4 border-b border-slate-200 dark:border-slate-800 no-scrollbar shrink-0">
+          {tabsOrdenadas.map((tab) => {
+            const Icon = tab.icon;
+            const esActiva = tabActiva === tab.id;
+            const esTabTodos = tab.id === 'TODOS';
+            return (
+              <button
+                key={tab.id}
+                onClick={() => cambiarTab(tab.id as TabTipo)}
+                className={`px-4 py-2.5 rounded-2xl text-xs font-bold border transition-colors flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0 ${
+                  esActiva
+                    ? esTabTodos
+                      ? 'bg-slate-800 text-white dark:bg-slate-700 border-transparent shadow-md shadow-slate-900/20'
+                      : 'bg-indigo-600 text-white border-transparent shadow-md shadow-indigo-600/20'
+                    : (esOscuro 
+                        ? 'bg-slate-900 text-slate-400 border-slate-800 hover:text-white hover:bg-slate-800' 
+                        : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100')
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5 shrink-0" />
+                <span>{tab.label}</span>
+                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                  esActiva 
+                    ? 'bg-white/20 text-white' 
+                    : (esOscuro ? 'bg-slate-800 text-slate-300' : 'bg-slate-100 text-slate-700')
+                }`}>
+                  {tab.badge}
+                </span>
+              </button>
+            );
+          })}
+        </div>
 
-                {/* PASO 2: CUESTIONARIO */}
-                {pasoModalExamen === 'cuestionario' && (
-                  <div className="space-y-5">
-                    {cargandoPreguntasExamen ? (
-                      <div className="py-14 text-center text-slate-400 space-y-3">
-                        <Loader2 className="w-8 h-8 animate-spin mx-auto text-indigo-500" />
-                        <p className="text-sm font-semibold">Cargando las preguntas oficiales del curso...</p>
+        {/* ==========================================
+            SECCIÓN 1: DIPLOMAS GENERALES DE DIPLOMADOS
+           ========================================== */}
+        {(tabActiva === 'TODOS' || tabActiva === 'DIPLOMAS') && (
+          <div className="space-y-5">
+            <div className="pb-3 pt-1 px-1 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 select-none">
+              <h2 className={`text-lg sm:text-xl font-bold tracking-tight ${esOscuro ? 'text-white' : 'text-slate-900'}`}>
+                Diplomas generales
+              </h2>
+
+              <span className="text-xs sm:text-sm font-bold text-amber-500 dark:text-amber-400">
+                {(() => {
+                  const habilitados = diplomadosVisibles.filter(d => d.completado).length;
+                  return `${habilitados} ${habilitados === 1 ? 'habilitado' : 'habilitados'}`;
+                })()}
+              </span>
+            </div>
+
+            {diplomadosVisibles.length === 0 ? (
+              <div className={`text-center py-10 px-6 rounded-2xl border ${
+                esOscuro ? 'bg-slate-900/60 border-slate-800 text-slate-400' : 'bg-white border-slate-200 text-slate-500'
+              }`}>
+                <GraduationCap className="size-10 mx-auto text-amber-400 mb-3 opacity-60" />
+                <p className={`text-sm font-bold ${esOscuro ? 'text-slate-200' : 'text-slate-800'}`}>
+                  Aún no tienes diplomas generales en progreso
+                </p>
+                <p className="text-xs mt-1 max-w-md mx-auto">
+                  Cuando apruebes tu primer módulo de un diplomado, aquí podrás ver el avance hacia tu Diploma general.
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-2">
+                {diplomadosVisibles.map((dip) => {
+                const whatsappCuotaDipUrl = `https://wa.me/51980694497?text=${encodeURIComponent(
+                  `Hola EDUMIN, ya aprobé los módulos de ${dip.titulo} y deseo orientación para pagar mi siguiente cuota y habilitar mi Diploma General.`
+                )}`;
+                const modeloDip = resolverModeloParaCertificado({
+                  tipo: 'Diplomado',
+                  titulo: dip.titulo,
+                  codigo: dip.codigo,
+                  horas: dip.horas,
+                  modelo_id: dip.modelo_id,
+                });
+                const abrirPreviewDip = () =>
+                  abrirVistaPrevia({
+                    titulo: dip.titulo,
+                    subtitulo: 'DIPLOMA GENERAL DE ESPECIALIZACIÓN',
+                    categoria: 'Diplomado Oficial EDUMIN',
+                    fecha: dip.fecha || '15/03/2026',
+                    horas: dip.horas,
+                    codigo: dip.codigo,
+                    modelo_id: dip.modelo_id,
+                    nota: dip.promedio,
+                    tipo: 'Diplomado',
+                  });
+
+                if (dip.completado) {
+                  const filasDip = obtenerMetadatosTarjeta({
+                    modelo: modeloDip,
+                    horas: dip.horas,
+                    fecha: dip.fecha || '15/03/2026',
+                    codigo: dip.codigo,
+                    esDiploma: true,
+                  });
+                  /* DIPLOMA HABILITADO 100% */
+                  return (
+                    <div 
+                      key={dip.id} 
+                      className={`rounded-2xl overflow-hidden relative flex flex-col justify-between transition-all border ${
+                        esOscuro
+                          ? 'bg-slate-900/80 border-slate-800 hover:border-indigo-500/40'
+                          : 'bg-white border-slate-200 hover:border-indigo-300 shadow-sm'
+                      }`}
+                    >
+                      <CertificadoMiniatura
+                        tipo="DIPLOMA"
+                        orientacion={modeloDip.orientacion}
+                        estudiante={nombreEstudianteCompleto || 'ESTUDIANTE EDUMIN'}
+                        programa={dip.titulo}
+                        horas={dip.horas}
+                        fecha={dip.fecha || '15/03/2026'}
+                        codigo={dip.codigo}
+                        imagenFondoUrl={modeloDip.imagenFondoUrl}
+                        diseno={modeloDip.disenoCoordenadas}
+                        incluyeQr={modeloDip.incluyeQr !== false}
+                        onPreview={abrirPreviewDip}
+                        esOscuro={esOscuro}
+                      />
+
+                      <div className="p-5 flex-1 flex flex-col justify-between gap-4">
+                        <div className="space-y-2.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/60 shadow-2xs">
+                              <CheckCircle2 className="size-3 shrink-0 text-emerald-600 dark:text-emerald-400" /> Habilitado
+                            </span>
+                            {formatearNotaCertificado(dip.promedio) && (
+                              <span className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 font-bold px-2 py-0.5 rounded-lg text-[11px] tabular-nums shrink-0">
+                                Nota: {formatearNotaCertificado(dip.promedio)}
+                              </span>
+                            )}
+                          </div>
+                          <h3 title={limpiarTituloDiplomado(dip.titulo)} className={`text-sm font-bold uppercase leading-snug text-balance line-clamp-2 min-h-[2.45rem] ${esOscuro ? 'text-white' : 'text-slate-900'}`}>
+                            {limpiarTituloDiplomado(dip.titulo)}
+                          </h3>
+                          <div className={`text-[11px] space-y-1 ${esOscuro ? 'text-slate-400' : 'text-slate-500'}`}>
+                            {filasDip.map((fila) => (
+                              <p key={fila.label} className={fila.mono ? 'tabular-nums truncate' : 'truncate'}>
+                                {fila.label}: {fila.value}
+                              </p>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2 pt-1">
+                          <button
+                            onClick={abrirPreviewDip}
+                            className={`px-3 py-2.5 rounded-xl text-xs font-bold transition-colors border cursor-pointer flex items-center justify-center ${
+                              esOscuro
+                                ? 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700'
+                                : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-300'
+                            }`}
+                            title="Vista Previa"
+                          >
+                            <Eye className="w-4 h-4" />
+                          </button>
+
+                          <button
+                            onClick={() => descargarCertificadoDirecto({
+                              tipo: 'Diplomado',
+                              titulo: dip.titulo,
+                              horas: dip.horas,
+                              fecha: dip.fecha || '15/03/2026',
+                              codigo: dip.codigo,
+                              modelo_id: dip.modelo_id
+                            })}
+                            className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-3.5 py-2.5 rounded-xl text-xs transition-colors flex items-center justify-center gap-1.5 shadow-sm cursor-pointer"
+                          >
+                            <Download className="w-3.5 h-3.5" /> Descargar
+                          </button>
+                        </div>
                       </div>
-                    ) : configExamenActivo && configExamenActivo.aplica_examen === false ? (
-                      <div className="p-10 text-center space-y-3 border rounded-2xl border-dashed border-emerald-300 dark:border-emerald-800/50 bg-emerald-50/50 dark:bg-emerald-950/20">
-                        <Award className="w-10 h-10 text-emerald-600 dark:text-emerald-400 mx-auto" />
-                        <h4 className="font-bold text-sm text-slate-900 dark:text-white">Este curso no requiere examen</h4>
-                        <p className="text-xs text-slate-600 dark:text-slate-400 max-w-md mx-auto">
-                          La certificación oficial se otorga directamente al completar el 100% de las clases del temario. No es necesario rendir ninguna evaluación.
-                        </p>
-                        <button
-                          type="button"
-                          onClick={() => setExamenActivoModal(false)}
-                          className="mt-2 text-xs font-bold px-4 py-2 bg-emerald-600 hover:bg-emerald-500 text-white rounded-xl transition cursor-pointer"
+                    </div>
+                  );
+                }
+
+                if (dip.bloqueadoPorCuota) {
+                  const filasDipBloq = obtenerMetadatosTarjeta({
+                    modelo: modeloDip,
+                    horas: dip.horas,
+                    fecha: dip.fecha || '15/03/2026',
+                    codigo: dip.codigo,
+                    esDiploma: true,
+                    bloqueadoPorCuota: true,
+                  });
+                  /* DIPLOMA APROBADO ACADÉMICAMENTE, BLOQUEADO POR CUOTA PENDIENTE */
+                  return (
+                    <div key={dip.id} className={`rounded-2xl overflow-hidden relative flex flex-col justify-between transition-all border ${esOscuro ? 'bg-slate-900/80 border-slate-800' : 'bg-white border-slate-200 shadow-sm'}`}>
+                      <CertificadoMiniatura
+                        tipo="DIPLOMA"
+                        orientacion={modeloDip.orientacion}
+                        estudiante={nombreEstudianteCompleto || 'ESTUDIANTE EDUMIN'}
+                        programa={dip.titulo}
+                        horas={dip.horas}
+                        fecha={dip.fecha || '15/03/2026'}
+                        codigo={dip.codigo}
+                        imagenFondoUrl={modeloDip.imagenFondoUrl}
+                        diseno={modeloDip.disenoCoordenadas}
+                        incluyeQr={modeloDip.incluyeQr !== false}
+                        bloqueadoPorCuota={true}
+                        esOscuro={esOscuro}
+                      />
+
+                      <div className="p-5 flex-1 flex flex-col justify-between gap-4">
+                        <div className="space-y-2.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-purple-600 border border-purple-400/30 text-white shadow-xs">
+                              <Lock className="size-3 shrink-0" /> Bloqueado por cuota
+                            </span>
+                            {formatearNotaCertificado(dip.promedio) && (
+                              <span className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 font-bold px-2 py-0.5 rounded-lg text-[11px] tabular-nums shrink-0">
+                                Nota: {formatearNotaCertificado(dip.promedio)}
+                              </span>
+                            )}
+                          </div>
+                          <h3 title={limpiarTituloDiplomado(dip.titulo)} className={`text-sm font-bold uppercase leading-snug text-balance line-clamp-2 min-h-[2.45rem] ${esOscuro ? 'text-white' : 'text-slate-900'}`}>
+                            {limpiarTituloDiplomado(dip.titulo)}
+                          </h3>
+                          <div className={`text-[11px] space-y-1 ${esOscuro ? 'text-slate-400' : 'text-slate-500'}`}>
+                            {filasDipBloq.map((fila) => (
+                              <p key={fila.label} className={fila.mono ? 'tabular-nums truncate' : 'truncate'}>
+                                {fila.label}: {fila.value}
+                              </p>
+                            ))}
+                          </div>
+
+                          <div className={`p-2.5 rounded-xl border text-[11px] leading-snug ${esOscuro ? 'bg-purple-950/30 border-purple-500/30 text-purple-200' : 'bg-purple-50 border-purple-200 text-purple-800'}`}>
+                            Se habilitará al completar tus cuotas ({reglasCertificados.cuotasPagadas} de {reglasCertificados.cuotasTotales} cuotas registradas).
+                          </div>
+                        </div>
+
+                        <a
+                          href={whatsappCuotaDipUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="w-full text-xs font-bold px-4 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white shadow-sm shadow-purple-600/20 transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer"
                         >
-                          Volver a las clases
-                        </button>
+                          <Lock className="w-3.5 h-3.5" />
+                          <span>Pagar cuota</span>
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </a>
                       </div>
-                    ) : errorCargaExamen ? (
-                      <div className="p-10 text-center space-y-3 border rounded-2xl border-dashed border-rose-300 dark:border-rose-800/60 bg-rose-50/40 dark:bg-rose-950/20">
-                        <AlertCircle className="w-10 h-10 text-rose-500 mx-auto" />
-                        <h4 className="font-bold text-sm text-rose-700 dark:text-rose-300">No se pudo cargar el examen</h4>
-                        <p className="text-xs text-slate-600 dark:text-slate-400 max-w-md mx-auto">
-                          {errorCargaExamen}
-                        </p>
-                        <button
-                          type="button"
-                          onClick={() => setExamenActivoModal(false)}
-                          className="mt-2 text-xs font-bold px-4 py-2 bg-indigo-600 text-white rounded-xl cursor-pointer"
-                        >
-                          Volver a las clases
-                        </button>
+                    </div>
+                  );
+                }
+
+                /* DIPLOMA EN PROGRESO (FALTAN MÓDULOS POR APROBAR — SIN MINIATURA PARA EVITAR RUIDO VISUAL) */
+                return (
+                  <div key={dip.id} className={`border rounded-2xl p-5 relative overflow-hidden flex flex-col justify-between gap-4 ${esOscuro ? 'bg-slate-900/80 border-slate-800' : 'bg-white border-slate-200 shadow-sm'}`}>
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-600 text-white shadow-xs">
+                          <Clock className="size-3 shrink-0" /> En progreso
+                        </span>
+                        <span className={`text-[11px] font-bold px-2 py-0.5 rounded-lg border tabular-nums ${esOscuro ? 'bg-slate-800 text-slate-300 border-slate-700' : 'bg-slate-100 text-slate-700 border-slate-200'}`}>
+                          {dip.modularesAprobados} / {dip.modularesTotales} módulos
+                        </span>
                       </div>
-                    ) : preguntasExamenDinamicas.length === 0 ? (
-                      <div className="p-10 text-center space-y-3 border rounded-2xl border-dashed border-slate-300 dark:border-slate-800">
-                        <AlertCircle className="w-10 h-10 text-slate-400 mx-auto" />
-                        <h4 className="font-bold text-sm">Examen en preparación</h4>
-                        <p className="text-xs text-slate-500 max-w-md mx-auto">
-                          Aún no se han publicado las preguntas para este curso. La coordinación académica las habilitará próximamente.
-                        </p>
-                        <button
-                          type="button"
-                          onClick={() => setExamenActivoModal(false)}
-                          className="mt-2 text-xs font-bold px-4 py-2 bg-indigo-600 text-white rounded-xl cursor-pointer"
-                        >
-                          Volver a las clases
-                        </button>
+                      <h3 title={limpiarTituloDiplomado(dip.titulo)} className={`text-sm font-bold uppercase leading-snug text-balance line-clamp-2 min-h-[2.45rem] ${esOscuro ? 'text-white' : 'text-slate-900'}`}>
+                        {limpiarTituloDiplomado(dip.titulo)}
+                      </h3>
+                      
+                      <div className="pt-1">
+                        <div className="flex justify-between text-xs font-bold mb-1.5">
+                          <span className={esOscuro ? 'text-slate-400' : 'text-slate-600'}>Avance de Módulos</span>
+                          <span className="text-amber-500 font-bold">{Math.round((dip.modularesAprobados / dip.modularesTotales) * 100)}%</span>
+                        </div>
+                        <div className={`w-full h-2.5 rounded-full overflow-hidden ${esOscuro ? 'bg-slate-800' : 'bg-slate-200'}`}>
+                          <div 
+                            className="bg-amber-500 h-full rounded-full transition-all duration-500" 
+                            style={{ width: `${(dip.modularesAprobados / dip.modularesTotales) * 100}%` }}
+                          />
+                        </div>
                       </div>
-                    ) : (
-                      <>
-                        {preguntasExamenDinamicas.map((q, qIdx) => {
-                          const esMultiple = q.tipo === 'multiple_select';
-                          const seleccionadasActuales = respuestasExamenDinamicas[q.id] || [];
+                    </div>
+
+                    <p className="text-[11px] text-amber-400/90 font-medium flex items-center gap-1.5 pt-2">
+                      <AlertTriangle className="size-3.5 shrink-0" />
+                      {(() => {
+                        const faltantes = Math.max(1, dip.modularesTotales - dip.modularesAprobados);
+                        return `Aprueba ${faltantes} ${faltantes === 1 ? 'módulo adicional' : 'módulos adicionales'} para desbloquear tu diploma.`;
+                      })()}
+                    </p>
+                  </div>
+                );
+              })}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* ==========================================
+            SECCIÓN 2: CERTIFICADOS MODULARES
+           ========================================== */}
+        {(tabActiva === 'TODOS' || tabActiva === 'MODULARES') && (
+          <div className="space-y-5">
+            <div className="pb-3 pt-1 px-1 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 select-none">
+              <h2 className={`text-lg sm:text-xl font-bold tracking-tight ${esOscuro ? 'text-white' : 'text-slate-900'}`}>
+                Certificados modulares
+              </h2>
+
+              <span className="text-xs sm:text-sm font-bold text-indigo-600 dark:text-indigo-400">
+                {modularesHabilitadosCount} de {totalModularesCount} {totalModularesCount === 1 ? 'habilitado' : 'habilitados'}
+              </span>
+            </div>
+
+            {/* Contenido Modular limpio con divisor por Diplomado al mismo nivel de cuadrícula */}
+            {Object.keys(modularesPorDiplomado).length === 0 ? (
+              <div className={`text-center py-10 px-6 rounded-2xl border ${
+                esOscuro ? 'bg-slate-900/60 border-slate-800 text-slate-400' : 'bg-white border-slate-200 text-slate-500'
+              }`}>
+                <FileText className="size-10 mx-auto text-indigo-400 mb-3 opacity-60" />
+                <p className={`text-sm font-bold ${esOscuro ? 'text-slate-200' : 'text-slate-800'}`}>
+                  Aún no cuentas con certificados modulares emitidos
+                </p>
+                <p className="text-xs mt-1 max-w-md mx-auto">
+                  Completa y aprueba las evaluaciones de los módulos de tu diplomado para obtener tu primera certificación modular (PAE).
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-8 pt-2">
+                {Object.entries(modularesPorDiplomado).map(([diplomadoNombre, modulares]) => {
+                  return (
+                    <div key={diplomadoNombre} className="space-y-4">
+                      {/* Cabecera limpia de diplomado sin caja envolvente */}
+                      <div className="flex items-center justify-between gap-3 pb-2 border-b border-slate-100 dark:border-slate-800/80">
+                        <div className="flex items-center gap-2">
+                          <h3 className={`text-xs sm:text-sm font-bold uppercase tracking-wide ${esOscuro ? 'text-white' : 'text-slate-900'}`}>
+                            {limpiarTituloDiplomado(diplomadoNombre)}
+                          </h3>
+                        </div>
+
+                        <span className="text-xs font-bold text-indigo-600 dark:text-indigo-400">
+                          {modulares.length} {modulares.length === 1 ? 'módulo aprobado' : 'módulos aprobados'}
+                        </span>
+                      </div>
+
+                      {/* Tarjetas de certificados modulares alineadas directamente con el grid de los demás certificados */}
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                        {modulares.map((cert) => {
+                          const whatsappCuotaModUrl = `https://wa.me/51980694497?text=${encodeURIComponent(
+                            `Hola EDUMIN, aprobé "${cert.modulo}" en ${cert.diplomado} y deseo orientación para pagar mi cuota ${cert.cuotaRequerida} y habilitar este certificado modular.`
+                          )}`;
+                          const modeloMod = resolverModeloParaCertificado({
+                            tipo: 'Modular',
+                            titulo: cert.modulo,
+                            codigo: cert.codigo,
+                            horas: cert.horas,
+                            modelo_id: cert.modelo_id,
+                          });
+                          const abrirPreviewMod = () =>
+                            abrirVistaPrevia({
+                              titulo: cert.modulo,
+                              subtitulo: cert.diplomado,
+                              categoria: 'Certificado Modular (PAE)',
+                              fecha: cert.fecha,
+                              horas: cert.horas,
+                              codigo: cert.codigo,
+                              modelo_id: cert.modelo_id,
+                              nota: cert.nota,
+                              tipo: 'Modular',
+                            });
+
+                          const filasMod = obtenerMetadatosTarjeta({
+                            modelo: modeloMod,
+                            horas: cert.horas,
+                            fecha: cert.fecha,
+                            codigo: cert.codigo,
+                            esDiploma: false,
+                            bloqueadoPorCuota: Boolean(cert.bloqueadoPorCuota),
+                          });
 
                           return (
                             <div
-                              id={`pregunta-card-${q.id}`}
-                              key={q.id}
-                              className={`p-5 sm:p-6 rounded-2xl border space-y-3.5 transition-all ${
-                                esOscuro ? 'bg-slate-900/70 border-slate-800' : 'bg-slate-50/60 border-slate-200'
+                              key={cert.id}
+                              className={`rounded-2xl overflow-hidden border flex flex-col justify-between transition-all ${
+                                cert.bloqueadoPorCuota
+                                  ? esOscuro
+                                    ? 'bg-slate-900/80 border-slate-800'
+                                    : 'bg-white border-slate-200 shadow-sm'
+                                  : esOscuro
+                                    ? 'bg-slate-900/80 border-slate-800 hover:border-indigo-500/40'
+                                    : 'bg-white border-slate-200 hover:border-indigo-300 shadow-sm'
                               }`}
                             >
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="text-xs font-bold text-indigo-600 dark:text-indigo-400">
-                                  Pregunta {qIdx + 1} de {preguntasExamenDinamicas.length}
-                                </span>
+                              <CertificadoMiniatura
+                                tipo="MODULAR"
+                                orientacion={modeloMod.orientacion}
+                                estudiante={nombreEstudianteCompleto || 'ESTUDIANTE EDUMIN'}
+                                programa={cert.diplomado}
+                                modulo={cert.modulo}
+                                horas={cert.horas}
+                                fecha={cert.fecha}
+                                codigo={cert.codigo}
+                                imagenFondoUrl={modeloMod.imagenFondoUrl}
+                                diseno={modeloMod.disenoCoordenadas}
+                                incluyeQr={modeloMod.incluyeQr !== false}
+                                bloqueadoPorCuota={cert.bloqueadoPorCuota}
+                                onPreview={cert.bloqueadoPorCuota ? undefined : abrirPreviewMod}
+                                esOscuro={esOscuro}
+                              />
 
-                                <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-lg border ${
-                                  esMultiple 
-                                    ? 'bg-purple-500/10 border-purple-500/30 text-purple-400' 
-                                    : 'bg-indigo-500/10 border-indigo-500/30 text-indigo-500 dark:text-indigo-400'
-                                }`}>
-                                  {esMultiple ? 'Selección múltiple' : 'Opción única'}
-                                </span>
-                              </div>
+                              <div className="p-5 flex-1 flex flex-col justify-between gap-4">
+                                <div className="space-y-2.5">
+                                  <div className="flex items-center justify-between gap-2">
+                                    {cert.bloqueadoPorCuota ? (
+                                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-purple-600 text-white shadow-xs">
+                                        <Lock className="size-3 shrink-0" /> Bloqueado por cuota
+                                      </span>
+                                    ) : (
+                                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/60 shadow-2xs">
+                                        <CheckCircle2 className="size-3 shrink-0 text-emerald-600 dark:text-emerald-400" /> Habilitado
+                                      </span>
+                                    )}
 
-                              <h3 className="text-sm sm:text-base font-semibold leading-relaxed text-pretty">
-                                {q.pregunta}
-                              </h3>
+                                    {formatearNotaCertificado(cert.nota) && (
+                                      <span className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 font-bold px-2 py-0.5 rounded-lg text-[11px] tabular-nums shrink-0">
+                                        Nota: {formatearNotaCertificado(cert.nota)}
+                                      </span>
+                                    )}
+                                  </div>
 
-                              <div className="space-y-2.5 pt-1">
-                                {q.opciones.map((opt, optIndex) => {
-                                  const optIdx = typeof opt.indice === 'number' ? opt.indice : optIndex;
-                                  const marcada = seleccionadasActuales.includes(optIdx);
-                                  return (
+                                  <h3 title={cert.modulo} className={`text-sm font-bold uppercase leading-snug text-balance line-clamp-2 min-h-[2.45rem] ${esOscuro ? 'text-white' : 'text-slate-900'}`}>
+                                    {cert.modulo}
+                                  </h3>
+
+                                  <div className={`text-[11px] space-y-1 ${esOscuro ? 'text-slate-400' : 'text-slate-500'}`}>
+                                    {filasMod.map((fila) => (
+                                      <p key={fila.label} className={fila.mono ? 'tabular-nums truncate' : 'truncate'}>
+                                        {fila.label}: {fila.value}
+                                      </p>
+                                    ))}
+                                  </div>
+
+                                  {cert.bloqueadoPorCuota && (
+                                    <p className={`text-[11px] font-semibold p-2.5 rounded-xl border leading-snug ${
+                                      esOscuro
+                                        ? 'bg-purple-950/30 border-purple-500/25 text-purple-300'
+                                        : 'bg-purple-50 border-purple-200 text-purple-800'
+                                    }`}>
+                                      Se habilitará automáticamente con tu cuota {cert.cuotaRequerida} de {reglasCertificados.cuotasTotales}.
+                                    </p>
+                                  )}
+                                </div>
+
+                                {cert.bloqueadoPorCuota ? (
+                                  <a
+                                    href={whatsappCuotaModUrl}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="w-full inline-flex items-center justify-center gap-1.5 bg-purple-600 hover:bg-purple-700 text-white px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all shadow-sm shadow-purple-600/20 cursor-pointer"
+                                  >
+                                    <Lock className="w-3.5 h-3.5" />
+                                    <span>Pagar cuota</span>
+                                    <ArrowRight className="w-3.5 h-3.5" />
+                                  </a>
+                                ) : (
+                                  <div className="flex items-center gap-2 pt-1">
                                     <button
-                                      key={optIdx}
-                                      type="button"
-                                      onClick={() => seleccionarOpcionDinamica(q.id, optIdx, esMultiple)}
-                                      className={`w-full p-3.5 rounded-xl border text-left text-xs sm:text-sm font-medium transition-all flex items-start gap-3 cursor-pointer ${
-                                        marcada
-                                          ? 'bg-indigo-600/10 border-indigo-600 text-indigo-600 dark:text-indigo-300 font-semibold ring-1 ring-indigo-600'
-                                          : esOscuro
-                                            ? 'bg-slate-800/40 border-slate-800 hover:bg-slate-800/70 text-slate-300'
-                                            : 'bg-white border-slate-200 hover:bg-slate-100 text-slate-700'
+                                      onClick={abrirPreviewMod}
+                                      className={`px-3 py-2.5 rounded-xl text-xs font-bold transition-all border cursor-pointer inline-flex items-center justify-center ${
+                                        esOscuro
+                                          ? 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700'
+                                          : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-300'
                                       }`}
+                                      title="Vista Previa"
                                     >
-                                      <div className={`size-5 rounded-${esMultiple ? 'md' : 'full'} border flex items-center justify-center shrink-0 mt-0.5 ${
-                                        marcada
-                                          ? 'border-indigo-600 bg-indigo-600 text-white'
-                                          : esOscuro ? 'border-slate-600' : 'border-slate-300'
-                                      }`}>
-                                        {marcada && <Check className="w-3.5 h-3.5 stroke-[3]" />}
-                                      </div>
-                                      <span className="leading-relaxed flex-1 text-pretty">{opt.text}</span>
+                                      <Eye className="w-4 h-4" />
                                     </button>
-                                  );
-                                })}
+                                    <button
+                                      onClick={() => descargarCertificadoDirecto({
+                                        tipo: 'Modular',
+                                        titulo: cert.modulo,
+                                        subtitulo: cert.diplomado,
+                                        horas: cert.horas,
+                                        fecha: cert.fecha,
+                                        codigo: cert.codigo,
+                                        modelo_id: cert.modelo_id
+                                      })}
+                                      className="flex-1 inline-flex items-center justify-center gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all shadow-sm cursor-pointer"
+                                    >
+                                      <Download className="w-3.5 h-3.5" /> Descargar
+                                    </button>
+                                  </div>
+                                )}
                               </div>
                             </div>
                           );
                         })}
-
-                        {/* Botón de entrega al lado derecho */}
-                        <div className="pt-2 flex justify-end">
-                          <button
-                            type="button"
-                            onClick={() => rendirExamenCurso()}
-                            disabled={guardandoExamen}
-                            className="w-full sm:w-auto font-bold text-xs sm:text-sm px-6 py-3 rounded-xl shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer bg-emerald-600 hover:bg-emerald-500 text-white shadow-emerald-600/20 disabled:opacity-60"
-                          >
-                            {guardandoExamen ? (
-                              <>
-                                <Loader2 className="w-4 h-4 animate-spin" />
-                                <span>Calificando...</span>
-                              </>
-                            ) : (
-                              <>
-                                <Award className="w-4 h-4" />
-                                <span>Entregar examen</span>
-                              </>
-                            )}
-                          </button>
-                        </div>
-                      </>
-                    )}
-                  </div>
-                )}
-
-                {/* PASO 3 y 4: RESULTADO / VER INTENTO PREVIO */}
-                {(pasoModalExamen === 'resultado' || pasoModalExamen === 'ver_intento') && resultadoExamen && (
-                  <ExamenResultadoYRetroalimentacion
-                    esOscuro={esOscuro}
-                    nota={resultadoExamen.nota}
-                    aprobado={resultadoExamen.aprobado}
-                    notaMinima={configExamenActivo?.nota_minima ?? 12}
-                    detalles={detallesCalificacionExamen}
-                    cargandoRetroalimentacion={cargandoRetroalimentacion}
-                    mostrarRetroalimentacion={mostrarRetroalimentacion}
-                    onToggleRetroalimentacion={() => setMostrarRetroalimentacion(prev => !prev)}
-                    fechaInicio={tiempoRegistroExamen.inicio}
-                    fechaFin={tiempoRegistroExamen.fin}
-                    certificadoHref="/dashboard/certificados?tab=cursos"
-                    whatsappSustitutorioHref={`https://wa.me/51980694497?text=${encodeURIComponent(`Hola EDUMIN, revisé mi intento en el Examen de ${cursoEstructurado.titulo} con nota ${resultadoExamen.nota}/20 y deseo pagar los S/ 25.00 para rendir el Examen Sustitutorio.`)}`}
-                  />
-                )}
-              </div>
-            </div>
-          ) : (
-            /* ZONA PRINCIPAL DE REPRODUCCIÓN (GRABACIÓN + SELECTOR DE RECURSOS) */
-            <>
-              {/* CONTENEDOR INTEGRADO: BARRA DE CONTROL CONTINUA + VISOR MULTIMEDIA */}
-              {(() => {
-                if (!parteActiva) return null;
-
-                let tituloRecurso = 'Grabación de la clase';
-                let tipoRecurso: 'video' | 'pdf' | 'excel' | 'audio' | 'interactivo' | 'mapamental' | 'material' = 'video';
-                let urlRecurso = (parteActiva.videoUrl || '').replace(/\/preview(\?.*)?$/, '/view');
-
-                if (contenidoPrincipal !== 'video_clase') {
-                  const recMatch = parteActiva.recursos?.find(r => 
-                    (r.archivo && r.archivo === recursoUrlActivo) || 
-                    (r.url && r.url === recursoUrlActivo) ||
-                    (r.titulo && r.titulo === recursoActivoInfo)
+                      </div>
+                    </div>
                   );
-
-                  if (recMatch) {
-                    tituloRecurso = recMatch.titulo;
-                    tipoRecurso = recMatch.tipo;
-                    urlRecurso = recMatch.archivo || recMatch.url || recursoUrlActivo;
-                  } else if (contenidoPrincipal === 'pdf_visor') {
-                    const recPdf = parteActiva.recursos?.find(r => r.tipo === 'pdf');
-                    tituloRecurso = recursoActivoInfo || recPdf?.titulo || 'Material en PDF';
-                    tipoRecurso = 'pdf';
-                    urlRecurso = recursoUrlActivo || recPdf?.archivo || recPdf?.url || '';
-                  } else if (contenidoPrincipal === 'resumen_video') {
-                    const recVid = parteActiva.recursos?.find(r => r.tipo === 'video');
-                    tituloRecurso = recursoActivoInfo || recVid?.titulo || 'Resumen en video';
-                    tipoRecurso = 'video';
-                    urlRecurso = recursoUrlActivo || recVid?.archivo || recVid?.url || parteActiva.videoUrl || '';
-                  } else if (contenidoPrincipal === 'resumen_audio') {
-                    const recAud = parteActiva.recursos?.find(r => r.tipo === 'audio');
-                    tituloRecurso = recursoActivoInfo || recAud?.titulo || 'Resumen en audio';
-                    tipoRecurso = 'audio';
-                    urlRecurso = recursoUrlActivo || recAud?.archivo || recAud?.url || '';
-                  } else if (contenidoPrincipal === 'resumen_interactivo') {
-                    const recInt = parteActiva.recursos?.find(r => r.tipo === 'interactivo');
-                    tituloRecurso = recursoActivoInfo || recInt?.titulo || 'Resumen interactivo';
-                    tipoRecurso = 'interactivo';
-                    urlRecurso = recursoUrlActivo || recInt?.archivo || recInt?.url || '';
-                  } else if (contenidoPrincipal === 'mapamental') {
-                    const recMap = parteActiva.recursos?.find(r => r.tipo === 'mapamental');
-                    tituloRecurso = recursoActivoInfo || recMap?.titulo || 'Mapa mental';
-                    tipoRecurso = 'mapamental';
-                    urlRecurso = recursoUrlActivo || recMap?.archivo || recMap?.url || '';
-                  }
-                }
-
-                const tieneRecursosAdicionales = (parteActiva.recursos && parteActiva.recursos.length > 0);
-
-                return (
-                  <div className={`w-full shrink-0 rounded-2xl overflow-hidden shadow-lg border flex flex-col ${
-                    esOscuro ? 'border-slate-800 bg-slate-900/90' : 'border-slate-300 bg-white'
-                  }`}>
-                    {/* BARRA SUPERIOR CONTINUA DEL VISOR */}
-                    <div className={`px-3.5 sm:px-5 py-3 border-b flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 ${
-                      esOscuro ? 'border-slate-800 bg-slate-950/80' : 'border-slate-200 bg-slate-50/90'
-                    }`}>
-                      {/* LADO IZQUIERDO: RECURSO ACTUAL (ÍCONO + TÍTULO) */}
-                      <div className="flex items-center gap-3 min-w-0">
-                        <div className={`size-9 rounded-xl grid place-items-center shrink-0 ${
-                          contenidoPrincipal === 'video_clase' ? 'bg-indigo-500/20 text-indigo-400' :
-                          tipoRecurso === 'pdf' ? 'bg-rose-500/20 text-rose-500' :
-                          tipoRecurso === 'material' ? 'bg-cyan-500/20 text-cyan-400' :
-                          tipoRecurso === 'excel' ? 'bg-emerald-500/20 text-emerald-500' :
-                          tipoRecurso === 'video' ? 'bg-amber-500/20 text-amber-400' :
-                          tipoRecurso === 'audio' ? 'bg-purple-500/20 text-purple-400' :
-                          tipoRecurso === 'interactivo' ? 'bg-emerald-500/20 text-emerald-400' :
-                          tipoRecurso === 'mapamental' ? 'bg-teal-500/20 text-teal-400' :
-                          'bg-cyan-500/20 text-cyan-400'
-                        }`}>
-                          {contenidoPrincipal === 'video_clase' && <Video className="w-4.5 h-4.5" />}
-                          {contenidoPrincipal !== 'video_clase' && tipoRecurso === 'pdf' && <FileText className="w-4.5 h-4.5" />}
-                          {contenidoPrincipal !== 'video_clase' && tipoRecurso === 'material' && <Folder className="w-4.5 h-4.5" />}
-                          {contenidoPrincipal !== 'video_clase' && tipoRecurso === 'excel' && <Table className="w-4.5 h-4.5" />}
-                          {contenidoPrincipal !== 'video_clase' && tipoRecurso === 'video' && <Clapperboard className="w-4.5 h-4.5" />}
-                          {contenidoPrincipal !== 'video_clase' && tipoRecurso === 'audio' && <Headphones className="w-4.5 h-4.5" />}
-                          {contenidoPrincipal !== 'video_clase' && tipoRecurso === 'interactivo' && <Sparkles className="w-4.5 h-4.5" />}
-                          {contenidoPrincipal !== 'video_clase' && tipoRecurso === 'mapamental' && <Network className="w-4.5 h-4.5" />}
-                        </div>
-                        <div className="min-w-0">
-                          <h3 className={`text-xs sm:text-sm font-bold truncate ${esOscuro ? 'text-white' : 'text-slate-900'}`}>
-                            {tituloRecurso}
-                          </h3>
-                        </div>
-                      </div>
-
-                      {/* LADO DERECHO: ACCIONES Y SELECTOR */}
-                      <div className="flex items-center gap-2 shrink-0 ml-auto">
-                        {/* BOTÓN IR AL VIDEO PRINCIPAL (GRABACIÓN) */}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            activarRecursoEnVisor('video_clase', 'Grabación de la clase');
-                            setMenuFormatoAbierto(false);
-                          }}
-                          title="Ver grabación oficial en video"
-                          className={`h-8 text-xs font-bold px-3 rounded-xl border flex items-center gap-1.5 transition-all cursor-pointer ${
-                            contenidoPrincipal === 'video_clase'
-                              ? 'bg-indigo-600 text-white border-indigo-500 shadow-2xs'
-                              : esOscuro
-                                ? 'bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-700 hover:text-white'
-                                : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-200 shadow-2xs hover:text-slate-900'
-                          }`}
-                        >
-                          <Video className="w-3.5 h-3.5" />
-                          <span>Grabación</span>
-                        </button>
-
-                        {/* SELECTOR DESPLEGABLE DE RECURSOS */}
-                        {tieneRecursosAdicionales && (
-                          <div className="relative">
-                            <button
-                              type="button"
-                              onClick={() => setMenuFormatoAbierto(!menuFormatoAbierto)}
-                              className={`h-8 text-xs font-bold px-3 rounded-xl border flex items-center gap-1.5 transition-all cursor-pointer ${
-                                menuFormatoAbierto || contenidoPrincipal !== 'video_clase'
-                                  ? 'bg-indigo-600 text-white border-indigo-500 shadow-2xs'
-                                  : esOscuro
-                                    ? 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700'
-                                    : 'bg-white hover:bg-slate-100 text-slate-800 border-slate-200 shadow-2xs'
-                              }`}
-                              title="Elegir otro recurso multimedia"
-                            >
-                              <span>Cambiar recurso</span>
-                              <ChevronDown className={`w-3.5 h-3.5 transition-transform ${menuFormatoAbierto ? 'rotate-180' : ''}`} />
-                            </button>
-
-                            {menuFormatoAbierto && (
-                              <>
-                                <div 
-                                  className="fixed inset-0 z-40" 
-                                  onClick={() => setMenuFormatoAbierto(false)} 
-                                />
-                                <div className={`absolute right-0 mt-2 w-64 max-h-80 overflow-y-auto rounded-2xl border backdrop-blur-xl shadow-2xl p-1.5 z-50 space-y-1 animate-in fade-in slide-in-from-top-2 duration-150 ${
-                                  esOscuro ? 'bg-slate-950/95 border-slate-800 text-white' : 'bg-white/95 border-slate-200 text-slate-900'
-                                }`}>
-                                  <div className={`px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider border-b ${
-                                    esOscuro ? 'text-slate-400 border-slate-800' : 'text-slate-500 border-slate-100'
-                                  }`}>
-                                    Recursos disponibles
-                                  </div>
-
-                                  {/* Opción Grabación */}
-                                  <button
-                                    type="button"
-                                    onClick={() => {
-                                      activarRecursoEnVisor('video_clase', 'Grabación de la clase');
-                                      setMenuFormatoAbierto(false);
-                                    }}
-                                    className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer text-left ${
-                                      contenidoPrincipal === 'video_clase'
-                                        ? 'bg-indigo-600 text-white font-bold'
-                                        : esOscuro ? 'text-slate-200 hover:bg-slate-800' : 'text-slate-800 hover:bg-slate-100'
-                                    }`}
-                                  >
-                                    <Video className="w-4 h-4 text-indigo-400 shrink-0" />
-                                    <div className="flex-1 min-w-0">
-                                      <span className="block truncate font-bold">Grabación de la clase</span>
-                                    </div>
-                                    {contenidoPrincipal === 'video_clase' && <Check className="w-3.5 h-3.5 shrink-0" />}
-                                  </button>
-
-                                  {/* Demás recursos de parteActiva */}
-                                  {parteActiva.recursos?.map((rec) => {
-                                    const visorTipo = 
-                                      rec.tipo === 'video' ? 'resumen_video' :
-                                      rec.tipo === 'audio' ? 'resumen_audio' :
-                                      rec.tipo === 'interactivo' ? 'resumen_interactivo' :
-                                      rec.tipo === 'mapamental' ? 'mapamental' : 'pdf_visor';
-                                    const esActivo = (contenidoPrincipal === visorTipo) && (
-                                      recursoUrlActivo === (rec.archivo || rec.url) ||
-                                      recursoActivoInfo === rec.titulo
-                                    );
-
-                                    return (
-                                      <button
-                                        key={rec.id}
-                                        type="button"
-                                        onClick={() => {
-                                          activarRecursoEnVisor(visorTipo, rec.titulo || 'Recurso', rec.archivo || rec.url);
-                                          setMenuFormatoAbierto(false);
-                                        }}
-                                        className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer text-left ${
-                                          esActivo
-                                            ? 'bg-indigo-600 text-white font-bold'
-                                            : esOscuro ? 'text-slate-200 hover:bg-slate-800' : 'text-slate-800 hover:bg-slate-100'
-                                        }`}
-                                      >
-                                        <div className="shrink-0">
-                                          {rec.tipo === 'pdf' && <FileText className="w-4 h-4 text-rose-400" />}
-                                          {rec.tipo === 'material' && <Folder className="w-4 h-4 text-cyan-400" />}
-                                          {rec.tipo === 'excel' && <Table className="w-4 h-4 text-emerald-400" />}
-                                          {rec.tipo === 'video' && <Clapperboard className="w-4 h-4 text-amber-400" />}
-                                          {rec.tipo === 'audio' && <Headphones className="w-4 h-4 text-purple-400" />}
-                                          {rec.tipo === 'interactivo' && <Sparkles className="w-4 h-4 text-emerald-400" />}
-                                          {rec.tipo === 'mapamental' && <Network className="w-4 h-4 text-teal-400" />}
-                                        </div>
-                                        <div className="flex-1 min-w-0">
-                                          <span className="block truncate font-bold">{rec.titulo}</span>
-                                        </div>
-                                        {esActivo && <Check className="w-3.5 h-3.5 shrink-0" />}
-                                      </button>
-                                    );
-                                  })}
-                                </div>
-                              </>
-                            )}
-                          </div>
-                        )}
-
-                        {/* BOTÓN VER EN NUEVA PESTAÑA */}
-                        {urlRecurso && (
-                          <a
-                            href={urlRecurso}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            title="Abrir este recurso en una nueva pestaña"
-                            className={`h-8 w-8 rounded-xl border flex items-center justify-center transition-all cursor-pointer ${
-                              esOscuro
-                                ? 'bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-700 hover:text-white'
-                                : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-200 shadow-2xs hover:text-slate-900'
-                            }`}
-                          >
-                            <ExternalLink className="w-4 h-4" />
-                          </a>
-                        )}
-                      </div>
-                    </div>
-
-                    {/* ÁREA DE VISOR / IFRAME */}
-                    <div className="w-full aspect-video shrink-0 bg-black relative flex flex-col items-center justify-center">
-                      {contenidoPrincipal === 'video_clase' && (
-                        parteActiva.videoUrl ? (
-                          <iframe 
-                            key={`${temaActual.id}-p${parteActiva.numero}`}
-                            src={formatearUrlVideoEmbed(parteActiva.videoUrl)} 
-                            title={`${temaActual.titulo} - ${parteActiva.titulo}`}
-                            className="w-full h-full border-0 absolute inset-0"
-                            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                            allowFullScreen
-                          />
-                        ) : (
-                          <div className="w-full h-full flex flex-col items-center justify-center text-slate-400 gap-2 p-4 text-center">
-                            <Video className="w-12 h-12 opacity-30 text-indigo-400" />
-                            <p className="text-sm font-bold text-slate-300">
-                              {parteActiva.titulo}
-                            </p>
-                            <p className="text-xs text-slate-500 max-w-sm">
-                              Esta sesión aún no cuenta con un enlace de video registrado en el catálogo.
-                            </p>
-                          </div>
-                        )
-                      )}
-
-                      {contenidoPrincipal !== 'video_clase' && (() => {
-                        let url = recursoUrlActivo;
-                        if (!url) {
-                          if (contenidoPrincipal === 'pdf_visor') {
-                            url = parteActiva.recursos.find(r => r.tipo === 'pdf')?.archivo || '';
-                          } else if (contenidoPrincipal === 'resumen_video') {
-                            url = parteActiva.recursos.find(r => r.tipo === 'video')?.archivo || parteActiva.videoUrl || '';
-                          } else if (contenidoPrincipal === 'resumen_audio') {
-                            url = parteActiva.recursos.find(r => r.tipo === 'audio')?.archivo || '';
-                          } else if (contenidoPrincipal === 'resumen_interactivo') {
-                            url = parteActiva.recursos.find(r => r.tipo === 'interactivo')?.archivo || '';
-                          } else if (contenidoPrincipal === 'mapamental') {
-                            url = parteActiva.recursos.find(r => r.tipo === 'mapamental')?.archivo || '';
-                          }
-                        }
-
-                        if (!url) {
-                          return (
-                            <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center text-slate-400 bg-slate-950">
-                              <p className="text-xs sm:text-sm">No hay enlace configurado para este recurso.</p>
-                            </div>
-                          );
-                        }
-
-                        const esAudioDirecto = contenidoPrincipal === 'resumen_audio' && /\.(mp3|wav|ogg|m4a|aac)(\?.*)?$/i.test(url);
-
-                        if (esAudioDirecto) {
-                          return (
-                            <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center bg-slate-950">
-                              <div className={`w-full max-w-md p-6 rounded-2xl border text-center space-y-4 ${
-                                esOscuro ? 'bg-slate-900 border-slate-800 text-white' : 'bg-white border-slate-200 text-slate-900 shadow-xl'
-                              }`}>
-                                <p className="text-xs sm:text-sm font-bold truncate">
-                                  {recursoActivoInfo || temaActual.titulo}
-                                </p>
-                                <audio controls autoPlay src={url} className="w-full mt-2" />
-                              </div>
-                            </div>
-                          );
-                        }
-
-                        let embedUrl = formatearUrlVideoEmbed(url);
-
-                        return (
-                          <iframe 
-                            key={`${contenidoPrincipal}-${embedUrl}`}
-                            src={embedUrl}
-                            title={recursoActivoInfo || 'Recurso Multimedia'}
-                            className="w-full h-full border-0 absolute inset-0"
-                            allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                            allowFullScreen
-                          />
-                        );
-                      })()}
-                    </div>
-                  </div>
-                );
-              })()}
-
-              {/* SECCIÓN UNIFICADA: TEMA ACTIVO, SELECTOR DE PARTES Y NAVEGACIÓN */}
-              {(() => {
-                const partesDelTema = (temaActual && temaActual.partes && temaActual.partes.length > 0)
-                  ? temaActual.partes
-                  : (parteActiva ? [parteActiva] : []);
-                const tituloMostrar = (temaActual?.titulo || cursoEstructurado.titulo || '').toUpperCase();
-
-                return (
-                  <div className={`p-4 sm:p-5 shrink-0 rounded-2xl border transition-all space-y-4 ${
-                    esOscuro ? 'bg-slate-900/90 border-slate-800' : 'bg-white border-slate-200 shadow-sm'
-                  }`}>
-                    {/* Encabezado: Título en mayúsculas */}
-                    <div className="flex items-center justify-between gap-2.5">
-                      <h2 className={`text-sm sm:text-base font-bold leading-snug uppercase ${
-                        esOscuro ? 'text-white' : 'text-slate-900'
-                      }`}>
-                        {tituloMostrar}
-                      </h2>
-                    </div>
-
-                    {/* Selector de Partes (solo si el tema tiene más de 1 parte) */}
-                    {partesDelTema.length > 1 && (
-                    <div className="flex flex-wrap items-center gap-2.5 w-full">
-                      {partesDelTema.map((parteItem: ParteClase, pIdx: number) => {
-                        const esParteActiva = parteActiva?.id === parteItem.id;
-                        const esParteCompletada = Boolean(completadosMap[parteItem.id]);
-
-                        return (
-                          <button
-                            key={parteItem.id}
-                            type="button"
-                            onClick={() => seleccionarParte(temaActual, parteItem.numero)}
-                            className={`w-32 sm:w-36 shrink-0 p-2.5 rounded-xl border flex items-center gap-2.5 transition-all cursor-pointer select-none ${
-                              esParteActiva
-                                ? 'bg-indigo-600 text-white border-indigo-500 shadow-sm font-bold'
-                                : esOscuro
-                                  ? 'bg-slate-800/80 border-slate-700/80 text-slate-200 hover:bg-slate-800'
-                                  : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
-                            }`}
-                          >
-                            <div className="shrink-0">
-                              {esParteCompletada ? (
-                                <CheckCircle2 
-                                  className={`w-4 h-4 shrink-0 ${
-                                    esParteActiva 
-                                      ? '[&>circle]:fill-white [&>circle]:stroke-white [&>path]:stroke-indigo-600 [&>path]:stroke-[2.5]' 
-                                      : '[&>circle]:fill-emerald-500 [&>circle]:stroke-emerald-500 [&>path]:stroke-white [&>path]:stroke-[2.5]'
-                                  }`} 
-                                  strokeWidth={2.2} 
-                                />
-                              ) : (
-                                <CheckCircle2 
-                                  className={`w-4 h-4 shrink-0 ${
-                                    esParteActiva 
-                                      ? 'text-white/70' 
-                                      : esOscuro ? 'text-slate-500' : 'text-slate-400'
-                                  }`} 
-                                  strokeWidth={1.8} 
-                                />
-                              )}
-                            </div>
-                            <span className="text-xs font-bold truncate uppercase flex-1 text-left">
-                              Parte {String(pIdx + 1).padStart(2, '0')}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                    )}
-
-                    {/* Navegación secuencial de temas (Anterior / Contador de Temas / Siguiente) */}
-                    <div className="pt-1 flex items-center justify-between gap-3">
-                      <button
-                        type="button"
-                        onClick={irAAnterior}
-                        disabled={!itemAnterior}
-                        className={`inline-flex items-center justify-center gap-1.5 text-xs font-bold px-4 py-2 rounded-xl border transition-all shrink-0 cursor-pointer ${
-                          itemAnterior
-                            ? esOscuro
-                              ? 'bg-slate-800 text-slate-200 border-slate-700 hover:bg-slate-700'
-                              : 'bg-slate-100 text-slate-800 border-slate-200 hover:bg-slate-200'
-                            : 'opacity-40 cursor-not-allowed text-slate-500 border-transparent'
-                        }`}
-                      >
-                        <ChevronLeft className="w-4 h-4" /> 
-                        <span>Anterior</span>
-                      </button>
-
-                      <div className={`text-center text-xs font-semibold px-4 py-1.5 rounded-lg shrink-0 ${
-                        esOscuro ? 'bg-slate-800/60 text-slate-400' : 'bg-slate-100 text-slate-600'
-                      }`}>
-                        Tema {numeroTemaActual} de {totalTemas}
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={irASiguiente}
-                        disabled={!itemSiguiente}
-                        className={`inline-flex items-center justify-center gap-1.5 text-xs font-bold px-4 py-2 rounded-xl border transition-all shrink-0 cursor-pointer ${
-                          itemSiguiente
-                            ? 'bg-indigo-600 hover:bg-indigo-500 text-white border-indigo-500 shadow-xs'
-                            : 'opacity-40 cursor-not-allowed text-slate-500 border-transparent'
-                        }`}
-                      >
-                        <span>Siguiente</span>
-                        <ChevronRight className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
-                );
-              })()}
-
-              {/* PESTAÑAS (TABS): RESUMEN Y RECURSOS */}
-              <div className="mt-4">
-                <div className={`flex flex-wrap items-center gap-2 border-b pb-3 ${
-                  esOscuro ? 'border-slate-800' : 'border-slate-200'
-                }`}>
-                  {tieneResumen && (
-                    <button
-                      onClick={() => setTabActiva('resumen')}
-                      className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                        tabActiva === 'resumen' 
-                          ? 'bg-indigo-600 text-white shadow-sm' 
-                          : esOscuro 
-                            ? 'text-slate-400 hover:text-white hover:bg-slate-900' 
-                            : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-                      }`}
-                    >
-                      Resumen
-                    </button>
-                  )}
-                  <button
-                    onClick={() => setTabActiva('recursos')}
-                    className={`px-4 py-2 rounded-xl text-xs font-bold transition-all cursor-pointer ${
-                      tabActiva === 'recursos' 
-                        ? 'bg-indigo-600 text-white shadow-sm' 
-                        : esOscuro 
-                          ? 'text-slate-400 hover:text-white hover:bg-slate-900' 
-                          : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-                    }`}
-                  >
-                    Recursos multimedia
-                  </button>
-                </div>
-
-                <div className="mt-5 text-sm leading-relaxed">
-                  
-                  {/* TAB RESUMEN */}
-                  {tabActiva === 'resumen' && tieneResumen && parteActiva?.resumen && (
-                    <div className={`p-6 sm:p-7 rounded-2xl border space-y-6 ${
-                      esOscuro ? 'bg-slate-900/60 border-slate-800 text-slate-300' : 'bg-white border-slate-200 text-slate-700 shadow-sm'
-                    }`}>
-                      {parteActiva.resumen.parrafo && (
-                        <div className="space-y-2">
-                          <h4 className={`text-xs font-black uppercase tracking-wider ${esOscuro ? 'text-indigo-400' : 'text-indigo-600'}`}>
-                            Resumen:
-                          </h4>
-                          <p className={`text-xs sm:text-sm leading-relaxed ${esOscuro ? 'text-slate-200' : 'text-slate-700'}`}>
-                            {parteActiva.resumen.parrafo}
-                          </p>
-                        </div>
-                      )}
-
-                      {parteActiva.resumen.temasClave && parteActiva.resumen.temasClave.length > 0 && (
-                        <div className="space-y-3 pt-4 border-t border-slate-200/60 dark:border-slate-800/60">
-                          <h4 className={`text-xs font-black uppercase tracking-wider ${esOscuro ? 'text-indigo-400' : 'text-indigo-600'}`}>
-                            Puntos clave:
-                          </h4>
-                          <ul className="space-y-2.5">
-                            {parteActiva.resumen.temasClave.map((item, idx) => (
-                              <li key={idx} className="flex items-start gap-2.5 text-xs sm:text-sm">
-                                <span className="text-indigo-500 font-bold shrink-0">•</span>
-                                <div>
-                                  {item.titulo && <strong className="text-slate-900 dark:text-white mr-1.5">{item.titulo}:</strong>}
-                                  <span>{item.descripcion}</span>
-                                </div>
-                              </li>
-                            ))}
-                          </ul>
-                        </div>
-                      )}
-                    </div>
-                  )}
-
-                  {/* TAB RECURSOS MULTIMEDIA Y DOCUMENTOS (ESTRUCTURA IDÉNTICA A DIPLOMADOS) */}
-                  {tabActiva === 'recursos' && (
-                    <div className="space-y-3">
-                      {/* 1. GRABACIÓN DE LA CLASE (SIEMPRE PRIMER RECURSO) */}
-                      {(() => {
-                        const esGrabacionActiva = contenidoPrincipal === 'video_clase';
-
-                        return (
-                          <div 
-                            className={`flex flex-col sm:flex-row sm:items-center justify-between p-4 rounded-2xl border gap-4 transition-all ${
-                              esGrabacionActiva
-                                ? esOscuro
-                                  ? 'bg-indigo-950/40 border-indigo-700/60 ring-1 ring-indigo-500/30 shadow-sm'
-                                  : 'bg-indigo-50/70 border-indigo-300 ring-1 ring-indigo-400/30 shadow-sm'
-                                : esOscuro 
-                                  ? 'bg-slate-900 border-slate-800 hover:border-slate-700' 
-                                  : 'bg-white border-slate-200 hover:border-slate-300 shadow-sm'
-                            }`}
-                          >
-                            <div className="flex items-center gap-3 min-w-0">
-                              <div className={`size-10 rounded-xl grid place-items-center shrink-0 ${
-                                esGrabacionActiva 
-                                  ? 'bg-indigo-600 text-white shadow-xs' 
-                                  : 'bg-indigo-500/20 text-indigo-500'
-                              }`}>
-                                <Video className="w-5 h-5" />
-                              </div>
-                              <div className="min-w-0">
-                                <h4 className={`font-bold text-xs sm:text-sm truncate ${esOscuro ? 'text-white' : 'text-slate-900'}`}>
-                                  Grabación de la clase
-                                </h4>
-                                <span className={`text-[11px] block truncate ${esOscuro ? 'text-slate-400' : 'text-slate-500'}`}>
-                                  Clase magistral completa en video de alta definición.
-                                </span>
-                              </div>
-                            </div>
-
-                            <div className="flex items-center gap-2 shrink-0">
-                              <button 
-                                type="button"
-                                onClick={() => activarRecursoEnVisor('video_clase', 'Grabación de la clase')}
-                                className={`h-9 text-xs font-bold px-3.5 rounded-xl flex items-center gap-1.5 transition-colors border cursor-pointer ${
-                                  esGrabacionActiva
-                                    ? 'bg-indigo-600 text-white border-indigo-500 shadow-xs'
-                                    : esOscuro ? 'bg-slate-800 hover:bg-slate-700 text-white border-slate-700' : 'bg-slate-100 hover:bg-slate-200 text-slate-800 border-slate-200'
-                                }`}
-                              >
-                                <Eye className="w-3.5 h-3.5" /> Ver en visor
-                              </button>
-                              <a 
-                                href={parteActiva.videoUrl || '#'} 
-                                target="_blank" 
-                                rel="noopener noreferrer"
-                                title="Abrir en nueva pestaña"
-                                className={`h-9 w-9 rounded-xl flex items-center justify-center transition-colors border cursor-pointer ${
-                                  esOscuro ? 'bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-700' : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200'
-                                }`}
-                              >
-                                <ExternalLink className="w-4 h-4" />
-                              </a>
-                            </div>
-                          </div>
-                        );
-                      })()}
-
-                      {/* RESTO DE RECURSOS MULTIMEDIA */}
-                      {parteActiva.recursos && parteActiva.recursos.length > 0 ? (
-                        parteActiva.recursos.map((rec) => {
-                          const visorTipo = 
-                            rec.tipo === 'video' ? 'resumen_video' :
-                            rec.tipo === 'audio' ? 'resumen_audio' :
-                            rec.tipo === 'interactivo' ? 'resumen_interactivo' :
-                            rec.tipo === 'mapamental' ? 'mapamental' : 'pdf_visor';
-
-                          const recUrl = rec.archivo || rec.url;
-                          const esRecursoActivo = (contenidoPrincipal === visorTipo) && (
-                            (Boolean(recursoUrlActivo) && recursoUrlActivo === recUrl) ||
-                            (Boolean(recursoActivoInfo) && recursoActivoInfo === rec.titulo)
-                          );
-
-                          return (
-                            <div 
-                              key={rec.id}
-                              className={`flex flex-col sm:flex-row sm:items-center justify-between p-4 rounded-2xl border gap-4 transition-all ${
-                                esRecursoActivo 
-                                  ? esOscuro
-                                    ? 'bg-indigo-950/40 border-indigo-700/60 ring-1 ring-indigo-500/30 shadow-sm'
-                                    : 'bg-indigo-50/70 border-indigo-300 ring-1 ring-indigo-400/30 shadow-sm'
-                                  : esOscuro 
-                                    ? 'bg-slate-900 border-slate-800 hover:border-slate-700' 
-                                    : 'bg-white border-slate-200 hover:border-slate-300 shadow-sm'
-                              }`}
-                            >
-                              <div className="flex items-center gap-3 min-w-0">
-                                <div className={`size-10 rounded-xl grid place-items-center shrink-0 ${
-                                  esRecursoActivo
-                                    ? 'bg-indigo-600 text-white shadow-xs'
-                                    : rec.tipo === 'pdf' ? 'bg-rose-500/20 text-rose-500' :
-                                      rec.tipo === 'material' ? 'bg-cyan-500/20 text-cyan-500' :
-                                      rec.tipo === 'excel' ? 'bg-emerald-500/20 text-emerald-500' :
-                                      rec.tipo === 'video' ? 'bg-amber-500/20 text-amber-500' :
-                                      rec.tipo === 'audio' ? 'bg-purple-500/20 text-purple-500' :
-                                      rec.tipo === 'interactivo' ? 'bg-emerald-500/20 text-emerald-500' :
-                                      rec.tipo === 'mapamental' ? 'bg-teal-500/20 text-teal-500' :
-                                      'bg-cyan-500/20 text-cyan-500'
-                                }`}>
-                                  {rec.tipo === 'pdf' && <FileText className="w-5 h-5" />}
-                                  {rec.tipo === 'material' && <Folder className="w-5 h-5" />}
-                                  {rec.tipo === 'excel' && <Table className="w-5 h-5" />}
-                                  {rec.tipo === 'video' && <Clapperboard className="w-5 h-5" />}
-                                  {rec.tipo === 'audio' && <Headphones className="w-5 h-5" />}
-                                  {rec.tipo === 'interactivo' && <Sparkles className="w-5 h-5" />}
-                                  {rec.tipo === 'mapamental' && <Network className="w-5 h-5" />}
-                                </div>
-                                <div className="min-w-0">
-                                  <h4 className={`font-bold text-xs sm:text-sm truncate ${esOscuro ? 'text-white' : 'text-slate-900'}`}>
-                                    {rec.titulo}
-                                  </h4>
-                                  <span className={`text-[11px] block truncate ${esOscuro ? 'text-slate-400' : 'text-slate-500'}`}>
-                                    {rec.descripcion}
-                                  </span>
-                                </div>
-                              </div>
-
-                              {/* ÚNICOS 2 BOTONES: VER EN VISOR Y NUEVA PESTAÑA */}
-                              <div className="flex items-center gap-2 shrink-0">
-                                <button 
-                                  type="button"
-                                  onClick={() => {
-                                    const visorTipo = 
-                                      rec.tipo === 'video' ? 'resumen_video' :
-                                      rec.tipo === 'audio' ? 'resumen_audio' :
-                                      rec.tipo === 'interactivo' ? 'resumen_interactivo' :
-                                      rec.tipo === 'mapamental' ? 'mapamental' : 'pdf_visor';
-                                    activarRecursoEnVisor(visorTipo, rec.titulo || 'Recurso', rec.archivo || rec.url);
-                                  }}
-                                  className={`h-9 text-xs font-bold px-3.5 rounded-xl flex items-center gap-1.5 transition-colors border cursor-pointer ${
-                                    esRecursoActivo
-                                      ? 'bg-indigo-600 text-white border-indigo-500 shadow-xs'
-                                      : esOscuro ? 'bg-slate-800 hover:bg-slate-700 text-white border-slate-700' : 'bg-slate-100 hover:bg-slate-200 text-slate-800 border-slate-200'
-                                  }`}
-                                >
-                                  <Eye className="w-3.5 h-3.5" /> Ver en visor
-                                </button>
-                                <a 
-                                  href={rec.archivo || rec.url || '#'} 
-                                  target="_blank" 
-                                  rel="noopener noreferrer"
-                                  title="Abrir en nueva pestaña"
-                                  className={`h-9 w-9 rounded-xl flex items-center justify-center transition-colors border cursor-pointer ${
-                                    esOscuro ? 'bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-700' : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200'
-                                  }`}
-                                >
-                                  <ExternalLink className="w-4 h-4" />
-                                </a>
-                              </div>
-                            </div>
-                          );
-                        })
-                      ) : null}
-                    </div>
-                  )}
-
-                </div>
+                })}
               </div>
-            </>
-          )}
-
-        </div>
-
-        {/* BACKDROP OSCURO PARA TEMARIO FLOTANTE EN MÓVIL (< lg) */}
-        {temarioMovilAbierto && (
-          <div
-            className="fixed inset-0 z-40 bg-slate-950/70 backdrop-blur-xs lg:hidden transition-opacity duration-300 animate-in fade-in"
-            onClick={() => setTemarioMovilAbierto(false)}
-          />
+            )}
+          </div>
         )}
 
-        {/* SIDEBAR DERECHO (30% EN DESKTOP) / DRAWER FLOTANTE EN MÓVIL */}
-        <aside className={`
-          fixed inset-y-0 right-0 z-50 w-[85vw] max-w-sm flex flex-col shadow-2xl transition-transform duration-300 ease-in-out
-          ${temarioMovilAbierto ? 'translate-x-0' : 'translate-x-full'}
-          lg:static lg:z-auto lg:w-96 lg:translate-x-0 lg:shadow-none lg:border-l lg:h-full lg:overflow-y-auto
-          ${modoCine ? 'lg:hidden' : 'lg:flex'}
-          ${esOscuro ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'}
-        `}>
-          {/* Header del temario con avance integrado y botón de cierre en móvil */}
-          <div className={`p-4 sm:p-5 border-b shrink-0 sticky top-0 z-10 backdrop-blur-md ${
-            esOscuro ? 'border-slate-800 bg-slate-900/95' : 'border-slate-200 bg-white/95 shadow-2xs'
-          }`}>
-            <div className="flex items-center justify-between gap-2">
-              <h3 className={`font-bold text-base ${esOscuro ? 'text-white' : 'text-slate-900'}`}>
-                {esTaller ? 'Temario del taller' : 'Temario del curso'}
-              </h3>
-              <button
-                type="button"
-                onClick={() => setTemarioMovilAbierto(false)}
-                className="lg:hidden p-1.5 rounded-xl text-slate-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
-                aria-label="Cerrar temario"
-              >
-                <X className="w-5 h-5" />
-              </button>
+        {/* ==========================================
+            SECCIÓN 3: CURSOS Y TALLERES (UNIFICADO)
+           ========================================== */}
+        {(tabActiva === 'TODOS' || tabActiva === 'CURSOS_TALLERES') && (
+          <div className="space-y-5">
+            <div className="pb-3 pt-1 px-1 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 select-none">
+              <h2 className={`text-lg sm:text-xl font-bold tracking-tight ${esOscuro ? 'text-white' : 'text-slate-900'}`}>
+                Certificados de cursos
+              </h2>
+
+              <span className="text-xs sm:text-sm font-bold text-emerald-600 dark:text-emerald-400">
+                {totalCursosCount} {totalCursosCount === 1 ? 'certificado' : 'certificados'}
+              </span>
             </div>
-              
-              {/* Barra de progreso real calculada */}
-              <div className="mt-3">
-                <div className="flex items-center justify-between text-[11px] mb-1.5">
-                  <span className={esOscuro ? 'text-slate-400' : 'text-slate-500'}>
-                    Avance
-                  </span>
-                  <span className={`font-semibold ${esOscuro ? 'text-slate-300' : 'text-slate-700'}`}>
-                    {avancePorcentaje}% completado
-                  </span>
-                </div>
-                <div className={`w-full h-2 rounded-full overflow-hidden ${esOscuro ? 'bg-slate-800' : 'bg-slate-200'}`}>
-                  <div 
-                    className="h-full rounded-full bg-indigo-600 transition-all duration-500"
-                    style={{ width: `${avancePorcentaje}%` }}
-                  />
-                </div>
+
+            {/* Grid unificado de Cursos y Talleres sin división ni docentes */}
+            {certificadosCursos.length === 0 ? (
+              <div className={`text-center py-10 px-6 rounded-2xl border ${
+                esOscuro ? 'bg-slate-900/60 border-slate-800 text-slate-400' : 'bg-white border-slate-200 text-slate-500'
+              }`}>
+                <BookOpen className="size-10 mx-auto text-emerald-400 mb-3 opacity-60" />
+                <p className={`text-sm font-bold ${esOscuro ? 'text-slate-200' : 'text-slate-800'}`}>
+                  Aún no tienes certificados de cursos o talleres habilitados
+                </p>
+                <p className="text-xs mt-1 max-w-md mx-auto">
+                  Completa tus cursos o talleres de regalo para habilitar automáticamente su certificado oficial.
+                </p>
               </div>
-            </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-2">
+                {certificadosCursos.map((curso) => {
+                  const modeloCurso = resolverModeloParaCertificado({
+                    tipo: curso.tipo,
+                    titulo: curso.titulo,
+                    codigo: curso.codigo,
+                    horas: curso.horas,
+                    modelo_id: curso.modelo_id,
+                  });
+                  const abrirPreviewCurso = () =>
+                    abrirVistaPrevia({
+                      titulo: curso.titulo,
+                      subtitulo: curso.titulo,
+                      fecha: curso.fecha,
+                      horas: curso.horas,
+                      codigo: curso.codigo,
+                      modelo_id: curso.modelo_id,
+                      nota: curso.nota,
+                      tipo: curso.tipo as any,
+                    });
 
-            {/* Lista Continua de Temas (Directamente los temas, sin módulos) */}
-            <div className="p-4 space-y-2 pb-8">
-              {cursoEstructurado.temas.map((tema: TemaCurso) => {
-                const esTemaSeleccionado = !examenActivoModal && (temaActual?.id === tema.id);
-                const esTemaCompletado = tema.completado || (tema.partes.length > 0 && tema.partes.every(p => completadosMap[p.id]));
-
-                return (
-                  <button
-                    key={tema.id}
-                    type="button"
-                    onClick={() => seleccionarTema(tema)}
-                    className={`w-full text-left p-3 rounded-xl flex items-center gap-2.5 text-xs font-semibold transition-all border cursor-pointer ${
-                      esTemaSeleccionado
-                        ? 'bg-indigo-600 text-white border-indigo-500 shadow-md font-bold'
-                        : esOscuro
-                          ? 'bg-slate-800/60 border-slate-700/60 text-slate-200 hover:bg-slate-800'
-                          : 'bg-slate-50 border-slate-200 text-slate-800 hover:bg-slate-100 shadow-2xs'
-                    }`}
-                  >
-                    <div className="shrink-0">
-                      {esTemaCompletado ? (
-                        <CheckCircle2 
-                          className={`w-4 h-4 shrink-0 ${
-                            esTemaSeleccionado 
-                              ? '[&>circle]:fill-white [&>circle]:stroke-white [&>path]:stroke-indigo-600 [&>path]:stroke-[2.5]' 
-                              : '[&>circle]:fill-emerald-500 [&>circle]:stroke-emerald-500 [&>path]:stroke-white [&>path]:stroke-[2.5]'
-                          }`} 
-                          strokeWidth={2.2} 
-                        />
-                      ) : (
-                        <CheckCircle2 
-                          className={`w-4 h-4 shrink-0 ${
-                            esTemaSeleccionado ? 'text-white/70' : esOscuro ? 'text-slate-500' : 'text-slate-400'
-                          }`} 
-                          strokeWidth={1.8} 
-                        />
-                      )}
-                    </div>
-                    
-                    <span className="truncate text-xs font-bold leading-tight uppercase flex-1 min-w-0">
-                      {tema.titulo.toUpperCase()}
-                    </span>
-
-                    {tema.partes.length > 1 && (
-                      <span className={`text-[10px] font-bold px-1.5 py-0.5 rounded-md border shrink-0 ${
-                        esTemaSeleccionado
-                          ? 'bg-white/20 border-white/30 text-white'
-                          : esOscuro ? 'bg-slate-700/50 border-slate-600 text-slate-300' : 'bg-slate-200/80 border-slate-300 text-slate-600'
-                      }`}>
-                        {tema.partes.length} partes
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
-
-              {/* Fila del Examen del Curso o Certificación Directa */}
-              {(() => {
-                const esExamenActivo = Boolean(examenActivoModal);
-
-                // Si este curso no aplica examen (certificación directa)
-                if (configExamenActivo && configExamenActivo.aplica_examen === false) {
-                  const completadoTotal = avancePorcentaje >= 100;
+                  const filasCurso = obtenerMetadatosTarjeta({
+                    modelo: modeloCurso,
+                    horas: curso.horas,
+                    fecha: curso.fecha,
+                    codigo: curso.codigo,
+                    esDiploma: false,
+                  });
 
                   return (
-                    <div 
-                      className={`mt-4 p-3 rounded-xl border transition-all select-none space-y-2.5 ${
-                        completadoTotal
-                          ? (esOscuro ? 'bg-emerald-950/20 border-emerald-800/40 text-emerald-200' : 'bg-emerald-50/80 border-emerald-200 text-emerald-900')
-                          : (esOscuro ? 'bg-slate-800/60 border-slate-700/60 text-slate-200' : 'bg-slate-50 border-slate-200 text-slate-800')
+                    <div
+                      key={curso.id}
+                      className={`rounded-2xl overflow-hidden border flex flex-col justify-between transition-all ${
+                        esOscuro ? 'bg-slate-900/80 border-slate-800 hover:border-indigo-500/40' : 'bg-white border-slate-200 hover:border-indigo-300 shadow-sm'
                       }`}
                     >
-                      {/* Fila 1: Icono + Título + Subtítulo */}
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <div className={`size-8 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
-                          completadoTotal
-                            ? 'bg-emerald-500/15 text-emerald-500'
-                            : 'bg-blue-500/15 text-blue-500'
-                        }`}>
-                          <Award className="w-4 h-4" />
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <span className={`text-xs font-bold block truncate uppercase ${
-                            esOscuro ? 'text-slate-100' : 'text-slate-800'
-                          }`}>
-                            Certificación del curso
-                          </span>
-                          <span className="text-[11px] block font-medium truncate text-slate-400">
-                            {completadoTotal
-                              ? 'Clases completadas · Certificado listo'
-                              : 'Certificación directa · Sin examen'
-                            }
-                          </span>
-                        </div>
-                      </div>
+                      <CertificadoMiniatura
+                        tipo={curso.tipo === 'Taller' ? 'TALLER' : 'CURSO'}
+                        orientacion={modeloCurso.orientacion}
+                        estudiante={nombreEstudianteCompleto || 'ESTUDIANTE EDUMIN'}
+                        programa={curso.titulo}
+                        horas={curso.horas}
+                        fecha={curso.fecha}
+                        codigo={curso.codigo}
+                        imagenFondoUrl={modeloCurso.imagenFondoUrl}
+                        diseno={modeloCurso.disenoCoordenadas}
+                        incluyeQr={modeloCurso.incluyeQr !== false}
+                        onPreview={abrirPreviewCurso}
+                        esOscuro={esOscuro}
+                      />
 
-                      {/* Fila 2: Botón Ver certificado */}
-                      <div className={`pt-2 border-t flex items-center gap-2 ${
-                        esOscuro ? 'border-slate-700/60' : 'border-slate-200'
-                      }`}>
-                        {completadoTotal ? (
-                          <Link
-                            href="/dashboard/certificados?tab=cursos"
-                            className="w-full inline-flex items-center justify-center gap-1.5 font-bold text-xs px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white shadow-2xs transition-colors"
-                          >
-                            <Award className="w-3.5 h-3.5 shrink-0" />
-                            <span>Ver certificado</span>
-                          </Link>
-                        ) : (
+                      <div className="p-5 flex-1 flex flex-col justify-between gap-4">
+                        <div className="space-y-2.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/60 shadow-2xs">
+                              <CheckCircle2 className="size-3 shrink-0 text-emerald-600 dark:text-emerald-400" /> Habilitado
+                            </span>
+                            {formatearNotaCertificado(curso.nota) && (
+                              <span className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 font-bold px-2 py-0.5 rounded-lg text-[11px] tabular-nums shrink-0">
+                                Nota: {formatearNotaCertificado(curso.nota)}
+                              </span>
+                            )}
+                          </div>
+                          <h3 title={curso.titulo} className={`text-sm font-bold uppercase leading-snug text-balance line-clamp-2 min-h-[2.45rem] ${esOscuro ? 'text-white' : 'text-slate-900'}`}>
+                            {curso.titulo}
+                          </h3>
+
+                          {/* Metadatos dinámicos del certificado (Duración, Créditos, Emisión, Código) */}
+                          <div className={`text-[11px] space-y-1 ${esOscuro ? 'text-slate-400' : 'text-slate-500'}`}>
+                            {filasCurso.map((fila) => (
+                              <p key={fila.label} className={fila.mono ? 'tabular-nums truncate' : 'truncate'}>
+                                {fila.label}: {fila.value}
+                              </p>
+                            ))}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2 pt-1">
                           <button
-                            type="button"
-                            disabled
-                            className="w-full inline-flex items-center justify-center gap-1.5 font-semibold text-xs px-3 py-1.5 rounded-xl bg-slate-200/80 dark:bg-slate-800 text-slate-400 dark:text-slate-500 cursor-not-allowed border border-slate-300/40 dark:border-slate-700/40"
+                            onClick={abrirPreviewCurso}
+                            className={`px-3 py-2.5 rounded-xl text-xs transition-colors border cursor-pointer flex items-center justify-center ${
+                              esOscuro
+                                ? 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700'
+                                : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-300'
+                            }`}
+                            title="Vista Previa"
                           >
-                            <Award className="w-3.5 h-3.5 shrink-0" />
-                            <span>Ver certificado</span>
+                            <Eye className="w-4 h-4" />
                           </button>
-                        )}
+                          <button
+                            onClick={() => descargarCertificadoDirecto({
+                              tipo: curso.tipo,
+                              titulo: curso.titulo,
+                              horas: curso.horas,
+                              fecha: curso.fecha,
+                              codigo: curso.codigo,
+                              modelo_id: curso.modelo_id
+                            })}
+                            className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 rounded-xl text-xs transition-colors flex items-center justify-center gap-2 shadow-sm cursor-pointer"
+                          >
+                            <Download className="w-3.5 h-3.5" /> Descargar
+                          </button>
+                        </div>
                       </div>
                     </div>
                   );
-                }
+                })}
+              </div>
+            )}
+          </div>
+        )}
 
-                const examenRendido = notaCurso !== undefined;
-                const examenDesaprobado = examenRendido && notaCurso < (configExamenActivo?.nota_minima ?? 12);
+        {/* ==========================================
+            SECCIÓN 4: CERTIFICADOS ADICIONALES
+           ========================================== */}
+        {(tabActiva === 'CONVENIOS' || (tabActiva === 'TODOS' && totalCertificadosAdicionales > 0)) && (
+          <div className="space-y-5">
+            <div className="pb-3 pt-1 px-1 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 select-none">
+              <h2 className={`text-lg sm:text-xl font-bold tracking-tight ${esOscuro ? 'text-white' : 'text-slate-900'}`}>
+                Certificados adicionales
+              </h2>
 
-                return (
-                  <div 
-                    role="button"
-                    tabIndex={0}
-                    onClick={() => {
-                      if (notaCurso !== undefined) {
-                        abrirVerIntento();
-                      } else {
-                        abrirModalExamen();
-                      }
-                    }}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        if (notaCurso !== undefined) {
-                          abrirVerIntento();
-                        } else {
-                          abrirModalExamen();
-                        }
-                      }
-                    }}
-                    className={`mt-4 p-3 rounded-xl border transition-all cursor-pointer select-none space-y-2.5 ${
-                      esExamenActivo
-                        ? (examenDesaprobado
-                            ? 'bg-rose-600 text-white border-rose-600 shadow-md font-bold'
-                            : 'bg-amber-500 text-white border-amber-500 shadow-md font-bold')
-                        : esOscuro 
-                          ? 'bg-slate-800/60 border-slate-700/60 text-slate-200 hover:bg-slate-800 shadow-2xs' 
-                          : 'bg-slate-50 border-slate-200 text-slate-800 hover:bg-slate-100 shadow-2xs'
+              <span className="text-xs sm:text-sm font-bold text-cyan-600 dark:text-cyan-400">
+                {totalCertificadosAdicionales} {totalCertificadosAdicionales === 1 ? 'certificación adicional' : 'certificaciones adicionales'}
+              </span>
+            </div>
+
+            {totalCertificadosAdicionales === 0 ? (
+              <div className={`rounded-3xl p-8 text-center border shadow-sm ${esOscuro ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'}`}>
+                <div className="size-16 mx-auto rounded-2xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-500 grid place-items-center mb-4">
+                  <Globe className="size-8" />
+                </div>
+                <h3 className={`text-xl font-bold text-balance ${esOscuro ? 'text-white' : 'text-slate-900'}`}>
+                  Aún no cuentas con certificados adicionales habilitados
+                </h3>
+                <p className={`mt-2 max-w-md mx-auto text-sm text-balance ${esOscuro ? 'text-slate-400' : 'text-slate-500'}`}>
+                  Los convenios y certificaciones adicionales se muestran aquí cuando cuentas con un plan o programa activo que los incluya.
+                </p>
+              </div>
+            ) : (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-2">
+              
+              {/* Tarjeta CIP */}
+              {incluyeCipEstudiante && (
+              <div className={`rounded-2xl overflow-hidden border flex flex-col justify-between transition-all ${
+                tieneDiplomaGeneral 
+                  ? (esOscuro 
+                      ? 'bg-slate-900/80 border-slate-800 hover:border-indigo-500/40' 
+                      : 'bg-white border-slate-200 hover:border-indigo-300 shadow-sm')
+                  : (esOscuro 
+                      ? 'bg-slate-950/60 border-slate-800/80' 
+                      : 'bg-slate-50/80 border-slate-200 shadow-2xs')
+              }`}>
+                <div className="p-5 space-y-2.5">
+                  <div className="flex justify-between items-start">
+                    {tieneDiplomaGeneral ? (
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/60 shadow-2xs">
+                        <CheckCircle2 className="size-3 text-emerald-600 dark:text-emerald-400" /> Habilitado
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-600 text-white shadow-xs">
+                        <Lock className="size-3" /> Bloqueado
+                      </span>
+                    )}
+                  </div>
+                  <h3 className={`text-sm font-bold uppercase leading-snug text-balance line-clamp-2 min-h-[2.45rem] ${esOscuro ? 'text-white' : 'text-slate-900'}`}>
+                    Colegio de Ingenieros del Perú (CIP)
+                  </h3>
+                  <p className={`text-xs leading-relaxed ${esOscuro ? 'text-slate-400' : 'text-slate-600'}`}>
+                    Acreditación respaldada institucionalmente por el CIP para validar tus horas lectivas y especialización profesional.
+                  </p>
+                  {!tieneDiplomaGeneral && (
+                    <p className="text-[11px] text-amber-500 mt-2 font-medium flex items-center gap-1.5 bg-amber-500/10 p-2 rounded-xl border border-amber-500/20">
+                      <AlertTriangle className="size-3.5 shrink-0" />
+                      Requisito: obtén primero tu Diploma General.
+                    </p>
+                  )}
+                </div>
+
+                <div className="p-5 pt-0">
+                  <button
+                    onClick={() => abrirModal('CIP')}
+                    disabled={!tieneDiplomaGeneral}
+                    className={`w-full font-bold py-2.5 rounded-xl transition-all flex items-center justify-center gap-2 text-xs ${
+                      tieneDiplomaGeneral 
+                        ? 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm cursor-pointer' 
+                        : `${esOscuro ? 'bg-slate-800 text-slate-500 border-slate-700' : 'bg-slate-100 text-slate-400 border-slate-200'} cursor-not-allowed border`
                     }`}
                   >
-                    {/* Fila Superior: Icono + Título + Subtítulo / Botón Rendir Examen */}
-                    <div className="flex items-center justify-between gap-2.5 min-w-0">
-                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                        <div className={`size-8 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
-                          esExamenActivo
-                            ? 'bg-white/20 text-white'
-                            : examenDesaprobado
-                              ? 'bg-rose-500/15 text-rose-500'
-                              : 'bg-amber-500/15 text-amber-500'
-                        }`}>
-                          <FileText className={`w-4 h-4 ${esExamenActivo ? 'text-white' : ''}`} />
-                        </div>
-                        <div className="min-w-0 flex-1">
-                          <span className={`text-xs font-bold block truncate uppercase ${
-                            esExamenActivo
-                              ? 'text-white'
-                              : esOscuro ? 'text-slate-100' : 'text-slate-800'
-                          }`}>
-                            EXAMEN DEL CURSO
-                          </span>
-                          <span className={`text-[11px] block font-medium truncate ${
-                            esExamenActivo
-                              ? 'text-white/80'
-                              : examenDesaprobado
-                                ? 'text-rose-500 dark:text-rose-400'
-                                : 'text-slate-400'
-                          }`}>
-                            {notaCurso !== undefined
-                              ? `Nota: ${notaCurso.toString().padStart(2, '0')}/20 · ${examenDesaprobado ? 'Desaprobado' : 'Aprobado'}`
-                              : `${configExamenActivo?.intentos_permitidos ?? 1} ${(configExamenActivo?.intentos_permitidos ?? 1) === 1 ? 'intento' : 'intentos'} · ${configExamenActivo?.tiempo_minutos ?? 30} min`
-                            }
-                          </span>
-                        </div>
-                      </div>
+                    <ShieldCheck className="w-4 h-4" /> 
+                    {tieneDiplomaGeneral ? 'Solicitar Certificación CIP' : 'Disponible al completar diplomado'}
+                  </button>
+                </div>
+              </div>
+              )}
 
-                      {notaCurso === undefined && (
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            abrirModalExamen();
-                          }}
-                          className={`text-xs font-bold px-3 py-1.5 rounded-xl transition-all flex items-center justify-center shrink-0 cursor-pointer ${
-                            esExamenActivo
-                              ? 'bg-white text-amber-600 hover:bg-amber-50 shadow-xs'
-                              : 'bg-amber-500 hover:bg-amber-600 text-white shadow-amber-500/20 shadow-sm'
-                          }`}
+              {/* Tarjeta MIAMI */}
+              {incluyeMiamiEstudiante && (
+              <div className={`rounded-2xl overflow-hidden border flex flex-col justify-between transition-all ${
+                tieneDiplomaGeneral 
+                  ? (esOscuro 
+                      ? 'bg-slate-900/80 border-slate-800 hover:border-indigo-500/40' 
+                      : 'bg-white border-slate-200 hover:border-indigo-300 shadow-sm')
+                  : (esOscuro 
+                      ? 'bg-slate-950/60 border-slate-800/80' 
+                      : 'bg-slate-50/80 border-slate-200 shadow-2xs')
+              }`}>
+                <div className="p-5 space-y-2.5">
+                  <div className="flex justify-between items-start">
+                    {tieneDiplomaGeneral ? (
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/60 shadow-2xs">
+                        <CheckCircle2 className="size-3 text-emerald-600 dark:text-emerald-400" /> Habilitado
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-600 text-white shadow-xs">
+                        <Lock className="size-3" /> Bloqueado
+                      </span>
+                    )}
+                  </div>
+                  <h3 className={`text-sm font-bold uppercase leading-snug text-balance line-clamp-2 min-h-[2.45rem] ${esOscuro ? 'text-white' : 'text-slate-900'}`}>
+                    San Ignacio University (Miami, FL)
+                  </h3>
+                  <p className={`text-xs leading-relaxed ${esOscuro ? 'text-slate-400' : 'text-slate-600'}`}>
+                    Certificación académica internacional expedida desde EE.UU. con validez global en tu programa de alta especialización.
+                  </p>
+
+                  {!tieneDiplomaGeneral && (
+                    <p className="text-[11px] text-amber-500 mt-2 font-medium flex items-center gap-1.5 bg-amber-500/10 p-2 rounded-xl border border-amber-500/20">
+                      <AlertTriangle className="size-3.5 shrink-0" />
+                      Requisito: obtén primero tu Diploma General.
+                    </p>
+                  )}
+                </div>
+
+                <div className="p-5 pt-0">
+                  {tieneDiplomaGeneral ? (
+                    <button
+                      onClick={() => abrirModal('MIAMI')}
+                      className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 rounded-xl transition-all shadow-sm flex items-center justify-center gap-2 text-xs cursor-pointer"
+                    >
+                      <Globe className="w-4 h-4" /> Solicitar Certificación MIAMI
+                    </button>
+                  ) : (
+                    <button
+                      disabled
+                      className={`w-full font-bold py-2.5 rounded-xl border flex items-center justify-center gap-2 text-xs cursor-not-allowed ${
+                        esOscuro ? 'bg-slate-800 text-slate-500 border-slate-700' : 'bg-slate-100 text-slate-400 border-slate-200'
+                      }`}
+                    >
+                      <Globe className="w-4 h-4" /> Disponible al completar diplomado
+                    </button>
+                  )}
+                </div>
+              </div>
+              )}
+
+              {/* Tarjeta Dreambuilder (Incluido según tipo de paquete del alumno) */}
+              {incluyeDreambuilderEstudiante && (
+                <div className={`rounded-2xl overflow-hidden border flex flex-col justify-between transition-all ${
+                  esOscuro 
+                    ? 'bg-slate-900/80 border-slate-800 hover:border-indigo-500/40' 
+                    : 'bg-white border-slate-200 hover:border-indigo-300 shadow-sm'
+                }`}>
+                  <div className="p-5 space-y-2.5">
+                    <div className="flex justify-between items-start">
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/60 shadow-2xs">
+                        <CheckCircle2 className="size-3 text-emerald-600 dark:text-emerald-400" /> Habilitado
+                      </span>
+                    </div>
+                    <h3 className={`text-sm font-bold uppercase leading-snug text-balance line-clamp-2 min-h-[2.45rem] ${esOscuro ? 'text-white' : 'text-slate-900'}`}>
+                      Programa Dreambuilder (Thunderbird School)
+                    </h3>
+                    <p className={`text-xs leading-relaxed ${esOscuro ? 'text-slate-400' : 'text-slate-600'}`}>
+                      Acreditación en gestión empresarial y emprendimiento internacional respaldada por la Universidad de Arizona y Freeport-McMoRan.
+                    </p>
+                  </div>
+
+                  <div className="p-5 pt-0">
+                    <a
+                      href={dreambuilderUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 rounded-xl transition-all shadow-sm flex items-center justify-center gap-2 text-xs cursor-pointer"
+                    >
+                      <Rocket className="w-4 h-4" /> Ingresar al portal y certificarme
+                    </a>
+                  </div>
+                </div>
+              )}
+
+            </div>
+            )}
+          </div>
+        )}
+
+        {/* MODAL DE VISTA PREVIA DEL CERTIFICADO (SOLO DOCUMENTO A4 REAL + BARRA DE ACCIONES) */}
+        {modalVistaPrevia?.abierto && (() => {
+          const orientacionFinal = modeloActivo?.orientacion || (modalVistaPrevia.tipo === 'Curso' || modalVistaPrevia.tipo === 'Taller' ? 'vertical' : 'horizontal');
+          const esVerticalModal = orientacionFinal === 'vertical';
+
+          return (
+            <div 
+              onClick={(e) => {
+                if (e.target === e.currentTarget) setModalVistaPrevia(null);
+              }}
+              className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-5 bg-slate-950/85 backdrop-blur-md animate-in fade-in overflow-y-auto"
+            >
+              <div 
+                onClick={(e) => e.stopPropagation()}
+                className={`rounded-3xl w-fit max-w-[94vw] p-4 sm:p-5 shadow-2xl relative border flex flex-col gap-3 my-auto ${
+                  esOscuro ? 'bg-slate-900 text-white border-slate-800' : 'bg-white text-slate-900 border-slate-200'
+                }`}
+              >
+                {/* BARRA SUPERIOR: Código + Botón Principal [Descargar PDF] en esquina superior + Cierre [✕] */}
+                <div className="flex items-center justify-between pb-2 border-b border-slate-100 dark:border-slate-800/80 shrink-0 z-30">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-black text-slate-700 dark:text-slate-300 font-mono tracking-wider">
+                      {modalVistaPrevia.codigo || 'EDUMIN'}
+                    </span>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <button 
+                      onClick={async () => {
+                        try {
+                          const docDni = (perfilEstudiante?.dni_ce || perfilEstudiante?.dni || '').trim();
+                          const sufijoDoc = docDni ? `_${docDni}` : '';
+                          const cod = modalVistaPrevia.codigo || 'EDUMIN';
+                          await descargarCertificadoA4Pdf({
+                            tipo: modalVistaPrevia.tipo === 'Diplomado' ? 'DIPLOMA' : (modalVistaPrevia.tipo === 'Modular' ? 'MODULAR' : (modalVistaPrevia.tipo === 'Taller' ? 'TALLER' : 'CURSO')),
+                            estudiante: modeloActivo?.estudiante_nombre || nombreEstudianteCompleto || 'ESTUDIANTE EDUMIN',
+                            programa: modalVistaPrevia.tipo === 'Modular' ? (modalVistaPrevia.subtitulo || modalVistaPrevia.titulo) : (modeloActivo?.programa_titulo || modalVistaPrevia.titulo),
+                            modulo: modalVistaPrevia.tipo === 'Modular' ? modalVistaPrevia.titulo : undefined,
+                            horas: modalVistaPrevia.horas || (modalVistaPrevia.tipo === 'Diplomado' ? '325 horas académicas y 13 créditos académicos' : (modalVistaPrevia.tipo === 'Modular' ? '108 horas académicas' : '24 horas académicas')),
+                            fecha: modalVistaPrevia.fecha,
+                            codigo: cod,
+                            dni: docDni,
+                            orientacion: orientacionFinal,
+                            imagenFondoUrl: modeloActivo?.imagenFondoUrl,
+                            diseno: modeloActivo?.disenoCoordenadas,
+                            incluyeQr: modeloActivo?.incluyeQr !== false
+                          }, `Certificado_${cod}${sufijoDoc}.pdf`);
+                        } catch (e) {
+                          console.error('Error al descargar certificado:', e);
+                          alert('Error al descargar el certificado en PDF.');
+                        }
+                      }}
+                      className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-3.5 py-1.5 sm:px-4 sm:py-2 rounded-xl text-xs whitespace-nowrap transition flex items-center justify-center gap-1.5 shadow-md cursor-pointer"
+                    >
+                      <Download className="size-3.5 sm:size-4 shrink-0" />
+                      <span>Descargar PDF</span>
+                    </button>
+
+                    <button 
+                      onClick={() => setModalVistaPrevia(null)} 
+                      className={`p-1.5 rounded-xl transition-colors cursor-pointer ${
+                        esOscuro
+                          ? 'text-slate-400 hover:text-white hover:bg-slate-800'
+                          : 'text-slate-500 hover:text-slate-900 hover:bg-slate-100'
+                      }`}
+                      title="Cerrar"
+                    >
+                      <X className="w-5 h-5" />
+                    </button>
+                  </div>
+                </div>
+
+                {/* CERTIFICADO A4 COMPLETO (SIN RECORTE NI SOLAPAMIENTO EN HORIZONTAL NI EN VERTICAL) */}
+                <div className="w-full flex items-center justify-center p-3 sm:p-4 shrink">
+                  <div
+                    className="mx-auto flex items-center justify-center"
+                    style={{
+                      width: esVerticalModal
+                        ? 'min(86vw, calc((76vh - 110px) * 210 / 297), 460px)'
+                        : 'min(86vw, calc((76vh - 110px) * 297 / 210), 780px)',
+                      aspectRatio: esVerticalModal ? '210 / 297' : '297 / 210'
+                    }}
+                  >
+                    <AvanzaCertificateRenderer
+                      tipo={modalVistaPrevia.tipo === 'Diplomado' ? 'DIPLOMA' : (modalVistaPrevia.tipo === 'Modular' ? 'MODULAR' : (modalVistaPrevia.tipo === 'Taller' ? 'TALLER' : 'CURSO'))}
+                      orientacion={orientacionFinal}
+                      estudiante={modeloActivo?.estudiante_nombre || nombreEstudianteCompleto || 'ESTUDIANTE EDUMIN'}
+                      programa={modalVistaPrevia.tipo === 'Modular' ? (modalVistaPrevia.subtitulo || modalVistaPrevia.titulo) : (modeloActivo?.programa_titulo || modalVistaPrevia.titulo)}
+                      modulo={modalVistaPrevia.tipo === 'Modular' ? modalVistaPrevia.titulo : undefined}
+                      horas={modalVistaPrevia.horas || (modalVistaPrevia.tipo === 'Diplomado' ? '325 horas académicas y 13 créditos académicos' : (modalVistaPrevia.tipo === 'Modular' ? '108 horas académicas' : '24 horas académicas'))}
+                      fecha={modalVistaPrevia.fecha}
+                      codigo={modalVistaPrevia.codigo}
+                      imagenFondoUrl={modeloActivo?.imagenFondoUrl}
+                      diseno={modeloActivo?.disenoCoordenadas}
+                      incluyeQr={modeloActivo?.incluyeQr !== false}
+                      className="!shadow-xl !rounded-lg"
+                    />
+                  </div>
+                </div>
+
+                {/* BARRA INFERIOR: Única fila compartida con acciones secundarias (Añadir a LinkedIn + Copiar enlace) */}
+                <div className="pt-1 shrink-0 z-20 grid grid-cols-1 sm:grid-cols-2 gap-2 w-full">
+                  <button
+                    onClick={compartirLinkedIn}
+                    className="w-full bg-[#0A66C2] hover:bg-[#084e96] text-white font-bold px-4 py-2 rounded-xl text-xs whitespace-nowrap transition flex items-center justify-center gap-2 shadow-sm cursor-pointer"
+                  >
+                    <Share2 className="size-4 shrink-0" />
+                    <span>Añadir a LinkedIn</span>
+                  </button>
+
+                  <button
+                    onClick={copiarLinkValidacion}
+                    className={`w-full px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition flex items-center justify-center gap-2 border cursor-pointer ${
+                      copiadoLink 
+                        ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40' 
+                        : (esOscuro ? 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700' : 'bg-slate-100 hover:bg-slate-200 text-slate-800 border-slate-200')
+                    }`}
+                  >
+                    {copiadoLink ? <Check className="size-4 shrink-0 text-emerald-500" /> : <Copy className="size-4 shrink-0" />}
+                    <span>{copiadoLink ? '¡Enlace copiado!' : 'Copiar enlace de validación'}</span>
+                  </button>
+                </div>
+
+              </div>
+            </div>
+          );
+        })()}
+
+        {/* MODAL DE VALIDACIÓN UNIFICADO (CIP / MIAMI) */}
+        {modalAbierto && (
+          <div 
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setModalAbierto(false);
+            }}
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-sm animate-in fade-in"
+          >
+            <div 
+              onClick={(e) => e.stopPropagation()}
+              className={`rounded-3xl w-full max-w-lg p-8 shadow-2xl relative border ${esOscuro ? 'bg-slate-900 text-white border-slate-800' : 'bg-white text-slate-900 border-slate-200'}`}
+            >
+              <button 
+                onClick={() => setModalAbierto(false)} 
+                aria-label="Cerrar modal"
+                className="absolute right-6 top-6 text-slate-400 hover:text-slate-200 font-bold p-1 rounded-lg cursor-pointer"
+              >
+                <X className="size-5" />
+              </button>
+
+              {solicitudEnviada ? (
+                <div className="text-center py-8">
+                  <div className="mx-auto size-16 bg-emerald-500/10 text-emerald-400 rounded-full flex items-center justify-center mb-4 border border-emerald-500/20">
+                    <CheckCircle2 className="size-8" />
+                  </div>
+                  <h3 className={`text-2xl font-bold mb-2 ${esOscuro ? 'text-white' : 'text-slate-900'}`}>Solicitud de {tipoCertificacion} Enviada</h3>
+                  <p className={`text-sm ${esOscuro ? 'text-slate-400' : 'text-slate-500'}`}>Tus datos de verificación han sido ingresados al sistema para su trámite institucional.</p>
+                </div>
+              ) : (
+                <>
+                  <div className="flex items-center gap-3 mb-4">
+                    <div className="size-10 rounded-xl bg-amber-500/10 text-amber-500 border border-amber-500/20 grid place-items-center shrink-0">
+                      <AlertTriangle className="size-5" />
+                    </div>
+                    <div>
+                      <h3 className={`text-xl font-bold ${esOscuro ? 'text-white' : 'text-slate-900'}`}>Reclamar {tipoCertificacion === 'CIP' ? 'Certificación CIP' : 'Certificación MIAMI'}</h3>
+                      <p className="text-xs text-amber-500 font-semibold">Verifica tu información antes de enviar el formato.</p>
+                    </div>
+                  </div>
+
+                  <form onSubmit={enviarSolicitud} className="space-y-4 mt-4">
+                    <div>
+                      <label className={`block text-xs font-bold uppercase mb-1 ${esOscuro ? 'text-slate-300' : 'text-slate-700'}`}>Nombres y Apellidos</label>
+                      <input 
+                        type="text" 
+                        readOnly 
+                        value={nombreEstudianteCompleto} 
+                        className={`w-full border rounded-xl px-4 py-2.5 text-sm cursor-not-allowed ${esOscuro ? 'bg-slate-950 border-slate-800 text-slate-400' : 'bg-slate-100 border-slate-200 text-slate-600'}`}
+                      />
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-3">
+                      <div>
+                        <label className={`block text-xs font-bold uppercase mb-1 ${esOscuro ? 'text-slate-300' : 'text-slate-700'}`}>Teléfono</label>
+                        <input 
+                          type="text" 
+                          readOnly 
+                          value={perfilEstudiante?.telefono || '987654321'} 
+                          className={`w-full border rounded-xl px-4 py-2.5 text-sm cursor-not-allowed ${esOscuro ? 'bg-slate-950 border-slate-800 text-slate-400' : 'bg-slate-100 border-slate-200 text-slate-600'}`}
+                        />
+                      </div>
+                      <div>
+                        <label className={`block text-xs font-bold uppercase mb-1 ${esOscuro ? 'text-slate-300' : 'text-slate-700'}`}>Correo Electrónico</label>
+                        <input 
+                          type="text" 
+                          readOnly 
+                          value={perfilEstudiante?.email || 'estudiante@edumin.pe'} 
+                          className={`w-full border rounded-xl px-4 py-2.5 text-sm cursor-not-allowed ${esOscuro ? 'bg-slate-950 border-slate-800 text-slate-400' : 'bg-slate-100 border-slate-200 text-slate-600'}`}
+                        />
+                      </div>
+                    </div>
+
+                    <div>
+                      <label className={`block text-xs font-bold uppercase mb-1 ${esOscuro ? 'text-slate-300' : 'text-slate-700'}`}>Diplomado Aplicado</label>
+                      {paqueteUsuario === 'ILIMITADO' || diplomadosProgreso.length > 1 ? (
+                        <select
+                          value={diplomadoSeleccionado}
+                          onChange={(e) => setDiplomadoSeleccionado(e.target.value)}
+                          className={`w-full border rounded-xl px-4 py-2.5 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-600 ${esOscuro ? 'bg-slate-950 border-slate-800 text-white' : 'bg-slate-50 border-slate-200 text-slate-800'}`}
                         >
-                          <span>Rendir examen</span>
-                        </button>
+                          {diplomadosProgreso.map((dip: any) => (
+                            <option key={dip.id} value={dip.titulo}>{dip.titulo}</option>
+                          ))}
+                        </select>
+                      ) : (
+                        <input 
+                          type="text" 
+                          readOnly 
+                          value={diplomadosProgreso[0]?.titulo || 'GEOMETALURGIA'} 
+                          className={`w-full border rounded-xl px-4 py-2.5 text-sm cursor-not-allowed ${esOscuro ? 'bg-slate-950 border-slate-800 text-slate-400' : 'bg-slate-100 border-slate-200 text-slate-600'}`}
+                        />
                       )}
                     </div>
 
-                    {/* Fila Inferior: Botones de Acción (Cuando el examen ya fue rendido) */}
-                    {notaCurso !== undefined && (
-                      <div className={`pt-2 border-t flex items-center gap-2 ${
-                        esExamenActivo 
-                          ? 'border-white/20' 
-                          : esOscuro ? 'border-slate-700/60' : 'border-slate-200'
-                      }`}>
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            abrirVerIntento();
-                          }}
-                          className={`flex-1 text-xs font-bold px-2.5 py-1.5 rounded-xl border transition-colors flex items-center justify-center gap-1.5 cursor-pointer truncate ${
-                            esExamenActivo
-                              ? (examenDesaprobado
-                                  ? 'bg-white text-rose-600 border-white hover:bg-rose-50 shadow-xs'
-                                  : 'bg-white text-amber-600 border-white hover:bg-amber-50 shadow-xs')
-                              : esOscuro 
-                                ? 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700' 
-                                : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-100 shadow-2xs'
-                          }`}
-                        >
-                          <Eye className="w-3.5 h-3.5 shrink-0" />
-                          <span className="truncate">Ver intento</span>
-                        </button>
+                    <div className="pt-2">
+                      <label className="flex items-start gap-3 cursor-pointer">
+                        <input 
+                          type="checkbox" 
+                          required
+                          checked={terminosAceptados}
+                          onChange={(e) => setTerminosAceptados(e.target.checked)}
+                          className="mt-1 w-4 h-4 text-indigo-600 rounded border-slate-300 focus:ring-indigo-500"
+                        />
+                        <span className={`text-xs ${esOscuro ? 'text-slate-400' : 'text-slate-600'}`}>
+                          Confirmo que mis datos están escritos correctamente (incluyendo tildes) y asumo la responsabilidad sobre la emisión institucional.
+                        </span>
+                      </label>
+                    </div>
 
-                        {!examenDesaprobado ? (
-                          <Link
-                            href="/dashboard/certificados?tab=cursos"
-                            onClick={(e) => e.stopPropagation()}
-                            className={`flex-1 inline-flex items-center justify-center gap-1.5 font-bold text-xs px-2.5 py-1.5 rounded-xl border transition-colors shadow-2xs cursor-pointer truncate ${
-                              esExamenActivo
-                                ? 'bg-white text-amber-600 border-white hover:bg-amber-50 shadow-xs'
-                                : 'bg-amber-500 hover:bg-amber-600 border-amber-500 text-white shadow-amber-500/20 shadow-sm'
-                            }`}
-                            title="Descargar certificado"
-                          >
-                            <Award className="w-3.5 h-3.5 shrink-0" />
-                            <span className="truncate">Ver certificado</span>
-                          </Link>
-                        ) : (
-                          <a
-                            href={`https://wa.me/51980694497?text=${encodeURIComponent(`Hola EDUMIN, revisé mi intento en el Examen de ${cursoEstructurado.titulo} con nota ${notaCurso}/20 y deseo solicitar el Examen Sustitutorio.`)}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            onClick={(e) => e.stopPropagation()}
-                            className={`flex-1 inline-flex items-center justify-center gap-1 font-bold text-xs px-2 py-1.5 rounded-xl border transition-colors shadow-2xs cursor-pointer truncate ${
-                              esExamenActivo
-                                ? 'bg-white text-rose-600 border-white hover:bg-rose-50 shadow-xs'
-                                : 'bg-rose-600 hover:bg-rose-700 border-rose-600 text-white shadow-rose-600/20 shadow-sm'
-                            }`}
-                          >
-                            <span className="truncate">Pagar sustitutorio</span>
-                          </a>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                );
-              })()}
+                    <button 
+                      type="submit"
+                      disabled={!terminosAceptados}
+                      className="w-full bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-bold py-3 rounded-xl transition-all shadow-md mt-2 text-sm cursor-pointer"
+                    >
+                      Enviar Solicitud a Secretaría
+                    </button>
+                  </form>
+                </>
+              )}
             </div>
-          </aside>
+          </div>
+        )}
 
-        </div>
+      </div>
 
-    </div>
+
+
+    </main>
+  );
+}
+
+export default function CertificadosPage() {
+  return (
+    <Suspense fallback={
+      <div className="w-full h-full min-h-[calc(100vh-5rem)] flex items-center justify-center">
+        <DashboardLoader minHeight="min-h-full" />
+      </div>
+    }>
+      <CertificadosContent />
+    </Suspense>
   );
 }

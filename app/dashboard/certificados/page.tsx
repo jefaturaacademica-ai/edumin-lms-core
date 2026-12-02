@@ -1349,7 +1349,7 @@ function CertificadosContent() {
                               codigo: dip.codigo,
                               modelo_id: dip.modelo_id
                             })}
-                            className="flex-1 bg-indigo-600 hover:bg-indigo-500 text-white font-bold px-3.5 py-2.5 rounded-xl text-xs transition-colors flex items-center justify-center gap-1.5 shadow-sm cursor-pointer"
+                            className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-3.5 py-2.5 rounded-xl text-xs transition-colors flex items-center justify-center gap-1.5 shadow-sm cursor-pointer"
                           >
                             <Download className="w-3.5 h-3.5" /> Descargar
                           </button>
@@ -1662,7 +1662,7 @@ function CertificadosContent() {
                                         codigo: cert.codigo,
                                         modelo_id: cert.modelo_id
                                       })}
-                                      className="flex-1 inline-flex items-center justify-center gap-1.5 bg-indigo-600 hover:bg-indigo-500 text-white px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all shadow-sm cursor-pointer"
+                                      className="flex-1 inline-flex items-center justify-center gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all shadow-sm cursor-pointer"
                                     >
                                       <Download className="w-3.5 h-3.5" /> Descargar
                                     </button>
@@ -1808,7 +1808,7 @@ function CertificadosContent() {
                               codigo: curso.codigo,
                               modelo_id: curso.modelo_id
                             })}
-                            className="flex-1 bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-2.5 rounded-xl text-xs transition-colors flex items-center justify-center gap-2 shadow-sm cursor-pointer"
+                            className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 rounded-xl text-xs transition-colors flex items-center justify-center gap-2 shadow-sm cursor-pointer"
                           >
                             <Download className="w-3.5 h-3.5" /> Descargar
                           </button>
@@ -1895,7 +1895,7 @@ function CertificadosContent() {
                     disabled={!tieneDiplomaGeneral}
                     className={`w-full font-bold py-2.5 rounded-xl transition-all flex items-center justify-center gap-2 text-xs ${
                       tieneDiplomaGeneral 
-                        ? 'bg-indigo-600 hover:bg-indigo-500 text-white shadow-sm cursor-pointer' 
+                        ? 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm cursor-pointer' 
                         : `${esOscuro ? 'bg-slate-800 text-slate-500 border-slate-700' : 'bg-slate-100 text-slate-400 border-slate-200'} cursor-not-allowed border`
                     }`}
                   >
@@ -1948,7 +1948,7 @@ function CertificadosContent() {
                   {tieneDiplomaGeneral ? (
                     <button
                       onClick={() => abrirModal('MIAMI')}
-                      className="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-2.5 rounded-xl transition-all shadow-sm flex items-center justify-center gap-2 text-xs cursor-pointer"
+                      className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 rounded-xl transition-all shadow-sm flex items-center justify-center gap-2 text-xs cursor-pointer"
                     >
                       <Globe className="w-4 h-4" /> Solicitar Certificación MIAMI
                     </button>
@@ -1992,7 +1992,7 @@ function CertificadosContent() {
                       href={dreambuilderUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-2.5 rounded-xl transition-all shadow-sm flex items-center justify-center gap-2 text-xs cursor-pointer"
+                      className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 rounded-xl transition-all shadow-sm flex items-center justify-center gap-2 text-xs cursor-pointer"
                     >
                       <Rocket className="w-4 h-4" /> Ingresar al portal y certificarme
                     </a>
@@ -2057,7 +2057,7 @@ function CertificadosContent() {
                           alert('Error al descargar el certificado en PDF.');
                         }
                       }}
-                      className="bg-indigo-600 hover:bg-indigo-500 text-white font-bold px-3.5 py-1.5 sm:px-4 sm:py-2 rounded-xl text-xs whitespace-nowrap transition flex items-center justify-center gap-1.5 shadow-md cursor-pointer"
+                      className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-3.5 py-1.5 sm:px-4 sm:py-2 rounded-xl text-xs whitespace-nowrap transition flex items-center justify-center gap-1.5 shadow-md cursor-pointer"
                     >
                       <Download className="size-3.5 sm:size-4 shrink-0" />
                       <span>Descargar PDF</span>
@@ -2245,7 +2245,7 @@ function CertificadosContent() {
                     <button 
                       type="submit"
                       disabled={!terminosAceptados}
-                      className="w-full bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white font-bold py-3 rounded-xl transition-all shadow-md mt-2 text-sm cursor-pointer"
+                      className="w-full bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-bold py-3 rounded-xl transition-all shadow-md mt-2 text-sm cursor-pointer"
                     >
                       Enviar Solicitud a Secretaría
                     </button>

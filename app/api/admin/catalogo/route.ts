@@ -262,6 +262,35 @@ async function seedInitialCatalogo(admin: any) {
   }
 }
 
+// Helper para leer TODAS las filas de lecciones superando el límite por defecto de 1000 filas de Supabase
+async function fetchAllLecciones(admin: any): Promise<{ data: any[]; error: any }> {
+  const pageSize = 1000;
+  let allRows: any[] = [];
+  let from = 0;
+
+  while (from < 20000) {
+    const { data, error } = await admin
+      .from('lecciones')
+      .select('*')
+      .order('orden', { ascending: true })
+      .range(from, from + pageSize - 1);
+
+    if (error) {
+      return { data: allRows, error };
+    }
+    if (!Array.isArray(data) || data.length === 0) {
+      break;
+    }
+    allRows = allRows.concat(data);
+    if (data.length < pageSize) {
+      break;
+    }
+    from += pageSize;
+  }
+
+  return { data: allRows, error: null };
+}
+
 // Helper para ordenar códigos DIP-01 .. DIP-22 naturalmente
 function parseCodeNumber(code: string): number {
   const match = (code || '').match(/\d+/);
@@ -450,12 +479,8 @@ export async function GET(request?: Request) {
       }
     }
 
-    // 2. Consultar diplomados directamente desde public.lecciones
-    const { data: leccionesRows, error: leccionesError } = await admin
-      .from('lecciones')
-      .select('*')
-      .order('orden', { ascending: true })
-      .limit(5000);
+    // 2. Consultar diplomados directamente desde public.lecciones (paginado para superar el límite de 1000 filas)
+    const { data: leccionesRows, error: leccionesError } = await fetchAllLecciones(admin);
 
     let diplomados: any[] = [];
     if (!leccionesError && Array.isArray(leccionesRows) && leccionesRows.length > 0) {
@@ -600,8 +625,8 @@ export async function POST(request: Request) {
         }
       }
 
-      // Reconstruir diplomados desde lecciones
-      const { data: leccRows } = await admin.from('lecciones').select('*').order('orden', { ascending: true });
+      // Reconstruir diplomados desde lecciones (paginado completo)
+      const { data: leccRows } = await fetchAllLecciones(admin);
       const diplomados = (leccRows && leccRows.length > 0)
         ? reconstruirDiplomadosDesdeLecciones(leccRows, rawList, local.diplomados)
         : local.diplomados;

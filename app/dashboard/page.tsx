@@ -164,7 +164,7 @@ export default async function DashboardPage() {
       slug: slugOficial,
       avance: Math.min(100, Math.max(0, Number(activeDip.avance || 0))),
       moduloTexto,
-      link: `/dashboard/reproductor?slug=${slugOficial}`
+      link: `/dashboard/diplomados/${activeDip.id || slugOficial}`
     };
   } else {
     diplomadoData = {
@@ -451,11 +451,6 @@ export default async function DashboardPage() {
   const bolsaRegularUrl = process.env.NEXT_PUBLIC_BOLSA_REGULAR_URL ?? "https://chat.whatsapp.com/edumin-bolsa-regular";
   const bolsaExclusivaUrl = process.env.NEXT_PUBLIC_BOLSA_TRABAJO_URL ?? "https://chat.whatsapp.com/edumin-bolsa-exclusiva";
 
-  const nombreEstudianteCompleto = [safeProfile.nombres, safeProfile.apellidos].filter(Boolean).join(" ") || "estudiante";
-  const whatsappComprarCreditosUrl = `https://wa.me/51980694497?text=${encodeURIComponent(
-    `Hola EDUMIN, soy ${nombreEstudianteCompleto}${safeProfile.dni_ce ? ` (DNI: ${safeProfile.dni_ce})` : ''}. Ya he utilizado todos mis créditos en el aula virtual y deseo adquirir más Créditos EDUMIN para seguir especializándome. ¿Me podrían indicar los paquetes, costos y promociones disponibles?`
-  )}`;
-
   return (
     <main className="min-h-screen overflow-hidden bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 pb-20 transition-colors duration-150">
       {/* Hero Section */}
@@ -495,7 +490,7 @@ export default async function DashboardPage() {
             <div className="flex flex-wrap items-center gap-2 shrink-0">
               <Link
                 href="/dashboard/pagos?bloqueado=deuda"
-                className="bg-red-600 hover:bg-red-500 text-white font-bold text-xs px-4 py-2.5 rounded-xl transition shadow-md flex items-center gap-1.5 cursor-pointer"
+                className="bg-red-600 hover:bg-red-700 text-white font-bold text-xs px-4 py-2.5 rounded-xl transition shadow-md flex items-center gap-1.5 cursor-pointer"
               >
                 <Wallet className="size-4" /> Ir a Mis pagos
               </Link>
@@ -732,14 +727,12 @@ export default async function DashboardPage() {
                 Canjear mis créditos <ArrowUpRight className="size-4" />
               </Link>
             ) : (
-              <a
-                href={whatsappComprarCreditosUrl}
-                target="_blank"
-                rel="noopener noreferrer"
+              <Link
+                href="/dashboard/canjear"
                 className="inline-flex h-11 w-full justify-center items-center gap-2 rounded-2xl bg-amber-600 hover:bg-amber-700 text-white px-4 text-xs font-bold transition shadow-sm shadow-amber-600/20 cursor-pointer"
               >
                 Comprar más créditos <ArrowUpRight className="size-4" />
-              </a>
+              </Link>
             )}
           </div>
         </article>

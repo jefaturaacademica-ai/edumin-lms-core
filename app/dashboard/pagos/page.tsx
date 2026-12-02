@@ -358,7 +358,7 @@ export default function PagosEstudiantePage() {
                 href="https://wa.me/51980694497?text=Hola%20EDUMIN,%20deseo%20consultar%20mi%20estado%20de%20pago"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="bg-indigo-600 hover:bg-indigo-500 text-white font-bold text-xs px-4 py-2.5 rounded-xl transition shadow-md flex items-center gap-1.5 shrink-0"
+                className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs px-4 py-2.5 rounded-xl transition shadow-md flex items-center gap-1.5 shrink-0"
               >
                 <PhoneCall className="w-4 h-4" />
                 Contactar asesor de pagos
@@ -391,7 +391,7 @@ export default function PagosEstudiantePage() {
               <button
                 type="button"
                 onClick={() => setPestanaActiva('historial')}
-                className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs px-4 py-2.5 rounded-xl transition shadow-md flex items-center gap-1.5 shrink-0 cursor-pointer"
+                className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs px-4 py-2.5 rounded-xl transition shadow-md flex items-center gap-1.5 shrink-0 cursor-pointer"
               >
                 <FileText className="w-4 h-4" />
                 Ver mis comprobantes
@@ -427,7 +427,7 @@ export default function PagosEstudiantePage() {
                 href="https://wa.me/51980694497?text=Hola%20EDUMIN,%20deseo%20regularizar%20mi%20pago%20vencido"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="bg-red-600 hover:bg-red-500 text-white font-bold text-xs px-4 py-2.5 rounded-xl transition shadow-lg flex items-center gap-1.5 shrink-0 whitespace-nowrap"
+                className="bg-red-600 hover:bg-red-700 text-white font-bold text-xs px-4 py-2.5 rounded-xl transition shadow-lg flex items-center gap-1.5 shrink-0 whitespace-nowrap"
               >
                 <PhoneCall className="w-4 h-4" />
                 Regularizar pago vía WhatsApp

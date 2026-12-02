@@ -2,9 +2,9 @@
 
 import { useState, useEffect, useMemo } from 'react';
 import { 
-  Sparkles, CheckCircle2, ArrowLeft, Search, RefreshCw, 
-  GraduationCap, BookOpen, Info, Check, ShieldCheck, ArrowUpRight, 
-  X, Clock, ShoppingBag, ChevronDown, ChevronUp, ArrowRight, Award,
+  Sparkles, CheckCircle2, Search, RefreshCw, 
+  GraduationCap, BookOpen, Info, Check, ArrowUpRight, 
+  X, ShoppingBag, ChevronDown, ChevronUp, ArrowRight,
   Filter, ArrowUpDown
 } from 'lucide-react';
 import Link from 'next/link';
@@ -39,6 +39,12 @@ function getWhatsAppComprarCreditos(tipo: 'diplomado' | 'curso', titulo?: string
 export default function CanjearBeneficiosPage() {
   const router = useRouter();
   const [tabActual, setTabActual] = useState<'diplomados' | 'cursos'>('diplomados');
+
+  const cambiarTab = (nuevaTab: 'diplomados' | 'cursos') => {
+    setTabActual(nuevaTab);
+    setMensajeExito(null);
+    router.replace(`/dashboard/canjear?tab=${nuevaTab}`, { scroll: false });
+  };
   
   // Créditos EDUMIN
   const [eduminCredits, setEduminCredits] = useState<EduminCreditsCalculation | null>(null);
@@ -177,7 +183,7 @@ export default function CanjearBeneficiosPage() {
         const numId = d.numId || idx + 1;
         const slug = d.id || d.slug || `dip-${String(numId).padStart(2, '0')}`;
         const matchStatic = ALL_DIPLOMADOS.find(s => s.numId === numId || normalizarTexto(s.titulo) === normalizarTexto(d.titulo));
-        const mods = d.modulos || matchStatic?.modulos || [];
+        const mods = d.modulos || [];
         const totalTemas = Array.isArray(mods)
           ? mods.reduce((acc: number, m: any) => acc + (Array.isArray(m.temas) && m.temas.length > 0 ? m.temas.length : (Array.isArray(m.clases) ? m.clases.length : 0)), 0)
           : 0;
@@ -489,49 +495,12 @@ export default function CanjearBeneficiosPage() {
         <StudentPageHeader
           icon={Sparkles}
           title="Mis créditos EDUMIN"
-        >
-          <div className="flex flex-wrap items-center gap-2.5">
-            <Link 
-              href="/dashboard"
-              className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 px-3.5 py-2 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs transition cursor-pointer shrink-0"
-            >
-              <ArrowLeft className="size-4" /> Volver
-            </Link>
-
-            {/* KPIs de créditos en una sola fila */}
-            <div className="bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200/80 dark:border-indigo-800 px-3.5 py-2 rounded-xl flex items-center gap-2.5 shrink-0 shadow-xs">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400 whitespace-nowrap">
-                Créditos diplomados
-              </span>
-              <span className="text-sm sm:text-base font-black tabular-nums text-indigo-700 dark:text-indigo-200">
-                {dipDisponibles} disp.
-              </span>
-            </div>
-
-            <div className="bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200/80 dark:border-emerald-800 px-3.5 py-2 rounded-xl flex items-center gap-2.5 shrink-0 shadow-xs">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400 whitespace-nowrap">
-                Créditos cursos
-              </span>
-              <span className="text-sm sm:text-base font-black tabular-nums text-emerald-700 dark:text-emerald-200">
-                {curDisponibles} disp.
-              </span>
-            </div>
-
-            <div className="bg-slate-100 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 px-3.5 py-2 rounded-xl flex items-center gap-2.5 shrink-0 shadow-xs">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 whitespace-nowrap">
-                Total créditos
-              </span>
-              <span className="text-sm sm:text-base font-black tabular-nums text-slate-900 dark:text-white">
-                {totalDisponibles}
-              </span>
-            </div>
-          </div>
-        </StudentPageHeader>
+        />
 
         {/* PESTAÑAS DE NAVEGACIÓN */}
         <div className="flex items-center gap-2 overflow-x-auto max-w-full touch-pan-x pb-2 pr-4 border-b border-slate-200 dark:border-slate-800 no-scrollbar shrink-0">
           <button
-            onClick={() => { setTabActual('diplomados'); setMensajeExito(null); }}
+            onClick={() => cambiarTab('diplomados')}
             className={`px-4 py-2.5 rounded-2xl text-xs font-bold border transition-colors flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0 ${
               tabActual === 'diplomados'
                 ? 'bg-indigo-600 text-white border-transparent shadow-md shadow-indigo-600/20'
@@ -540,10 +509,19 @@ export default function CanjearBeneficiosPage() {
           >
             <GraduationCap className="w-3.5 h-3.5 shrink-0" />
             <span>Canjear mis diplomados</span>
+            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold tabular-nums ${
+              tabActual === 'diplomados'
+                ? 'bg-white/20 text-white'
+                : dipDisponibles > 0
+                  ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
+            }`}>
+              {dipDisponibles} créd.
+            </span>
           </button>
 
           <button
-            onClick={() => { setTabActual('cursos'); setMensajeExito(null); }}
+            onClick={() => cambiarTab('cursos')}
             className={`px-4 py-2.5 rounded-2xl text-xs font-bold border transition-colors flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0 ${
               tabActual === 'cursos'
                 ? 'bg-indigo-600 text-white border-transparent shadow-md shadow-indigo-600/20'
@@ -552,8 +530,57 @@ export default function CanjearBeneficiosPage() {
           >
             <BookOpen className="w-3.5 h-3.5 shrink-0" />
             <span>Canjear mis cursos</span>
+            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold tabular-nums ${
+              tabActual === 'cursos'
+                ? 'bg-white/20 text-white'
+                : curDisponibles > 0
+                  ? 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300'
+                  : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'
+            }`}>
+              {curDisponibles} créd.
+            </span>
           </button>
         </div>
+
+        {/* BANNER UNIFICADO DE ESTADO DE CRÉDITOS */}
+        {(tabActual === 'diplomados' ? dipDisponibles : curDisponibles) > 0 ? (
+          <div className="p-4 sm:p-5 bg-gradient-to-r from-indigo-600 to-indigo-700 text-white rounded-2xl shadow-md shadow-indigo-600/20 border border-indigo-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="size-9 rounded-xl bg-white/15 border border-white/20 grid place-items-center shrink-0">
+                <Sparkles className="w-5 h-5 text-white" />
+              </div>
+              <p className="text-xs sm:text-sm font-medium text-white/95 leading-relaxed">
+                Tienes <strong className="font-bold text-white">{tabActual === 'diplomados' ? dipDisponibles : curDisponibles}</strong>{' '}
+                {(tabActual === 'diplomados' ? dipDisponibles : curDisponibles) === 1 ? 'crédito disponible' : 'créditos disponibles'} para canjear en{' '}
+                {tabActual === 'diplomados' ? 'diplomados' : 'cursos'}. Selecciona los programas que deseas cursar.
+              </p>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <span className="bg-white/15 border border-white/20 text-white font-bold px-3.5 py-2 rounded-xl text-xs whitespace-nowrap tabular-nums">
+                {tabActual === 'diplomados' ? dipDisponibles : curDisponibles} disp. · {totalDisponibles} total
+              </span>
+            </div>
+          </div>
+        ) : (
+          <div className="p-4 sm:p-5 bg-gradient-to-r from-amber-600 to-orange-600 text-white rounded-2xl shadow-md shadow-amber-600/20 border border-amber-500/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="size-9 rounded-xl bg-white/15 border border-white/20 grid place-items-center shrink-0">
+                <Info className="w-5 h-5 text-white" />
+              </div>
+              <p className="text-xs sm:text-sm font-medium text-white/95 leading-relaxed">
+                No dispones de créditos libres en esta sección. Si deseas cursar un nuevo programa oficial, puedes adquirir créditos adicionales en cualquier momento.
+              </p>
+            </div>
+            <a
+              href={getWhatsAppComprarCreditos(tabActual === 'diplomados' ? 'diplomado' : 'curso')}
+              target="_blank"
+              rel="noreferrer"
+              className="bg-white hover:bg-amber-50 text-amber-800 font-bold px-4 py-2.5 rounded-xl text-xs transition shrink-0 inline-flex items-center justify-center gap-1.5 shadow-sm cursor-pointer"
+            >
+              <ShoppingBag className="w-3.5 h-3.5" /> Adquirir créditos
+            </a>
+          </div>
+        )}
 
         {/* ================= PESTAÑA 1: CANJEAR DIPLOMADOS ================= */}
         {tabActual === 'diplomados' && (
@@ -614,38 +641,16 @@ export default function CanjearBeneficiosPage() {
               </div>
             </div>
 
-            {dipDisponibles === 0 && (
-              <div className="p-4 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-2xl text-xs text-amber-800 dark:text-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <Info className="w-5 h-5 flex-shrink-0 text-amber-600" />
-                  <div>
-                    Actualmente no dispones de Créditos de Diplomado libres. Si deseas cursar un nuevo programa oficial, puedes adquirir créditos adicionales en cualquier momento.
-                  </div>
-                </div>
-                <a
-                  href={getWhatsAppComprarCreditos('diplomado')}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="bg-amber-600 hover:bg-amber-700 text-white font-bold px-4 py-2 rounded-xl text-xs transition shrink-0 inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  <ShoppingBag className="w-3.5 h-3.5" /> Adquirir créditos
-                </a>
-              </div>
-            )}
-
             {/* Listado de Diplomados: sólo programas pendientes (no matriculados aún) */}
             {diplomadosFiltrados.length === 0 ? (
               <div className="bg-white dark:bg-slate-900 rounded-3xl p-10 text-center border border-slate-200 dark:border-slate-800 space-y-3">
                 <div className="size-14 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 grid place-items-center mx-auto shadow-sm">
                   <CheckCircle2 className="size-7" />
                 </div>
-                <h4 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
-                  No hay diplomados pendientes por canjear
-                </h4>
-                <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 max-w-md mx-auto">
+                <p className="text-sm font-semibold text-slate-700 dark:text-slate-300 max-w-md mx-auto text-balance">
                   {busqueda || filtroCategoria !== 'todos'
-                    ? 'No se encontraron programas con los filtros seleccionados.'
-                    : '¡Excelente! Ya te encuentras matriculado en todos los diplomados oficiales disponibles en tu catálogo.'}
+                    ? 'No se encontraron resultados con los filtros seleccionados.'
+                    : 'Ya estás matriculado en todo el contenido disponible de esta sección.'}
                 </p>
               </div>
             ) : (
@@ -659,14 +664,14 @@ export default function CanjearBeneficiosPage() {
                       onClick={() => {
                         if (dipDisponibles > 0) {
                           toggleSeleccionDiplomado(opcion.slug);
+                        } else {
+                          setModalTemario({ tipo: 'diplomado', item: opcion });
                         }
                       }}
-                      className={`rounded-2xl overflow-hidden border flex flex-col justify-between transition-all select-none ${
+                      className={`rounded-2xl overflow-hidden border flex flex-col justify-between transition-all select-none cursor-pointer ${
                         estaSeleccionado 
-                          ? 'bg-indigo-50/70 dark:bg-indigo-950/40 border-indigo-500 ring-2 ring-indigo-500/30 shadow-md cursor-pointer' 
-                          : dipDisponibles > 0
-                          ? 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-indigo-300 dark:hover:border-indigo-700 hover:shadow-md cursor-pointer'
-                          : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:shadow-md cursor-default'
+                          ? 'bg-indigo-50/70 dark:bg-indigo-950/40 border-indigo-500 ring-2 ring-indigo-500/30 shadow-md' 
+                          : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-indigo-300 dark:hover:border-indigo-700 hover:shadow-md'
                       }`}
                     >
                       {/* Portada */}
@@ -693,7 +698,7 @@ export default function CanjearBeneficiosPage() {
                       {/* Cuerpo */}
                       <div className="p-5 flex-1 flex flex-col justify-between space-y-4">
                         <div className="space-y-2">
-                          <h3 className="font-bold text-xs sm:text-sm text-slate-900 dark:text-white leading-snug line-clamp-2">
+                          <h3 className="font-bold text-xs sm:text-sm text-slate-900 dark:text-white leading-snug line-clamp-2 text-balance">
                             {opcion.titulo}
                           </h3>
                           <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
@@ -711,7 +716,7 @@ export default function CanjearBeneficiosPage() {
                               e.stopPropagation();
                               setModalTemario({ tipo: 'diplomado', item: opcion });
                             }}
-                            className="text-xs font-bold px-3 py-1.5 rounded-xl border border-indigo-200 dark:border-indigo-800/60 bg-indigo-50/70 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 inline-flex items-center gap-1.5 transition cursor-pointer"
+                            className="text-xs font-bold px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-100/80 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-700/80 inline-flex items-center gap-1.5 transition cursor-pointer"
                           >
                             <BookOpen className="size-3.5" />
                             <span>Ver temario</span>
@@ -724,10 +729,10 @@ export default function CanjearBeneficiosPage() {
                                 e.stopPropagation();
                                 toggleSeleccionDiplomado(opcion.slug);
                               }}
-                              className={`text-xs font-bold px-3.5 py-1.5 rounded-xl border transition inline-flex items-center gap-1.5 cursor-pointer ${
+                              className={`text-xs font-bold px-3.5 py-1.5 rounded-xl border transition inline-flex items-center gap-1.5 cursor-pointer shadow-sm ${
                                 estaSeleccionado
-                                  ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
-                                  : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-indigo-50 hover:border-indigo-300'
+                                  ? 'bg-emerald-600 hover:bg-emerald-700 text-white border-transparent'
+                                  : 'bg-indigo-600 hover:bg-indigo-700 text-white border-transparent'
                               }`}
                             >
                               <span>{estaSeleccionado ? 'Seleccionado' : 'Canjear (1 crédito)'}</span>
@@ -739,7 +744,7 @@ export default function CanjearBeneficiosPage() {
                               target="_blank"
                               rel="noreferrer"
                               onClick={(e) => e.stopPropagation()}
-                              className="text-xs font-bold px-3.5 py-1.5 rounded-xl border bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800 transition inline-flex items-center gap-1 cursor-pointer"
+                              className="text-xs font-bold px-3.5 py-1.5 rounded-xl border border-transparent bg-amber-600 hover:bg-amber-700 text-white shadow-sm transition inline-flex items-center gap-1 cursor-pointer"
                             >
                               <span>Comprar crédito</span>
                               <ArrowUpRight className="size-3" />
@@ -755,20 +760,30 @@ export default function CanjearBeneficiosPage() {
 
             {/* Barra flotante de confirmación (DIPLOMADOS) */}
             {diplomadosSeleccionados.length > 0 && (
-              <div className="bg-slate-900 text-white rounded-2xl p-5 shadow-2xl flex flex-col sm:flex-row items-center justify-between gap-4 sticky bottom-6 z-20 border border-slate-800 animate-fadeInUp">
-                <div>
-                  <p className="text-xs text-slate-400">Diplomados seleccionados con Créditos EDUMIN:</p>
-                  <p className="text-base font-bold text-white">{diplomadosSeleccionados.length} de {dipDisponibles} disponibles</p>
+              <div className="bg-slate-900 text-white rounded-2xl p-4 sm:p-5 shadow-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 sticky bottom-4 sm:bottom-6 z-20 border border-slate-800 animate-fadeInUp">
+                <div className="text-center sm:text-left">
+                  <p className="text-xs text-slate-400">Seleccionados para canjear:</p>
+                  <p className="text-sm sm:text-base font-bold text-white">{diplomadosSeleccionados.length} de {dipDisponibles} disponibles</p>
                 </div>
 
-                <button
-                  onClick={confirmarCanjeDiplomados}
-                  disabled={enviandoCanje}
-                  className="bg-indigo-600 hover:bg-indigo-500 text-white font-bold px-6 py-2.5 rounded-xl text-xs transition shadow-md flex items-center gap-2 cursor-pointer disabled:opacity-50"
-                >
-                  {enviandoCanje ? <RefreshCw className="size-4 animate-spin" /> : <Check className="size-4" />}
-                  Confirmar y Canjear Diplomados
-                </button>
+                <div className="w-full sm:w-auto flex items-center gap-2.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setDiplomadosSeleccionados([])}
+                    disabled={enviandoCanje}
+                    className="flex-1 sm:flex-initial justify-center inline-flex items-center bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold px-4 py-2.5 rounded-xl text-xs border border-slate-700 transition cursor-pointer disabled:opacity-50"
+                  >
+                    Limpiar
+                  </button>
+                  <button
+                    onClick={confirmarCanjeDiplomados}
+                    disabled={enviandoCanje}
+                    className="flex-1 sm:flex-initial justify-center bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-5 sm:px-6 py-2.5 rounded-xl text-xs transition shadow-md flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                  >
+                    {enviandoCanje ? <RefreshCw className="size-4 animate-spin" /> : <Check className="size-4" />}
+                    Confirmar y canjear
+                  </button>
+                </div>
               </div>
             )}
           </div>
@@ -833,38 +848,16 @@ export default function CanjearBeneficiosPage() {
               </div>
             </div>
 
-            {curDisponibles === 0 && (
-              <div className="p-4 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800 rounded-2xl text-xs text-amber-800 dark:text-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <Info className="w-5 h-5 flex-shrink-0 text-amber-600" />
-                  <div>
-                    No dispones de Créditos de Cursos Libres actualmente. Si deseas ampliar tu formación profesional, puedes adquirir créditos adicionales en cualquier momento.
-                  </div>
-                </div>
-                <a
-                  href={getWhatsAppComprarCreditos('curso')}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="bg-amber-600 hover:bg-amber-700 text-white font-bold px-4 py-2 rounded-xl text-xs transition shrink-0 inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  <ShoppingBag className="w-3.5 h-3.5" /> Adquirir créditos
-                </a>
-              </div>
-            )}
-
             {/* Listado de Cursos: sólo cursos pendientes (no matriculados aún) */}
             {cursosFiltrados.length === 0 ? (
               <div className="bg-white dark:bg-slate-900 rounded-3xl p-10 text-center border border-slate-200 dark:border-slate-800 space-y-3">
                 <div className="size-14 rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 text-indigo-600 dark:text-indigo-400 grid place-items-center mx-auto shadow-sm">
                   <CheckCircle2 className="size-7" />
                 </div>
-                <h4 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white">
-                  No hay cursos pendientes por canjear
-                </h4>
-                <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 max-w-md mx-auto">
+                <p className="text-sm font-semibold text-slate-700 dark:text-slate-300 max-w-md mx-auto text-balance">
                   {busquedaCurso || filtroCategoriaCurso !== 'todos'
-                    ? 'No se encontraron cursos con los filtros seleccionados.'
-                    : '¡Excelente! Ya te encuentras matriculado en todos los cursos disponibles en tu catálogo.'}
+                    ? 'No se encontraron resultados con los filtros seleccionados.'
+                    : 'Ya estás matriculado en todo el contenido disponible de esta sección.'}
                 </p>
               </div>
             ) : (
@@ -878,14 +871,14 @@ export default function CanjearBeneficiosPage() {
                       onClick={() => {
                         if (curDisponibles > 0) {
                           toggleSeleccionCurso(curso.codigo);
+                        } else {
+                          setModalTemario({ tipo: 'curso', item: curso });
                         }
                       }}
-                      className={`rounded-2xl overflow-hidden border flex flex-col justify-between transition-all select-none ${
+                      className={`rounded-2xl overflow-hidden border flex flex-col justify-between transition-all select-none cursor-pointer ${
                         estaSeleccionado 
-                          ? 'bg-indigo-50/70 dark:bg-indigo-950/40 border-indigo-500 ring-2 ring-indigo-500/30 shadow-md cursor-pointer' 
-                          : curDisponibles > 0
-                          ? 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-indigo-300 dark:hover:border-indigo-700 hover:shadow-md cursor-pointer'
-                          : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:shadow-md cursor-default'
+                          ? 'bg-indigo-50/70 dark:bg-indigo-950/40 border-indigo-500 ring-2 ring-indigo-500/30 shadow-md' 
+                          : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-800 hover:border-indigo-300 dark:hover:border-indigo-700 hover:shadow-md'
                       }`}
                     >
                       {/* Portada */}
@@ -912,7 +905,7 @@ export default function CanjearBeneficiosPage() {
                       {/* Cuerpo */}
                       <div className="p-5 flex-1 flex flex-col justify-between space-y-4">
                         <div className="space-y-2">
-                          <h3 className="font-bold text-xs sm:text-sm text-slate-900 dark:text-white leading-snug line-clamp-2">
+                          <h3 className="font-bold text-xs sm:text-sm text-slate-900 dark:text-white leading-snug line-clamp-2 text-balance">
                             {curso.titulo}
                           </h3>
                           <div className="flex items-center gap-1.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
@@ -930,7 +923,7 @@ export default function CanjearBeneficiosPage() {
                               e.stopPropagation();
                               setModalTemario({ tipo: 'curso', item: curso });
                             }}
-                            className="text-xs font-bold px-3 py-1.5 rounded-xl border border-indigo-200 dark:border-indigo-800/60 bg-indigo-50/70 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 inline-flex items-center gap-1.5 transition cursor-pointer"
+                            className="text-xs font-bold px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-100/80 dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-700/80 inline-flex items-center gap-1.5 transition cursor-pointer"
                           >
                             <BookOpen className="size-3.5" />
                             <span>Ver temario</span>
@@ -943,10 +936,10 @@ export default function CanjearBeneficiosPage() {
                                 e.stopPropagation();
                                 toggleSeleccionCurso(curso.codigo);
                               }}
-                              className={`text-xs font-bold px-3.5 py-1.5 rounded-xl border transition inline-flex items-center gap-1.5 cursor-pointer ${
+                              className={`text-xs font-bold px-3.5 py-1.5 rounded-xl border transition inline-flex items-center gap-1.5 cursor-pointer shadow-sm ${
                                 estaSeleccionado
-                                  ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
-                                  : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-indigo-50 hover:border-indigo-300'
+                                  ? 'bg-emerald-600 hover:bg-emerald-700 text-white border-transparent'
+                                  : 'bg-indigo-600 hover:bg-indigo-700 text-white border-transparent'
                               }`}
                             >
                               <span>{estaSeleccionado ? 'Seleccionado' : 'Canjear (1 crédito)'}</span>
@@ -958,7 +951,7 @@ export default function CanjearBeneficiosPage() {
                               target="_blank"
                               rel="noreferrer"
                               onClick={(e) => e.stopPropagation()}
-                              className="text-xs font-bold px-3.5 py-1.5 rounded-xl border bg-amber-50 hover:bg-amber-100 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border-amber-200 dark:border-amber-800 transition inline-flex items-center gap-1 cursor-pointer"
+                              className="text-xs font-bold px-3.5 py-1.5 rounded-xl border border-transparent bg-amber-600 hover:bg-amber-700 text-white shadow-sm transition inline-flex items-center gap-1 cursor-pointer"
                             >
                               <span>Comprar crédito</span>
                               <ArrowUpRight className="size-3" />
@@ -974,20 +967,30 @@ export default function CanjearBeneficiosPage() {
 
             {/* Barra flotante para cursos */}
             {cursosSeleccionados.length > 0 && (
-              <div className="bg-slate-900 text-white rounded-2xl p-5 shadow-2xl flex flex-col sm:flex-row items-center justify-between gap-4 sticky bottom-6 z-20 border border-slate-800 animate-fadeInUp">
-                <div>
-                  <p className="text-xs text-slate-400">Cursos seleccionados con Créditos EDUMIN:</p>
-                  <p className="text-base font-bold text-white">{cursosSeleccionados.length} de {curDisponibles} disponibles</p>
+              <div className="bg-slate-900 text-white rounded-2xl p-4 sm:p-5 shadow-2xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4 sticky bottom-4 sm:bottom-6 z-20 border border-slate-800 animate-fadeInUp">
+                <div className="text-center sm:text-left">
+                  <p className="text-xs text-slate-400">Seleccionados para canjear:</p>
+                  <p className="text-sm sm:text-base font-bold text-white">{cursosSeleccionados.length} de {curDisponibles} disponibles</p>
                 </div>
 
-                <button
-                  onClick={confirmarCanjeCursos}
-                  disabled={enviandoCanje}
-                  className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-6 py-2.5 rounded-xl text-xs transition shadow-md flex items-center gap-2 cursor-pointer disabled:opacity-50"
-                >
-                  {enviandoCanje ? <RefreshCw className="size-4 animate-spin" /> : <Check className="size-4" />}
-                  Confirmar y Canjear Cursos Libres
-                </button>
+                <div className="w-full sm:w-auto flex items-center gap-2.5 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setCursosSeleccionados([])}
+                    disabled={enviandoCanje}
+                    className="flex-1 sm:flex-initial justify-center inline-flex items-center bg-slate-800 hover:bg-slate-700 text-slate-200 font-bold px-4 py-2.5 rounded-xl text-xs border border-slate-700 transition cursor-pointer disabled:opacity-50"
+                  >
+                    Limpiar
+                  </button>
+                  <button
+                    onClick={confirmarCanjeCursos}
+                    disabled={enviandoCanje}
+                    className="flex-1 sm:flex-initial justify-center bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-5 sm:px-6 py-2.5 rounded-xl text-xs transition shadow-md flex items-center gap-2 cursor-pointer disabled:opacity-50"
+                  >
+                    {enviandoCanje ? <RefreshCw className="size-4 animate-spin" /> : <Check className="size-4" />}
+                    Confirmar y canjear
+                  </button>
+                </div>
               </div>
             )}
           </div>
@@ -1018,14 +1021,14 @@ export default function CanjearBeneficiosPage() {
                 {mensajeExito.tipo === 'diplomado' ? (
                   <Link
                     href="/dashboard/diplomados"
-                    className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-4 py-2 rounded-xl text-xs transition shadow-md inline-flex items-center gap-1.5 cursor-pointer"
+                    className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-xl text-xs transition shadow-md inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <GraduationCap className="size-4" /> Ir a mis diplomados
                   </Link>
                 ) : (
                   <Link
                     href="/dashboard/cursos"
-                    className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-4 py-2 rounded-xl text-xs transition shadow-md inline-flex items-center gap-1.5 cursor-pointer"
+                    className="bg-emerald-600 hover:bg-emerald-700 text-white font-bold px-4 py-2 rounded-xl text-xs transition shadow-md inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <BookOpen className="size-4" /> Ir a mis cursos
                   </Link>
@@ -1051,67 +1054,108 @@ export default function CanjearBeneficiosPage() {
           onClick={() => setModalTemario(null)}
         >
           <div 
-            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-2xl w-full max-h-[85vh] flex flex-col shadow-2xl overflow-hidden animate-scaleIn"
+            className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl max-w-3xl w-full max-h-[85vh] flex flex-col shadow-2xl overflow-hidden animate-scaleIn"
             onClick={(e) => e.stopPropagation()}
           >
-            {/* Cabecera del Modal */}
-            <div className="p-6 border-b border-slate-100 dark:border-slate-800 flex items-start justify-between gap-4 bg-slate-50/50 dark:bg-slate-950/50">
-              <div className="space-y-1">
-                <span className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400 uppercase tracking-widest block">
-                  {modalTemario.tipo === 'diplomado' ? `Diplomado · ${modalTemario.item.categoria}` : `Curso · ${modalTemario.item.categoria}`}
-                </span>
-                <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white leading-snug">
-                  {modalTemario.item.titulo}
-                </h3>
-                <div className="flex items-center gap-3 text-xs text-slate-500 mt-1">
-                  <span className="flex items-center gap-1">
-                    <Clock className="size-3 text-indigo-500" />
-                    {modalTemario.tipo === 'diplomado'
-                      ? `${modalTemario.item.modulosCount} módulos · ${modalTemario.item.totalTemas || 0} temas`
-                      : `${modalTemario.item.horas ? `${modalTemario.item.horas} horas` : modalTemario.item.duracion} · ${Array.isArray(modalTemario.item.temas) ? modalTemario.item.temas.length : 0} temas`}
-                  </span>
-                </div>
-              </div>
-
+            {/* Cabecera del Modal con miniatura limpia a la izquierda y etiquetas sobre el título */}
+            <div className="relative p-5 sm:p-6 border-b border-slate-100 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/50 shrink-0">
+              {/* Botón cerrar en desktop */}
               <button
                 onClick={() => setModalTemario(null)}
-                className="p-2 rounded-xl text-slate-400 hover:text-slate-600 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+                aria-label="Cerrar temario"
+                className={`${modalTemario.item.imagen ? 'hidden sm:inline-flex' : 'inline-flex'} absolute top-3.5 right-3.5 p-2 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-white hover:bg-slate-200/70 dark:hover:bg-slate-800 transition cursor-pointer z-10`}
               >
                 <X className="size-5" />
               </button>
+
+              <div className="flex flex-col sm:flex-row sm:items-center gap-4 sm:gap-5 min-w-0">
+                {modalTemario.item.imagen && (
+                  <div className="relative w-full sm:w-56 md:w-64 aspect-video rounded-2xl overflow-hidden bg-slate-900 shrink-0 border border-slate-200/80 dark:border-slate-800 shadow-xs">
+                    <img
+                      src={modalTemario.item.imagen}
+                      alt={modalTemario.item.titulo}
+                      className="w-full h-full object-cover"
+                    />
+
+                    {/* Botón cerrar en móvil: sobre la esquina superior derecha de la portada */}
+                    <button
+                      onClick={() => setModalTemario(null)}
+                      aria-label="Cerrar temario"
+                      className="sm:hidden absolute top-2.5 right-2.5 p-2 rounded-xl bg-slate-900/75 hover:bg-slate-900 text-white backdrop-blur-md border border-white/15 transition cursor-pointer"
+                    >
+                      <X className="size-4" />
+                    </button>
+                  </div>
+                )}
+
+                <div className="flex-1 min-w-0 space-y-2 sm:pr-8">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="text-[10px] font-bold px-2.5 py-1 rounded-lg text-white bg-indigo-600">
+                      {modalTemario.tipo === 'diplomado' ? 'Diplomado' : 'Curso'}
+                    </span>
+                    {modalTemario.item.categoria && (
+                      <span className="text-[10px] font-bold text-white bg-slate-900/80 dark:bg-slate-800 backdrop-blur-md px-2.5 py-1 rounded-lg border border-white/10">
+                        {modalTemario.item.categoria}
+                      </span>
+                    )}
+                  </div>
+
+                    <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white leading-snug text-balance">
+                      {modalTemario.item.titulo}
+                    </h3>
+
+                    <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-500 dark:text-slate-400">
+                      {modalTemario.tipo === 'diplomado' ? (
+                        <>
+                          <span>{modalTemario.item.modulosCount} {modalTemario.item.modulosCount === 1 ? 'módulo' : 'módulos'}</span>
+                          <span>·</span>
+                          <span>{modalTemario.item.totalTemas || 0} {(modalTemario.item.totalTemas || 0) === 1 ? 'tema' : 'temas'}</span>
+                        </>
+                      ) : (
+                        <>
+                          <span>{modalTemario.item.horas ? `${modalTemario.item.horas} horas` : modalTemario.item.duracion}</span>
+                          <span>·</span>
+                          <span>{Array.isArray(modalTemario.item.temas) ? modalTemario.item.temas.length : 0} {(Array.isArray(modalTemario.item.temas) ? modalTemario.item.temas.length : 0) === 1 ? 'tema' : 'temas'}</span>
+                        </>
+                      )}
+                    </div>
+                  </div>
+              </div>
             </div>
 
             {/* Contenido del Temario */}
             <div className="p-6 overflow-y-auto space-y-4">
+              <div className="text-xs font-bold uppercase tracking-wider text-slate-400">
+                Contenido y estructura oficial
+              </div>
               {modalTemario.tipo === 'diplomado' ? (
                 // Temario del Diplomado (Módulos y temas)
                 <div className="space-y-4">
-                  <div className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                    Estructura Curricular y Módulos Oficiales
-                  </div>
                   {Array.isArray(modalTemario.item.modulos) && modalTemario.item.modulos.length > 0 ? (
                     modalTemario.item.modulos.map((mod: any, mIdx: number) => (
                       <div 
                         key={mIdx}
-                        className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/60 space-y-2"
+                        className="p-4 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/60 space-y-3"
                       >
-                        <div className="flex items-center justify-between">
-                          <span className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 uppercase">
-                            {(mod.codigo || `MÓDULO ${(mIdx + 1).toString().padStart(2, '0')}`).toUpperCase()}
-                          </span>
-                          {mod.docente && (
-                            <span className="text-[10px] text-slate-400">
-                              Docente: {mod.docente}
+                        <div className="space-y-0.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-[11px] font-bold text-indigo-600 dark:text-indigo-400 uppercase">
+                              {(mod.codigo || `MÓDULO ${(mIdx + 1).toString().padStart(2, '0')}`).toUpperCase()}
                             </span>
-                          )}
+                            {mod.docente && (
+                              <span className="text-[10px] text-slate-400">
+                                Docente: {mod.docente}
+                              </span>
+                            )}
+                          </div>
+                          <h4 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white uppercase leading-snug">
+                            {(mod.nombre || '').toUpperCase()}
+                          </h4>
                         </div>
-                        <h4 className="text-xs sm:text-sm font-bold text-slate-900 dark:text-white uppercase">
-                          {(mod.nombre || '').toUpperCase()}
-                        </h4>
 
                         {/* Temas oficiales del módulo (desplegable por tema y sub-desplegable por partes) */}
                         {Array.isArray(mod.temas) && mod.temas.length > 0 ? (
-                          <div className="pt-2 border-t border-slate-200/60 dark:border-slate-800/60 space-y-2">
+                          <div className="pt-2.5 border-t border-slate-200/60 dark:border-slate-800/60 space-y-2">
                             {mod.temas.map((tema: any, tIdx: number) => {
                               const titTema = typeof tema === 'object' ? (tema.titulo || `Tema ${String(tIdx + 1).padStart(2, '0')}`) : String(tema);
                               const clasesTema = typeof tema === 'object' && Array.isArray(tema.clases) ? tema.clases : [];
@@ -1133,9 +1177,8 @@ export default function CanjearBeneficiosPage() {
                                       tienePartes ? 'hover:bg-slate-50 dark:hover:bg-slate-800/60 cursor-pointer' : 'cursor-default'
                                     }`}
                                   >
-                                    <span className="flex items-start gap-2 min-w-0">
-                                      <span className="size-1.5 rounded-full bg-indigo-600 mt-1.5 shrink-0" />
-                                      <span className="leading-snug uppercase">{titTema.toUpperCase()}</span>
+                                    <span className="min-w-0 leading-snug uppercase">
+                                      {titTema.toUpperCase()}
                                     </span>
                                     {tienePartes && (
                                       <span className="flex items-center gap-2 shrink-0">
@@ -1272,9 +1315,6 @@ export default function CanjearBeneficiosPage() {
               ) : (
                 // Temario del Curso (Temas colapsados por defecto: clic para resumen, clic para puntos clave)
                 <div className="space-y-4">
-                  <div className="text-xs font-bold uppercase tracking-wider text-slate-400">
-                    Contenido Oficial y Temas de Especialización
-                  </div>
                   {Array.isArray(modalTemario.item.temas) && modalTemario.item.temas.length > 0 ? (
                     <div className="space-y-2.5">
                       {modalTemario.item.temas.map((tema: string, tIdx: number) => {
@@ -1306,13 +1346,8 @@ export default function CanjearBeneficiosPage() {
                                 tieneContenido ? 'hover:bg-slate-100/70 dark:hover:bg-slate-900/60 cursor-pointer' : 'cursor-default'
                               }`}
                             >
-                              <div className="flex items-start gap-3 min-w-0">
-                                <div className="size-6 rounded-lg bg-indigo-100 dark:bg-indigo-950 text-indigo-600 dark:text-indigo-400 grid place-items-center text-xs font-black shrink-0">
-                                  {tIdx + 1}
-                                </div>
-                                <div className="text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-200 leading-snug uppercase">
-                                  {tema.toUpperCase()}
-                                </div>
+                              <div className="text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-200 leading-snug uppercase min-w-0">
+                                {tema.toUpperCase()}
                               </div>
                               {tieneContenido && (
                                 estaExpandido
@@ -1370,7 +1405,7 @@ export default function CanjearBeneficiosPage() {
                     </div>
                   ) : (
                     <div className="p-5 rounded-2xl border border-slate-200 dark:border-slate-800 bg-slate-50/60 dark:bg-slate-950/60 text-xs text-slate-600 dark:text-slate-400">
-                      Este curso aún no tiene temas registrados en Supabase.
+                      El contenido de este curso estará disponible próximamente.
                     </div>
                   )}
                 </div>
@@ -1378,17 +1413,88 @@ export default function CanjearBeneficiosPage() {
             </div>
 
             {/* Pie del Modal */}
-            <div className="p-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50/50 dark:bg-slate-950/50">
-              <span className="text-[11px] text-slate-500 inline-flex items-center gap-1.5">
-                <Award className="size-3.5 text-indigo-500" />
-                Certificación modular respaldada por EDUMIN
-              </span>
+            <div className="p-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between gap-3 bg-slate-50/50 dark:bg-slate-950/50 shrink-0">
               <button
+                type="button"
                 onClick={() => setModalTemario(null)}
-                className="bg-slate-900 text-white dark:bg-slate-800 text-xs font-bold px-5 py-2 rounded-xl hover:bg-slate-800 transition cursor-pointer"
+                className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-xs font-bold px-4 py-2 rounded-xl hover:bg-slate-200 dark:hover:bg-slate-700 transition cursor-pointer"
               >
                 Cerrar
               </button>
+
+              {modalTemario.tipo === 'diplomado' ? (
+                dipDisponibles > 0 ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      toggleSeleccionDiplomado(modalTemario.item.slug);
+                      setModalTemario(null);
+                    }}
+                    className={`text-xs font-bold px-5 py-2 rounded-xl transition inline-flex items-center gap-1.5 shadow-sm cursor-pointer ${
+                      diplomadosSeleccionados.includes(modalTemario.item.slug)
+                        ? 'bg-slate-800 hover:bg-slate-700 text-white'
+                        : 'bg-indigo-600 hover:bg-indigo-700 text-white'
+                    }`}
+                  >
+                    {diplomadosSeleccionados.includes(modalTemario.item.slug) ? (
+                      <>
+                        <Check className="size-3.5" />
+                        <span>Quitar selección</span>
+                      </>
+                    ) : (
+                      <>
+                        <span>Canjear (1 crédito)</span>
+                        <ArrowRight className="size-3.5" />
+                      </>
+                    )}
+                  </button>
+                ) : (
+                  <a
+                    href={getWhatsAppComprarCreditos('diplomado', modalTemario.item.titulo)}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold px-5 py-2 rounded-xl transition inline-flex items-center gap-1.5 shadow-sm cursor-pointer"
+                  >
+                    <span>Comprar crédito</span>
+                    <ArrowUpRight className="size-3.5" />
+                  </a>
+                )
+              ) : curDisponibles > 0 ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    toggleSeleccionCurso(modalTemario.item.codigo);
+                    setModalTemario(null);
+                  }}
+                  className={`text-xs font-bold px-5 py-2 rounded-xl transition inline-flex items-center gap-1.5 shadow-sm cursor-pointer ${
+                    cursosSeleccionados.includes(modalTemario.item.codigo)
+                      ? 'bg-slate-800 hover:bg-slate-700 text-white'
+                      : 'bg-indigo-600 hover:bg-indigo-700 text-white'
+                  }`}
+                >
+                  {cursosSeleccionados.includes(modalTemario.item.codigo) ? (
+                    <>
+                      <Check className="size-3.5" />
+                      <span>Quitar selección</span>
+                    </>
+                  ) : (
+                    <>
+                      <span>Canjear (1 crédito)</span>
+                      <ArrowRight className="size-3.5" />
+                    </>
+                  )}
+                </button>
+              ) : (
+                <a
+                  href={getWhatsAppComprarCreditos('curso', modalTemario.item.titulo)}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold px-5 py-2 rounded-xl transition inline-flex items-center gap-1.5 shadow-sm cursor-pointer"
+                >
+                  <span>Comprar crédito</span>
+                  <ArrowUpRight className="size-3.5" />
+                </a>
+              )}
             </div>
           </div>
         </div>

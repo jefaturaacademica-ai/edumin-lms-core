@@ -381,7 +381,7 @@ export default function DiplomadosPage() {
             <div className="mt-6 flex justify-center gap-3">
               <Link
                 href="/dashboard/canjear?tab=diplomados"
-                className="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold px-5 py-3 rounded-xl transition shadow-sm inline-flex items-center gap-2"
+                className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-5 py-3 rounded-xl transition shadow-sm inline-flex items-center gap-2"
               >
                 <Sparkles className="size-4" /> Explorar catálogo
               </Link>
@@ -474,7 +474,7 @@ export default function DiplomadosPage() {
                   {filtroEstadoMatriculados === 'progreso' ? (
                     <Link
                       href="/dashboard/canjear?tab=diplomados"
-                      className="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold px-5 py-3 rounded-xl transition shadow-sm inline-flex items-center gap-2 cursor-pointer"
+                      className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-5 py-3 rounded-xl transition shadow-sm inline-flex items-center gap-2 cursor-pointer"
                     >
                       <Sparkles className="size-4" /> Explorar catálogo
                     </Link>
@@ -482,7 +482,7 @@ export default function DiplomadosPage() {
                     <button
                       type="button"
                       onClick={() => setFiltroEstadoMatriculados('progreso')}
-                      className="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold px-5 py-3 rounded-xl transition shadow-sm inline-flex items-center gap-2 cursor-pointer"
+                      className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-5 py-3 rounded-xl transition shadow-sm inline-flex items-center gap-2 cursor-pointer"
                     >
                       <Clock className="size-4" /> Ver diplomados en progreso
                     </button>
@@ -889,7 +889,7 @@ export default function DiplomadosPage() {
             
             <Link
               href="/dashboard/canjear?tab=diplomados"
-              className="bg-indigo-600 hover:bg-indigo-500 text-white font-bold px-6 py-3.5 rounded-2xl transition-all shadow-lg shadow-indigo-600/30 flex items-center gap-2 text-sm shrink-0 cursor-pointer"
+              className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-6 py-3.5 rounded-2xl transition-all shadow-lg shadow-indigo-600/30 flex items-center gap-2 text-sm shrink-0 cursor-pointer"
             >
               <ShoppingBag className="w-4 h-4" />
               <span>

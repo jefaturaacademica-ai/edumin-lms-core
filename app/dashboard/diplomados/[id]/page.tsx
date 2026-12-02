@@ -1,2916 +1,863 @@
 'use client';
 
-import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { useState, useEffect } from 'react';
 import { 
+  BookOpen, 
+  Lock, 
   CheckCircle2, 
-  Circle,
-  BookOpen,
-  FileText, 
-  ChevronLeft, 
-  ChevronRight, 
-  ChevronDown,
-  Folder,
-  ArrowLeft, 
-  Download, 
-  Video, 
-  Headphones, 
+  XCircle,
+  PlayCircle, 
   Sparkles, 
-  Eye, 
+  FileText, 
+  Tag, 
+  ShoppingBag, 
+  ChevronDown, 
+  ChevronUp, 
+  Search, 
+  RotateCcw, 
+  BarChart2, 
+  Clock, 
   Award,
-  Check,
-  Loader2,
-  Table,
-  ExternalLink,
-  Network,
-  Clapperboard,
-  PanelRightClose,
-  PanelRightOpen,
-  AlertCircle,
-  X
+X,
+  CircleDashed,
+  ArrowRight
 } from 'lucide-react';
-import { useParams, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
-import { getDiplomadoBySlug } from '@/lib/data/diplomadosData';
-import { getDriveVideoForClass } from '@/lib/data/driveVideos';
+import { createBrowserClient } from '@supabase/ssr';
 import { useTheme } from '@/context/theme-context';
-import { useProfile } from '@/context/profile-context';
 import { DashboardLoader } from '@/components/dashboard/dashboard-loader';
-import { parseDiplomadosFromProfile, formatearCodigoModulo } from '@/lib/utils/profileParser';
-import { fetchWithClientCache, invalidateClientCache } from '@/lib/utils/clientCache';
-import { PreguntaExamenEstudiante, DetalleCalificacionPregunta } from '@/lib/types/examenes';
-import {
-  ExamenBarraSuperior,
-  ExamenIndicacionesPanel,
-  ExamenResultadoYRetroalimentacion,
-  ConfigExamenEstudiante
-} from '@/components/dashboard/examen-estudiante-ui';
-import { formatearTextoCientifico } from '@/lib/utils/textoCientifico';
-import { parsearResumenTexto, ResumenData } from '@/lib/utils/resumenParser';
-import resumenesCacheJson from '@/lib/data/resumenes_clases_cache.json';
-import { 
-  obtenerRecursosConLinks, 
-  convertirFilasAListaModulos, 
-  LeccionRow 
-} from '@/lib/data/diplomadosLeccionesService';
+import configuracionExamenesJson from '@/lib/data/configuracion_examenes.json';
+import { StudentPageHeader } from '@/components/dashboard/StudentPageHeader';
+import { TarjetaBloqueoOverlay } from '@/components/dashboard/TarjetaBloqueoOverlay';
 
-export interface RecursoItem {
-  id: string;
-  tipo: 'pdf' | 'video' | 'audio' | 'interactivo' | 'mapamental' | 'excel' | 'material';
-  titulo: string;
-  descripcion: string;
-  archivo?: string;
-  url?: string;
-  duracion?: string;
-}
+import { parseCursosFromProfile, parseDiplomadosFromProfile, filtrarCursosReales, esCursoTaller } from '@/lib/utils/profileParser';
+import { obtenerTallerParaDiplomado, TALLER_SOFT_SKILLS, TALLER_SEGURIDAD_BASADA } from '@/lib/utils/tallerAsignado';
+import { getClientCachedData, fetchWithClientCache } from '@/lib/utils/clientCache';
 
-export interface ParteClase {
-  id: string;
-  numero: number;
-  titulo: string;
-  subtitulo: string;
-  duracion: string;
-  videoUrl: string;
-  completada: boolean;
-  resumen?: ResumenData | null;
-  recursos: RecursoItem[];
-}
-
-export interface ClaseCompleta {
-  id: string;
-  numeroClase: number;
-  tituloClase: string;
-  moduloCodigo: string;
-  moduloTitulo: string;
-  completada: boolean;
-  partes: ParteClase[];
-}
-
-export default function ReproductorClasesPage() {
-  const params = useParams();
-  const searchParams = useSearchParams();
-  const diplomadoId = params.id as string;
-  const moduloQuery = searchParams.get('modulo');
-
-  const { esOscuro } = useTheme();
-  const { nombres, apellidos } = useProfile();
-
-  // Estados de datos de Supabase
+export default function CursosPage() {
+  const [paquete, setPaquete] = useState<string>('FULL');
+  const [nombres, setNombres] = useState<string>('Estudiante');
   const [loading, setLoading] = useState(true);
-  const [completadosMap, setCompletadosMap] = useState<Record<string, boolean>>({});
-  const [catalogoMateriales, setCatalogoMateriales] = useState<any>(null);
-  const [leccionesTabla, setLeccionesTabla] = useState<LeccionRow[]>([]);
-  const [recursoUrlActivo, setRecursoUrlActivo] = useState<string>('');
-  const [guardandoAvance, setGuardandoAvance] = useState(false);
-  const [temasAbiertosMap, setTemasAbiertosMap] = useState<Record<string, boolean>>({});
-  const [dniAlumno, setDniAlumno] = useState<string>('71234567');
-  const [modoCine, setModoCine] = useState(false);
-  const [temarioMovilAbierto, setTemarioMovilAbierto] = useState<boolean>(false);
+  const [creditosCursosDisponibles, setCreditosCursosDisponibles] = useState<number>(0);
+  const [cursosHabilitados, setCursosHabilitados] = useState<number>(999);
 
-  // Estados del Examen del Módulo
-  const [notasModulosMap, setNotasModulosMap] = useState<Record<string, number>>({});
-  const [examenActivoModal, setExamenActivoModal] = useState<{ moduloCodigo: string; moduloNombre: string; moduloIdx: number } | null>(null);
-  const [pasoModalExamen, setPasoModalExamen] = useState<'indicaciones' | 'cuestionario' | 'resultado' | 'ver_intento'>('indicaciones');
-  const [respuestasExamen, setRespuestasExamen] = useState<Record<number, number>>({});
-  const [respuestasExamenDinamicas, setRespuestasExamenDinamicas] = useState<Record<string, number[]>>({});
-  const [preguntasExamenDinamicas, setPreguntasExamenDinamicas] = useState<PreguntaExamenEstudiante[]>([]);
-  const [errorCargaExamen, setErrorCargaExamen] = useState<string | null>(null);
-  const [cargandoPreguntasExamen, setCargandoPreguntasExamen] = useState(false);
-  const [cargandoConfigExamen, setCargandoConfigExamen] = useState(false);
-  const [detallesCalificacionExamen, setDetallesCalificacionExamen] = useState<DetalleCalificacionPregunta[] | null>(null);
-  const [modulosConExamenDisponibles, setModulosConExamenDisponibles] = useState<string[]>([]);
-  const [tiempoRestanteSegundos, setTiempoRestanteSegundos] = useState<number>(30 * 60);
-  const [configExamenActivo, setConfigExamenActivo] = useState<ConfigExamenEstudiante | null>(null);
-  const [respuestasPorModulo, setRespuestasPorModulo] = useState<Record<string, Record<number, number>>>({});
-  const [guardandoExamen, setGuardandoExamen] = useState(false);
-  const [resultadoExamen, setResultadoExamen] = useState<{ nota: number; aprobado: boolean } | null>(null);
-  const [tiempoRegistroExamen, setTiempoRegistroExamen] = useState<{ inicio: string | null; fin: string | null }>({
-    inicio: null,
-    fin: null
+  // Estado para el Modo Oscuro / Claro desde el ThemeContext global
+  const { esOscuro } = useTheme();
+
+  // Control del despliegue del catálogo y filtro por píldoras de estado
+  const [mostrarCatalogoAdicional, setMostrarCatalogoAdicional] = useState(false);
+  const [filtroEstadoMatriculados, setFiltroEstadoMatriculados] = useState<'todos' | 'progreso' | 'completados'>('progreso');
+  const [tarjetaBloqueoVisibleId, setTarjetaBloqueoVisibleId] = useState<string | null>(null);
+
+  // Filtros interactivos y buscador superior
+  const [busqueda, setBusqueda] = useState<string>('');
+  const [ordenamiento, setOrdenamiento] = useState<string>('nuevo');
+  
+  const [categoriaFiltro, setCategoriaFiltro] = useState<string>('Todas');
+  const [estadoFiltro, setEstadoFiltro] = useState<string>('Todos');
+  const [nivelFiltro, setNivelFiltro] = useState<string>('Todos');
+  const [precioMaximo, setPrecioMaximo] = useState<number>(159);
+
+  // Helper para determinar si un curso pasa a Completados (100% avance Y examen aprobado si aplica)
+  const esCursoCompletadoHelper = (c: any) => {
+    const codNormalizado = (c.codigo || c.id || '').toUpperCase();
+    const confClaveCurso = `${codNormalizado}_Examen del curso`;
+    const confClaveTaller = `${codNormalizado}_Examen del taller`;
+    const configItem = (configuracionExamenesJson as Record<string, any>)[confClaveCurso] 
+      || (configuracionExamenesJson as Record<string, any>)[confClaveTaller];
+    const noAplicaExamen = configItem?.aplica_examen === false;
+    const notaMinima = Number(configItem?.nota_minima ?? 12);
+
+    if (noAplicaExamen) {
+      return (Number(c.avance) >= 100) || Boolean(c.completado);
+    }
+    const examenRendido = Boolean(c.rendido || (c.nota !== undefined && c.nota !== null && Number(c.nota) > 0));
+    const examenAprobado = examenRendido && c.nota !== undefined && c.nota !== null && Number(c.nota) >= notaMinima;
+    // Si ya aprobó el examen, el curso se considera completado
+    return examenAprobado || ((Number(c.avance) >= 100) && examenAprobado);
+  };
+
+  // Cursos reales cargados dinámicamente desde Supabase
+  const [cursosEstudianteReal, setCursosEstudianteReal] = useState<any[]>([]);
+
+  const listaCursosMatriculados = cursosEstudianteReal;
+  const listaSoloCursosReales = filtrarCursosReales(listaCursosMatriculados);
+
+  // Separación por estado y filtrado activo según píldora seleccionada
+  const cursosEnProgreso = listaCursosMatriculados.filter(c => !esCursoCompletadoHelper(c));
+  const cursosCompletados = listaCursosMatriculados.filter(c => esCursoCompletadoHelper(c));
+
+  const cursosMatriculadosMostrar = listaCursosMatriculados.filter(c => {
+    if (filtroEstadoMatriculados === 'progreso') return !esCursoCompletadoHelper(c);
+    if (filtroEstadoMatriculados === 'completados') return esCursoCompletadoHelper(c);
+    return true;
   });
-  const [mostrarRetroalimentacion, setMostrarRetroalimentacion] = useState(false);
-  const [cargandoRetroalimentacion, setCargandoRetroalimentacion] = useState(false);
-  const [configsModulosMap, setConfigsModulosMap] = useState<Record<string, ConfigExamenEstudiante>>({});
-  const [intentosCargados, setIntentosCargados] = useState(false);
-  const accionExamenProcesadaRef = useRef(false);
-  const fechaInicioExamenRef = useRef<string | null>(null);
-  const respuestasExamenRef = useRef<Record<string, number[]>>({});
-  const preguntasExamenRef = useRef<PreguntaExamenEstudiante[]>([]);
+
+  // 2. Catálogo completo con los 76 cursos oficiales
+  const catalogoGeneralCursos = [
+    { titulo: "MANEJO DE EPPS SEGÚN LA NORMA TÉCNICA PERUANA LEY 29783", categoria: "Seguridad y prevención", duracion: "20 Horas Académicas", precio: 99, estado: "Más vendido", nivel: "Principiante", imagen: "/assets/images/cursos/cur-01-manejo-de-epps-segun-la-norma-tecnica-peruana-ley-29783.jpg" },
+    { titulo: "IMPLEMENTACIÓN DE MEDIDAS DE CONTROL EN RIESGOS MINEROS", categoria: "Seguridad y prevención", duracion: "20 Horas Académicas", precio: 99, estado: "Nuevo", nivel: "Intermedio", imagen: "/assets/images/cursos/cur-02-implementacion-de-medidas-de-control-en-riesgos-mineros.jpg" },
+    { titulo: "ERGONOMÍA Y SALUD OCUPACIONAL EN EL SECTOR MINERO E INDUSTRIAL", categoria: "Seguridad y prevención", duracion: "25 Horas Académicas", precio: 159, estado: "Especial", nivel: "Intermedio", imagen: "/assets/images/cursos/cur-03-ergonomia-y-salud-ocupacional-en-el-sector-minero-e-industrial.jpg" },
+    { titulo: "GESTIÓN DE TRABAJO EN ALTO RIESGO EN MINERÍA", categoria: "Seguridad y prevención", duracion: "15 Horas Académicas", precio: 99, estado: "Más vendido", nivel: "Avanzado", imagen: "/assets/images/cursos/cur-10-gestion-de-trabajo-en-alto-riesgo-en-mineria.jpg" },
+    { titulo: "CURSO DE PREVENCIÓN DE RIESGOS", categoria: "Seguridad y prevención", duracion: "20 Horas Académicas", precio: 99, estado: "Nuevo", nivel: "Principiante", imagen: "/assets/images/cursos/cur-15-curso-de-prevencion-de-riesgos.jpg" },
+    { titulo: "IMPLEMENTACIÓN DE LA ISO 45001:2018", categoria: "Seguridad y prevención", duracion: "35 Horas Académicas", precio: 159, estado: "Más vendido", nivel: "Avanzado", imagen: "/assets/images/cursos/cur-16-implementacion-de-la-iso-45001-2018.jpg" },
+    { titulo: "GESTIÓN DE EMERGENCIAS EN INDUSTRIA Y MINERÍA", categoria: "Seguridad y prevención", duracion: "25 Horas Académicas", precio: 159, estado: "Nuevo", nivel: "Intermedio", imagen: "/assets/images/cursos/cur-17-gestion-de-emergencias-en-industria-y-mineria.jpg" },
+    { titulo: "PRIMEROS AUXILIOS EN MINERÍA", categoria: "Seguridad y prevención", duracion: "15 Horas Académicas", precio: 99, estado: "Especial", nivel: "Principiante", imagen: "/assets/images/cursos/cur-62-primeros-auxilios-en-mineria.jpg" },
+    { titulo: "REQUISITOS CLAVE DE ISO 14001 Y CÓMO APLICARLOS EN LA EMPRESA", categoria: "Medio ambiente", duracion: "30 Horas Académicas", precio: 159, estado: "Nuevo", nivel: "Intermedio", imagen: "/assets/images/cursos/cur-65-requisitos-clave-de-iso-14001-y-como-aplicarlos-en-la-empresa.jpg" },
+    { titulo: "SISTEMAS INTEGRADOS DE GESTIÓN HSEQ (ISO 9001, 14001, 45001)", categoria: "Legislación y normativa", duracion: "40 Horas Académicas", precio: 159, estado: "Más vendido", nivel: "Avanzado", imagen: "/assets/images/cursos/cur-66-sistemas-integrados-de-gestion-hseq-iso-9001-14001-45001.jpg" },
+    { titulo: "GESTIÓN DE CRISIS Y MANEJO DE CONFLICTOS EN AMBIENTES INDUSTRIALES", categoria: "Legislación y normativa", duracion: "25 Horas Académicas", precio: 99, estado: "Especial", nivel: "Intermedio", imagen: "/assets/images/cursos/cur-67-gestion-de-crisis-y-manejo-de-conflictos-en-ambientes-industriales.jpg" },
+    { titulo: "SALUD MENTAL EN EL TRABAJO: DETECCIÓN Y PREVENCIÓN DE TRASTORNOS PSICOLÓGICOS", categoria: "Seguridad y prevención", duracion: "15 Horas Académicas", precio: 99, estado: "Nuevo", nivel: "Principiante", imagen: "/assets/images/cursos/cur-72-salud-mental-en-el-trabajo-deteccion-y-prevencion-de-trastornos-psicologicos.jpg" },
+    { titulo: "ERGONOMÍA Y DISEÑO DE PUESTOS DE TRABAJO EN LA INDUSTRIA", categoria: "Seguridad y prevención", duracion: "20 Horas Académicas", precio: 99, estado: "Especial", nivel: "Principiante", imagen: "/assets/images/cursos/cur-74-ergonomia-y-diseno-de-puestos-de-trabajo-en-la-industria.jpg" },
+    { titulo: "GESTIÓN DE SEGURIDAD DURANTE LAS PARADAS DE PLANTA Y MANTENIMIENTO", categoria: "Mantenimiento industrial", duracion: "30 Horas Académicas", precio: 159, estado: "Más vendido", nivel: "Intermedio", imagen: "/assets/images/cursos/cur-75-gestion-de-seguridad-durante-las-paradas-de-planta-y-mantenimiento.jpg" },
+    { titulo: "GESTIÓN DE RELAVES Y RESIDUOS MINEROS", categoria: "Medio ambiente", duracion: "35 Horas Académicas", precio: 159, estado: "Nuevo", nivel: "Avanzado", imagen: "/assets/images/cursos/cur-76-gestion-de-relaves-y-residuos-mineros.jpg" },
+
+    { titulo: "MARCO JURÍDICO Y NORMATIVO DE LA MINERÍA", categoria: "Legislación y normativa", duracion: "25 Horas Académicas", precio: 159, estado: "Más vendido", nivel: "Intermedio", imagen: "/assets/images/cursos/cur-04-marco-juridico-y-normativo-de-la-mineria.jpg" },
+    { titulo: "GESTIÓN DE PROVEEDORES EN MINERÍA", categoria: "Logística y almacenes", duracion: "20 Horas Académicas", precio: 99, estado: "Nuevo", nivel: "Principiante", imagen: "/assets/images/cursos/cur-05-gestion-de-proveedores-en-mineria.jpg" },
+    { titulo: "CONTRATOS EN LA INDUSTRIA MINERA", categoria: "Legislación y normativa", duracion: "25 Horas Académicas", precio: 159, estado: "Especial", nivel: "Intermedio", imagen: "/assets/images/cursos/cur-08-contratos-en-la-industria-minera.jpg" },
+    { titulo: "DERECHOS HUMANOS EN MINERÍA", categoria: "Legislación y normativa", duracion: "15 Horas Académicas", precio: 99, estado: "Nuevo", nivel: "Principiante", imagen: "/assets/images/cursos/cur-09-derechos-humanos-en-mineria.jpg" },
+    { titulo: "RESPONSABILIDAD PENAL EN MINERÍA", categoria: "Legislación y normativa", duracion: "20 Horas Académicas", precio: 99, estado: "Especial", nivel: "Intermedio", imagen: "/assets/images/cursos/cur-11-responsabilidad-penal-en-mineria.jpg" },
+    { titulo: "DERECHO LABORAL EN MINERÍA", categoria: "Legislación y normativa", duracion: "25 Horas Académicas", precio: 159, estado: "Más vendido", nivel: "Intermedio", imagen: "/assets/images/cursos/cur-12-derecho-laboral-en-mineria.jpg" },
+    { titulo: "TIPOS DE CONCESIONES MINERAS", categoria: "Legislación y normativa", duracion: "20 Horas Académicas", precio: 99, estado: "Nuevo", nivel: "Principiante", imagen: "/assets/images/cursos/cur-13-tipos-de-concesiones-mineras.jpg" },
+    { titulo: "GESTIÓN DE OPERACIONES Y PROCESOS EN LA MINERÍA", categoria: "Operaciones y procesos", duracion: "30 Horas Académicas", precio: 159, estado: "Más vendido", nivel: "Intermedio", imagen: "/assets/images/cursos/cur-46-gestion-de-operaciones-y-procesos-en-la-mineria.jpg" },
+    { titulo: "PIRÁMIDE DE PROCESOS: TÉCNICAS DE CONTROL EN MINERÍA", categoria: "Operaciones y procesos", duracion: "20 Horas Académicas", precio: 99, estado: "Especial", nivel: "Principiante", imagen: "/assets/images/cursos/cur-47-piramide-de-procesos-tecnicas-de-control-en-mineria.jpg" },
+    { titulo: "CONTROL DE CALIDAD EN PROCESOS MINEROS", categoria: "Operaciones y procesos", duracion: "25 Horas Académicas", precio: 159, estado: "Nuevo", nivel: "Intermedio", imagen: "/assets/images/cursos/cur-54-control-de-calidad-en-procesos-mineros.jpg" },
+    { titulo: "MONITOREO Y CONTROL EN LA OPERACIÓN DE PLANTAS MINERAS", categoria: "Operaciones y procesos", duracion: "30 Horas Académicas", precio: 159, estado: "Más vendido", nivel: "Avanzado", imagen: "/assets/images/cursos/cur-55-monitoreo-y-control-en-la-operacion-de-plantas-mineras.jpg" },
+    { titulo: "SOSTENIBILIDAD Y SEGURIDAD EN CAMPAMENTOS MINEROS", categoria: "Seguridad y prevención", duracion: "20 Horas Académicas", precio: 99, estado: "Especial", nivel: "Principiante", imagen: "/assets/images/cursos/cur-56-sostenibilidad-y-seguridad-en-campamentos-mineros.jpg" },
+    { titulo: "SOSTENIBILIDAD Y MINERÍA RESPONSABLE", categoria: "Medio ambiente", duracion: "20 Horas Académicas", precio: 99, estado: "Nuevo", nivel: "Principiante", imagen: "/assets/images/cursos/cur-61-sostenibilidad-y-mineria-responsable.jpg" },
+    { titulo: "EXPLORACIÓN MINERA Y EVALUACIÓN DE YACIMIENTOS", categoria: "Operaciones y procesos", duracion: "35 Horas Académicas", precio: 159, estado: "Más vendido", nivel: "Avanzado", imagen: "/assets/images/cursos/cur-64-exploracion-minera-y-evaluacion-de-yacimientos.jpg" },
+    { titulo: "GESTIÓN DE LA ENERGÍA EN OPERACIONES MINERAS", categoria: "Medio ambiente", duracion: "25 Horas Académicas", precio: 159, estado: "Especial", nivel: "Intermedio", imagen: "/assets/images/cursos/cur-69-gestion-de-la-energia-en-operaciones-mineras.jpg" },
+
+    { titulo: "FUNDAMENTOS DE BIG DATA", categoria: "Inteligencia de datos", duracion: "25 Horas Académicas", precio: 99, estado: "Más vendido", nivel: "Principiante", imagen: "/assets/images/cursos/cur-21-fundamentos-de-big-data.jpg" },
+    { titulo: "MÉTODOS DE CAPTURA DE INFORMACIÓN EN BIG DATA", categoria: "Inteligencia de datos", duracion: "20 Horas Académicas", precio: 99, estado: "Nuevo", nivel: "Principiante", imagen: "/assets/images/cursos/cur-22-metodos-de-captura-de-informacion-en-big-data.jpg" },
+    { titulo: "TENDENCIAS 2025-2026: CLAVES DE BIG DATA", categoria: "Inteligencia de datos", duracion: "15 Horas Académicas", precio: 99, estado: "Especial", nivel: "Principiante", imagen: "/assets/images/cursos/cur-23-tendencias-2025-2026-claves-de-big-data.jpg" },
+    { titulo: "BIG DATA: TRANSFORMACIÓN DE DATOS (PYTHON Y R)", categoria: "Inteligencia de datos", duracion: "35 Horas Académicas", precio: 159, estado: "Más vendido", nivel: "Avanzado", imagen: "/assets/images/cursos/cur-24-big-data-transformacion-de-datos-python-y-r.jpg" },
+    { titulo: "MINERÍA 4.0 ESSENTIALS: NUEVAS HERRAMIENTAS", categoria: "Tecnología e innovación", duracion: "25 Horas Académicas", precio: 159, estado: "Nuevo", nivel: "Intermedio", imagen: "/assets/images/cursos/cur-25-mineria-4-0-essentials-nuevas-herramientas.jpg" },
+    { titulo: "INNOVACIÓN EN MINERÍA: APLICACIONES DE INTELIGENCIA ARTIFICIAL", categoria: "Tecnología e innovación", duracion: "30 Horas Académicas", precio: 159, estado: "Más vendido", nivel: "Intermedio", imagen: "/assets/images/cursos/cur-26-innovacion-en-mineria-aplicaciones-de-inteligencia-artificial.jpg" },
+    { titulo: "AUTOMATIZACIÓN 4.0 EN PROCESOS MINEROS", categoria: "Tecnología e innovación", duracion: "30 Horas Académicas", precio: 159, estado: "Nuevo", nivel: "Avanzado", imagen: "/assets/images/cursos/cur-27-automatizacion-4-0-en-procesos-mineros.jpg" },
+    { titulo: "INTRODUCCIÓN A LA GESTIÓN DE PROYECTOS", categoria: "Operaciones y procesos", duracion: "20 Horas Académicas", precio: 99, estado: "Especial", nivel: "Principiante", imagen: "/assets/images/cursos/cur-30-introduccion-a-la-gestion-de-proyectos.jpg" },
+    { titulo: "ARQUITECTURA DE DATOS: LA IMPORTANCIA DEL DISEÑO, COMPONENTES, FUNCIÓN, CONFIGURACIÓN Y PATRONES", categoria: "Inteligencia de datos", duracion: "40 Horas Académicas", precio: 159, estado: "Más vendido", nivel: "Avanzado", imagen: "/assets/images/cursos/cur-31-arquitectura-de-datos-la-importancia-del-diseno-componentes-funcion-configuracion-y-patrones.jpg" },
+    { titulo: "ECOSISTEMA BIG DATA: HERRAMIENTAS Y TECNOLOGÍAS ESENCIALES", categoria: "Inteligencia de datos", duracion: "30 Horas Académicas", precio: 159, estado: "Nuevo", nivel: "Intermedio", imagen: "/assets/images/cursos/cur-32-ecosistema-big-data-herramientas-y-tecnologias-esenciales.jpg" },
+    { titulo: "INTRODUCCIÓN A MACHINE LEARNING PARA BIG DATA", categoria: "Inteligencia de datos", duracion: "35 Horas Académicas", precio: 159, estado: "Más vendido", nivel: "Avanzado", imagen: "/assets/images/cursos/cur-33-introduccion-a-machine-learning-para-big-data.jpg" },
+    { titulo: "PROYECTOS CON HERRAMIENTAS DIGITALES PARA MINERÍA", categoria: "Tecnología e innovación", duracion: "25 Horas Académicas", precio: 159, estado: "Especial", nivel: "Intermedio", imagen: "/assets/images/cursos/cur-34-proyectos-con-herramientas-digitales-para-mineria.jpg" },
+    { titulo: "INTRODUCCIÓN A MACHINE LEARNING EN MINERÍA", categoria: "Tecnología e innovación", duracion: "35 Horas Académicas", precio: 159, estado: "Más vendido", nivel: "Avanzado", imagen: "/assets/images/cursos/cur-35-introduccion-a-machine-learning-en-mineria.jpg" },
+    { titulo: "TIPOS DE INTELIGENCIA ARTIFICIAL APLICADAS A LA MINERÍA", categoria: "Tecnología e innovación", duracion: "25 Horas Académicas", precio: 159, estado: "Nuevo", nivel: "Intermedio", imagen: "/assets/images/cursos/cur-36-tipos-de-inteligencia-artificial-aplicadas-a-la-mineria.jpg" },
+    { titulo: "HERRAMIENTAS DE BIG DATA APLICADA A MINERÍA", categoria: "Inteligencia de datos", duracion: "30 Horas Académicas", precio: 159, estado: "Especial", nivel: "Intermedio", imagen: "/assets/images/cursos/cur-37-herramientas-de-big-data-aplicada-a-mineria.jpg" },
+    { titulo: "CONTROL Y SUPERVISIÓN DE PROCESOS CON SOFTWARE SCADA", categoria: "Tecnología e innovación", duracion: "30 Horas Académicas", precio: 159, estado: "Más vendido", nivel: "Intermedio", imagen: "/assets/images/cursos/cur-45-control-y-supervision-de-procesos-con-software-scada.jpg" },
+    { titulo: "PROCESO DE OPTIMIZACIÓN DEL MANTENIMIENTO A PARTIR DEL USO DE TÉCNICAS DE LA INDUSTRIA 4.0", categoria: "Mantenimiento industrial", duracion: "30 Horas Académicas", precio: 159, estado: "Nuevo", nivel: "Avanzado", imagen: "/assets/images/cursos/cur-48-proceso-de-optimizacion-del-mantenimiento-a-partir-del-uso-de-tecnicas-de-la-industria-4-0.jpg" },
+    { titulo: "ANÁLISIS DE DATOS PARA OPTIMIZAR OPERACIONES MINERAS", categoria: "Inteligencia de datos", duracion: "25 Horas Académicas", precio: 159, estado: "Especial", nivel: "Intermedio", imagen: "/assets/images/cursos/cur-57-analisis-de-datos-para-optimizar-operaciones-mineras.jpg" },
+
+    { titulo: "LOGÍSTICA Y DISTRIBUCIÓN EN LA INDUSTRIA Y MINERÍA", categoria: "Logística y almacenes", duracion: "30 Horas Académicas", precio: 159, estado: "Más vendido", nivel: "Intermedio", imagen: "/assets/images/cursos/cur-07-logistica-y-distribucion-en-la-industria-y-mineria.jpg" },
+    { titulo: "CONTROL DE COSTOS EN ALMACENES MINEROS", categoria: "Logística y almacenes", duracion: "25 Horas Académicas", precio: 159, estado: "Nuevo", nivel: "Intermedio", imagen: "/assets/images/cursos/cur-06-control-de-costos-en-almacenes-mineros.jpg" },
+    { titulo: "GESTIÓN DE CONTRATOS LOGÍSTICOS EN LA INDUSTRIA Y MINERÍA", categoria: "Logística y almacenes", duracion: "30 Horas Académicas", precio: 159, estado: "Especial", nivel: "Avanzado", imagen: "/assets/images/cursos/cur-14-gestion-de-contratos-logisticos-en-la-industria-y-mineria.jpg" },
+    { titulo: "GESTIÓN DE INVENTARIOS EN INDUSTRIA Y MINERÍA", categoria: "Logística y almacenes", duracion: "25 Horas Académicas", precio: 159, estado: "Más vendido", nivel: "Intermedio", imagen: "/assets/images/cursos/cur-18-gestion-de-inventarios-en-industria-y-mineria.jpg" },
+    { titulo: "CONTROL FINANCIERO EN ALMACENES", categoria: "Logística y almacenes", duracion: "20 Horas Académicas", precio: 99, estado: "Nuevo", nivel: "Principiante", imagen: "/assets/images/cursos/cur-19-control-financiero-en-almacenes.jpg" },
+    { titulo: "LOGÍSTICA INTERNA EN CONTROL DE ALMACENES", categoria: "Logística y almacenes", duracion: "20 Horas Académicas", precio: 99, estado: "Especial", nivel: "Principiante", imagen: "/assets/images/cursos/cur-20-logistica-interna-en-control-de-almacenes.jpg" },
+    { titulo: "CADENA DE SUMINISTRO LOGÍSTICA Y DISTRIBUCIÓN", categoria: "Logística y almacenes", duracion: "30 Horas Académicas", precio: 159, estado: "Más vendido", nivel: "Intermedio", imagen: "/assets/images/cursos/cur-28-cadena-de-suministro-logistica-y-distribucion.jpg" },
+    { titulo: "MEJORA DE LOS MÉTODOS Y MEDICIÓN DE LOS RECURSOS", categoria: "Operaciones y procesos", duracion: "25 Horas Académicas", precio: 159, estado: "Nuevo", nivel: "Intermedio", imagen: "/assets/images/cursos/cur-29-mejora-de-los-metodos-y-medicion-de-los-recursos.jpg" },
+    { titulo: "INDICADORES CLAVE (KPIS) PARA LA CADENA DE ABASTECIMIENTOS", categoria: "Logística y almacenes", duracion: "20 Horas Académicas", precio: 99, estado: "Especial", nivel: "Principiante", imagen: "/assets/images/cursos/cur-63-indicadores-clave-kpis-para-la-cadena-de-abastecimientos.jpg" },
+    { titulo: "GESTIÓN DE LA CADENA DE SUMINISTRO EN EMPRESAS MINERAS", categoria: "Logística y almacenes", duracion: "35 Horas Académicas", precio: 159, estado: "Más vendido", nivel: "Avanzado", imagen: "/assets/images/cursos/cur-70-gestion-de-la-cadena-de-suministro-en-empresas-mineras.jpg" },
+    { titulo: "SEGURIDAD Y NORMATIVA EN EL CONTROL DE INVENTARIO Y LOGÍSTICA MINERA", categoria: "Legislación y normativa", duracion: "25 Horas Académicas", precio: 159, estado: "Nuevo", nivel: "Intermedio", imagen: "/assets/images/cursos/cur-71-seguridad-y-normativa-en-el-control-de-inventario-y-logistica-minera.jpg" },
+
+    { titulo: "IMPORTACIÓN Y EXPORTACIÓN DESDE 0: CLAVES PARA EL ÉXITO", categoria: "Comercio exterior", duracion: "20 Horas Académicas", precio: 99, estado: "Más vendido", nivel: "Principiante", imagen: "/assets/images/cursos/cur-41-importacion-y-exportacion-desde-0-claves-para-el-exito.jpg" },
+    { titulo: "IMPLEMENTACIÓN DE LA NORMA ISO 9001:2015", categoria: "Operaciones y procesos", duracion: "30 Horas Académicas", precio: 159, estado: "Nuevo", nivel: "Intermedio", imagen: "/assets/images/cursos/cur-42-implementacion-de-la-norma-iso-9001-2015.jpg" },
+    { titulo: "ANÁLISIS DE MERCADOS INTERNACIONALES: ESTRATEGIAS DE IMPORTACIÓN Y EXPORTACIÓN 2025-2026", categoria: "Comercio exterior", duracion: "25 Horas Académicas", precio: 159, estado: "Especial", nivel: "Intermedio", imagen: "/assets/images/cursos/cur-43-analisis-de-mercados-internacionales-estrategias-de-importacion-y-exportacion-2025-2026.jpg" },
+    { titulo: "DE LA IMPORTACIÓN A LA VENTA ONLINE: IMPLEMENTA TU TIENDA VIRTUAL DESDE CERO", categoria: "Comercio exterior", duracion: "20 Horas Académicas", precio: 99, estado: "Más vendido", nivel: "Principiante", imagen: "/assets/images/cursos/cur-44-de-la-importacion-a-la-venta-online-implementa-tu-tienda-virtual-desde-cero.jpg" },
+    { titulo: "DOCUMENTACIÓN Y TRÁMITES ADUANEROS", categoria: "Comercio exterior", duracion: "20 Horas Académicas", precio: 99, estado: "Nuevo", nivel: "Principiante", imagen: "/assets/images/cursos/cur-51-documentacion-y-tramites-aduaneros.jpg" },
+    { titulo: "REVISIÓN DE PROVEEDORES PARA EVITAR ESTAFAS EN IMPORTACIONES CHINAS", categoria: "Comercio exterior", duracion: "15 Horas Académicas", precio: 99, estado: "Especial", nivel: "Principiante", imagen: "/assets/images/cursos/cur-52-revision-de-proveedores-para-evitar-estafas-en-importaciones-chinas.jpg" },
+    { titulo: "PLANIFICACIÓN DE RIESGOS PARA IMPORTACIÓN Y EXPORTACIÓN", categoria: "Comercio exterior", duracion: "20 Horas Académicas", precio: 99, estado: "Nuevo", nivel: "Principiante", imagen: "/assets/images/cursos/cur-53-planificacion-de-riesgos-para-importacion-y-exportacion.jpg" },
+    { titulo: "PLANIFICACIÓN ESTRATÉGICA Y BALANCED SCORECARD", categoria: "Operaciones y procesos", duracion: "30 Horas Académicas", precio: 159, estado: "Más vendido", nivel: "Avanzado", imagen: "/assets/images/cursos/cur-68-planificacion-estrategica-y-balanced-scorecard.jpg" },
+
+    { titulo: "GESTIÓN AVANZADA DE OPERACIONES INDUSTRIALES", categoria: "Operaciones y procesos", duracion: "35 Horas Académicas", precio: 159, estado: "Más vendido", nivel: "Avanzado", imagen: "/assets/images/cursos/cur-38-gestion-avanzada-de-operaciones-industriales.jpg" },
+    { titulo: "BIG DATA APLICADA A PROCESOS INDUSTRIALES", categoria: "Inteligencia de datos", duracion: "30 Horas Académicas", precio: 159, estado: "Nuevo", nivel: "Intermedio", imagen: "/assets/images/cursos/cur-39-big-data-aplicada-a-procesos-industriales.jpg" },
+    { titulo: "CONTROL DE COSTOS EN PRODUCCIÓN INDUSTRIAL O EN ÁREAS DE PRODUCCIÓN", categoria: "Operaciones y procesos", duracion: "25 Horas Académicas", precio: 159, estado: "Especial", nivel: "Intermedio", imagen: "/assets/images/cursos/cur-40-control-de-costos-en-produccion-industrial-o-en-areas-de-produccion.jpg" },
+    { titulo: "SISTEMAS INTEGRADOS PARA LA GESTIÓN DE MANTENIMIENTO", categoria: "Mantenimiento industrial", duracion: "30 Horas Académicas", precio: 159, estado: "Más vendido", nivel: "Intermedio", imagen: "/assets/images/cursos/cur-49-sistemas-integrados-para-la-gestion-de-mantenimiento.jpg" },
+    { titulo: "ESTÁNDARES Y SISTEMA DE CALIDAD DEL MANTENIMIENTO", categoria: "Mantenimiento industrial", duracion: "25 Horas Académicas", precio: 159, estado: "Nuevo", nivel: "Intermedio", imagen: "/assets/images/cursos/cur-50-estandares-y-sistema-de-calidad-del-mantenimiento.jpg" },
+    { titulo: "SEGURIDAD Y CONTROL AMBIENTAL EN EL MANTENIMIENTO", categoria: "Mantenimiento industrial", duracion: "25 Horas Académicas", precio: 159, estado: "Especial", nivel: "Intermedio", imagen: "/assets/images/cursos/cur-58-seguridad-y-control-ambiental-en-el-mantenimiento.jpg" },
+    { titulo: "GERENCIA DE PROYECTOS DEL MANTENIMIENTO", categoria: "Mantenimiento industrial", duracion: "35 Horas Académicas", precio: 159, estado: "Más vendido", nivel: "Avanzado", imagen: "/assets/images/cursos/cur-59-gerencia-de-proyectos-del-mantenimiento.jpg" },
+    { titulo: "GESTIÓN DE COSTOS DEL MANTENIMIENTO EN LA INDUSTRIA 4.0", categoria: "Mantenimiento industrial", duracion: "30 Horas Académicas", precio: 159, estado: "Nuevo", nivel: "Intermedio", imagen: "/assets/images/cursos/cur-60-gestion-de-costos-del-mantenimiento-en-la-industria-4-0.jpg" },
+    { titulo: "IMPLEMENTACIÓN DE LEAN MANUFACTURING EN PROCESOS INDUSTRIALES", categoria: "Operaciones y procesos", duracion: "30 Horas Académicas", precio: 159, estado: "Más vendido", nivel: "Intermedio", imagen: "/assets/images/cursos/cur-73-implementacion-de-lean-manufacturing-en-procesos-industriales.jpg" },
+    { titulo: "TALLER DE SOFT SKILLS EN LA INDUSTRIA Y MINERÍA", categoria: "Taller", duracion: "20 Horas Académicas", precio: 0, estado: "Especial", nivel: "Práctico", imagen: "/assets/images/cursos/tal-01-taller-de-soft-skills-en-la-industria-y-mineria.jpg" },
+    { titulo: "TALLER DE SEGURIDAD BASADA EN EL COMPORTAMIENTO", categoria: "Taller", duracion: "20 Horas Académicas", precio: 0, estado: "Especial", nivel: "Práctico", imagen: "/assets/images/cursos/tal-02-taller-de-seguridad-basada-en-el-comportamiento.jpg" }
+  ];
+
+  const listaCategorias = ["Todas", "Taller", "Seguridad y prevención", "Legislación y normativa", "Logística y almacenes", "Inteligencia de datos", "Tecnología e innovación", "Operaciones y procesos", "Comercio exterior", "Mantenimiento industrial", "Medio ambiente"];
+  const listaEstados = ['Todos', 'Más vendido', 'Nuevo', 'Especial'];
+  const listaNiveles = ['Todos', 'Principiante', 'Intermedio', 'Avanzado'];
 
   useEffect(() => {
-    respuestasExamenRef.current = respuestasExamenDinamicas;
-  }, [respuestasExamenDinamicas]);
-
-  useEffect(() => {
-    preguntasExamenRef.current = preguntasExamenDinamicas;
-  }, [preguntasExamenDinamicas]);
-
-  const toggleTema = (temaId: string) => {
-    setTemasAbiertosMap(prev => ({
-      ...prev,
-      [temaId]: prev[temaId] === undefined ? false : !prev[temaId]
-    }));
-  };
-
-  // Resolver el código oficial de diplomado (DIP-01 .. DIP-22)
-  const codigoDipActual: string = useMemo(() => {
-    if (leccionesTabla && leccionesTabla[0]?.CodigoDiplomado) {
-      return leccionesTabla[0].CodigoDiplomado;
-    }
-    if (/^dip-\d+$/i.test(diplomadoId)) {
-      const num = diplomadoId.replace(/[^0-9]/g, '').padStart(2, '0');
-      return `DIP-${num}`;
-    }
-    const matched = getDiplomadoBySlug(diplomadoId);
-    if (matched && (matched as any).numId) {
-      return `DIP-${(matched as any).numId.toString().padStart(2, '0')}`;
-    }
-    return 'DIP-01';
-  }, [leccionesTabla, diplomadoId]);
-
-  // Cargar disponibilidad y configuraciones de exámenes para el diplomado matriculado
-  useEffect(() => {
-    if (!codigoDipActual) return;
-    fetch(`/api/dashboard/examenes?codigoDiplomado=${encodeURIComponent(codigoDipActual)}&accion=disponibilidad`)
-      .then(r => r.json())
-      .then(d => {
-        if (d.success && Array.isArray(d.modulosConPreguntas)) {
-          setModulosConExamenDisponibles(d.modulosConPreguntas);
-        }
-        if (d.success && d.configsPorModulo && typeof d.configsPorModulo === 'object') {
-          setConfigsModulosMap(d.configsPorModulo);
-        }
-      })
-      .catch(err => console.warn('Error al verificar modulos con examen:', err));
-  }, [codigoDipActual]);
-
-  // Hidratar notas guardadas directamente desde public.notas_modulos en Supabase
-  useEffect(() => {
-    if (loading) return;
-    if (!codigoDipActual || !dniAlumno) {
-      setIntentosCargados(true);
-      return;
-    }
-    fetch(`/api/dashboard/examenes?codigoDiplomado=${encodeURIComponent(codigoDipActual)}&dni=${encodeURIComponent(dniAlumno)}&accion=mis_intentos`)
-      .then(r => r.json())
-      .then(d => {
-        if (d.success && Array.isArray(d.intentos) && d.intentos.length > 0) {
-          setNotasModulosMap(prev => {
-            const next = { ...prev };
-            d.intentos.forEach((it: any) => {
-              const notaNum = Number(it.nota ?? 0);
-              const modNum = Number(it.modulo_numero || 0);
-              if (modNum > 0) {
-                const modKey = `MÓDULO ${modNum.toString().padStart(2, '0')}`;
-                if (next[modKey] === undefined) next[modKey] = notaNum;
-              }
-              if (it.modulo_nombre && next[it.modulo_nombre] === undefined) {
-                next[it.modulo_nombre] = notaNum;
-              }
-            });
-            return next;
-          });
-        }
-      })
-      .catch(err => console.warn('Error al cargar intentos previos del diplomado:', err))
-      .finally(() => setIntentosCargados(true));
-  }, [loading, codigoDipActual, dniAlumno]);
-
-  const esModuloConExamenDisponible = useCallback((modCodigo: string) => {
-    if (!modulosConExamenDisponibles || modulosConExamenDisponibles.length === 0) {
-      return false;
-    }
-    const norm = modCodigo.toLowerCase().replace('ó', 'o');
-    return modulosConExamenDisponibles.some(m => m.toLowerCase().replace('ó', 'o').includes(norm));
-  }, [modulosConExamenDisponibles]);
-
-  // Contador de tiempo regresivo para el examen
-  useEffect(() => {
-    if (pasoModalExamen !== 'cuestionario' || cargandoPreguntasExamen || guardandoExamen) {
-      return;
-    }
-
-    const interval = setInterval(() => {
-      setTiempoRestanteSegundos(prev => {
-        if (prev <= 1) {
-          clearInterval(interval);
-          // Tiempo agotado: entregar y calificar automáticamente en el estado en que se encuentre
-          rendirExamenModulo();
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-
-    return () => clearInterval(interval);
-  }, [pasoModalExamen, cargandoPreguntasExamen, guardandoExamen]);
-
-  const formatearTiempoDisponible = (segundos: number) => {
-    const m = Math.floor(segundos / 60);
-    const s = segundos % 60;
-    return `${m.toString().padStart(2, '0')}:${s.toString().padStart(2, '0')}`;
-  };
-
-  // Generador de 5 preguntas objetivas por módulo
-  const generarPreguntasExamenModulo = (modCodigo: string, modNombre: string) => {
-    return [
-      {
-        id: 1,
-        pregunta: `¿Cuál es el marco regulatorio y técnico fundamental abordado en ${modNombre}?`,
-        opciones: [
-          'Reglamentos y estándares técnicos de cumplimiento obligatorio en el sector',
-          'Directivas informativas sin carácter vinculante',
-          'Manuales de usuario informáticos sin impacto legal',
-          'Protocolos internacionales no aplicables a la gestión nacional'
-        ],
-        respuestaCorrecta: 0
-      },
-      {
-        id: 2,
-        pregunta: `En la evaluación técnica de ${modNombre}, ¿qué criterio es prioritario?`,
-        opciones: [
-          'Desestimar los reportes de campo y priorizar la rapidez',
-          'Análisis integral de riesgos y cumplimiento de estándares de calidad y seguridad',
-          'Considerar únicamente los costos de inversión inicial',
-          'Omitir los procedimientos de fiscalización'
-        ],
-        respuestaCorrecta: 1
-      },
-      {
-        id: 3,
-        pregunta: `¿Qué herramienta o procedimiento se aplica para garantizar la eficiencia operacional en ${modNombre}?`,
-        opciones: [
-          'Monitoreo continuo de indicadores KPI y auditoría de procesos',
-          'Registro manual informal en hojas sueltas',
-          'Inspecciones aleatorias sin periodicidad ni formato',
-          'Estimaciones empíricas sin sustento técnico'
-        ],
-        respuestaCorrecta: 0
-      },
-      {
-        id: 4,
-        pregunta: `¿Cuál es el objetivo principal del análisis de casuística práctica en ${modNombre}?`,
-        opciones: [
-          'Cumplir con una formalidad documental',
-          'Resolver escenarios reales mediante la aplicación directa de normativas y estándares',
-          'Generar archivos administrativos de almacenamiento',
-          'Evitar el uso de metodologías modernas de gestión'
-        ],
-        respuestaCorrecta: 1
-      },
-      {
-        id: 5,
-        pregunta: `Para lograr la aprobación del módulo en ${modNombre}, ¿cuál es la nota mínima requerida sobre 20?`,
-        opciones: [
-          'Nota mínima de 08 / 20',
-          'Nota mínima de 10 / 20',
-          'Nota mínima aprobatoria de 12 / 20',
-          'Nota mínima de 18 / 20'
-        ],
-        respuestaCorrecta: 2
-      }
-    ];
-  };
-
-  const scrollExamenArriba = () => {
-    const cuerpo = document.getElementById('examen-cuerpo-scroll');
-    if (cuerpo) {
-      cuerpo.scrollTo({ top: 0, behavior: 'smooth' });
-    }
-    const zona = document.getElementById('zona-reproductor-principal');
-    if (zona) {
-      zona.scrollTo({ top: 0, behavior: 'smooth' });
-      if (zona.parentElement) {
-        zona.parentElement.scrollTo({ top: 0, behavior: 'smooth' });
-      }
-    }
-    window.scrollTo({ top: 0, behavior: 'smooth' });
-  };
-
-  const abrirModalExamen = async (modCodigo: string, modNombre: string, modIdx: number) => {
-    if (!esModuloConExamenDisponible(modCodigo) && notasModulosMap[modCodigo] === undefined) {
-      return;
-    }
-
-    setExamenActivoModal({ moduloCodigo: modCodigo, moduloNombre: modNombre, moduloIdx: modIdx });
-    setPasoModalExamen('indicaciones');
-    setRespuestasExamen({});
-    setRespuestasExamenDinamicas({});
-    setPreguntasExamenDinamicas([]);
-    setResultadoExamen(null);
-    setTiempoRegistroExamen({ inicio: null, fin: null });
-    setDetallesCalificacionExamen(null);
-    setMostrarRetroalimentacion(false);
-    setConfigExamenActivo(null);
-    fechaInicioExamenRef.current = null;
-    setTiempoRestanteSegundos(30 * 60);
-    scrollExamenArriba();
-
-    // Cargar configuración oficial y verificar si ya agotó intentos en notas_modulos
-    try {
-      setCargandoConfigExamen(true);
-      const res = await fetch(
-        `/api/dashboard/examenes?codigoDiplomado=${encodeURIComponent(codigoDipActual)}&modulo=${encodeURIComponent(modCodigo)}&dni=${encodeURIComponent(dniAlumno || '71234567')}&accion=ver_intento`
-      );
-      const data = await res.json();
-      if (data.config) {
-        setConfigExamenActivo(data.config);
-        const minutos = data.config.tiempo_minutos || 30;
-        setTiempoRestanteSegundos(minutos * 60);
-      }
-      const permitidos = data.intentosPermitidos ?? data.config?.intentos_permitidos ?? 1;
-      const realizados = data.intentosRealizados ?? (data.intento ? 1 : 0);
-      if (data.intento && realizados >= permitidos) {
-        const notaGuardada = Number(data.intento.nota ?? 0);
-        setNotasModulosMap(prev => ({ ...prev, [modCodigo]: notaGuardada }));
-        setDetallesCalificacionExamen(data.intento.detalles_examen || null);
-        setTiempoRegistroExamen({
-          inicio: data.intento.fecha_inicio || null,
-          fin: data.intento.fecha_fin || data.intento.updated_at || null
-        });
-        setResultadoExamen({
-          nota: notaGuardada,
-          aprobado: notaGuardada >= (data.config?.nota_minima ?? 12)
-        });
-        setMostrarRetroalimentacion(false);
-        setPasoModalExamen('ver_intento');
-      }
-    } catch (err) {
-      console.error('Error al cargar configuración de examen:', err);
-    } finally {
-      setCargandoConfigExamen(false);
-    }
-  };
-
-  // Iniciar cuestionario: mantiene la barra superior y carga las preguntas en la segunda parte
-  const comenzarExamenModulo = async () => {
-    if (!examenActivoModal) return;
-    const modCodigo = examenActivoModal.moduloCodigo;
-    setPasoModalExamen('cuestionario');
-    setRespuestasExamenDinamicas({});
-    setPreguntasExamenDinamicas([]);
-    setErrorCargaExamen(null);
-    setMostrarRetroalimentacion(false);
-    setCargandoPreguntasExamen(true);
-    fechaInicioExamenRef.current = new Date().toISOString();
-    setTiempoRestanteSegundos((configExamenActivo?.tiempo_minutos || 30) * 60);
-    scrollExamenArriba();
-
-    try {
-      const res = await fetch(
-        `/api/dashboard/examenes?codigoDiplomado=${encodeURIComponent(codigoDipActual)}&modulo=${encodeURIComponent(modCodigo)}&dni=${encodeURIComponent(dniAlumno || '71234567')}`
-      );
-      const data = await res.json();
-      if (data.config) {
-        setConfigExamenActivo(data.config);
-        const minutos = data.config.tiempo_minutos || 30;
-        setTiempoRestanteSegundos(minutos * 60);
-      }
-      if (data.intentoAgotado && data.intento) {
-        const notaGuardada = Number(data.intento.nota ?? 0);
-        setNotasModulosMap(prev => ({ ...prev, [modCodigo]: notaGuardada }));
-        setDetallesCalificacionExamen(data.intento.detalles_examen || null);
-        setTiempoRegistroExamen({
-          inicio: data.intento.fecha_inicio || null,
-          fin: data.intento.fecha_fin || data.intento.updated_at || null
-        });
-        setResultadoExamen({
-          nota: notaGuardada,
-          aprobado: notaGuardada >= (data.config?.nota_minima ?? configExamenActivo?.nota_minima ?? 12)
-        });
-        setMostrarRetroalimentacion(false);
-        setPasoModalExamen('ver_intento');
-        return;
-      }
-      if (!res.ok || !data.success) {
-        setErrorCargaExamen(data?.error || 'No se pudo cargar el examen. Verifica tu sesión e intenta nuevamente.');
-        setPreguntasExamenDinamicas([]);
-      } else if (data.preguntas && data.preguntas.length > 0) {
-        fechaInicioExamenRef.current = new Date().toISOString();
-        setPreguntasExamenDinamicas(data.preguntas);
-      } else {
-        setPreguntasExamenDinamicas([]);
-      }
-    } catch (err) {
-      console.error('Error al cargar preguntas de examen:', err);
-      setErrorCargaExamen('Error de conexión al cargar el examen. Intenta nuevamente.');
-      setPreguntasExamenDinamicas([]);
-    } finally {
-      setCargandoPreguntasExamen(false);
-    }
-  };
-
-  const abrirVerIntento = async (modCodigo: string, modNombre: string, modIdx: number) => {
-    setExamenActivoModal({ moduloCodigo: modCodigo, moduloNombre: modNombre, moduloIdx: modIdx });
-    setPasoModalExamen('ver_intento');
-    setMostrarRetroalimentacion(false);
-    const nota = notasModulosMap[modCodigo] || 0;
-    setResultadoExamen({ nota, aprobado: nota >= (configExamenActivo?.nota_minima ?? 12) });
-    setTiempoRegistroExamen({ inicio: null, fin: null });
-    setDetallesCalificacionExamen(null);
-    scrollExamenArriba();
-
-    try {
-      setCargandoRetroalimentacion(true);
-      const res = await fetch(`/api/dashboard/examenes?codigoDiplomado=${encodeURIComponent(codigoDipActual)}&modulo=${encodeURIComponent(modCodigo)}&dni=${encodeURIComponent(dniAlumno || '71234567')}&accion=ver_intento`);
-      const data = await res.json();
-      if (data.config) {
-        setConfigExamenActivo(data.config);
-        setResultadoExamen({ nota, aprobado: nota >= (data.config.nota_minima ?? 12) });
-      }
-      if (data.intento && data.intento.nota !== undefined && data.intento.nota !== null) {
-        const n = Number(data.intento.nota);
-        setNotasModulosMap(prev => (prev[modCodigo] === n ? prev : { ...prev, [modCodigo]: n }));
-        setResultadoExamen({ nota: n, aprobado: n >= (data.config?.nota_minima ?? 12) });
-      }
-      if (data.intento) {
-        setTiempoRegistroExamen({
-          inicio: data.intento.fecha_inicio || null,
-          fin: data.intento.fecha_fin || data.intento.updated_at || null
-        });
-      }
-      if (data.success && data.intento?.detalles_examen) {
-        setDetallesCalificacionExamen(data.intento.detalles_examen);
-      }
-    } catch (e) {
-      console.warn('No se pudo recuperar intento previo de notas_modulos:', e);
-    } finally {
-      setCargandoRetroalimentacion(false);
-    }
-  };
-
-  const rendirExamenModulo = async () => {
-    if (!examenActivoModal) return;
-
-    setGuardandoExamen(true);
-    try {
-      const modCodigo = examenActivoModal.moduloCodigo;
-      const codDip = codigoDipActual;
-      const preguntasActuales = preguntasExamenRef.current;
-      const respuestasActuales = respuestasExamenRef.current;
-      const respuestasCompletas: Record<string, number[]> = {};
-      preguntasActuales.forEach(q => {
-        respuestasCompletas[q.id] = respuestasActuales[q.id] || [];
-      });
-
-      // Llamar al endpoint de calificación de examen
-      const resCalificacion = await fetch('/api/dashboard/examenes', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          codigoDiplomado: codDip,
-          modulo: modCodigo,
-          dni: dniAlumno || '71234567',
-          fechaInicio: fechaInicioExamenRef.current,
-          respuestasUsuario: Object.keys(respuestasCompletas).length > 0 ? respuestasCompletas : respuestasActuales
-        })
-      });
-
-      const dataCalificacion = await resCalificacion.json();
-      if (dataCalificacion.intentoAgotado && dataCalificacion.intento) {
-        const notaGuardada = Number(dataCalificacion.intento.nota ?? 0);
-        setNotasModulosMap(prev => ({ ...prev, [modCodigo]: notaGuardada }));
-        setDetallesCalificacionExamen(dataCalificacion.intento.detalles_examen || null);
-        setTiempoRegistroExamen({
-          inicio: dataCalificacion.intento.fecha_inicio || null,
-          fin: dataCalificacion.intento.fecha_fin || dataCalificacion.intento.updated_at || null
-        });
-        setResultadoExamen({
-          nota: notaGuardada,
-          aprobado: notaGuardada >= (configExamenActivo?.nota_minima ?? 12)
-        });
-        setMostrarRetroalimentacion(false);
-        setPasoModalExamen('resultado');
-        scrollExamenArriba();
-        return;
-      }
-
-      let notaFinal = 0;
-      let aprobado = false;
-      let detalles = null;
-
-      if (dataCalificacion.success && dataCalificacion.resultado) {
-        notaFinal = dataCalificacion.resultado.nota;
-        aprobado = dataCalificacion.resultado.aprobado;
-        detalles = dataCalificacion.resultado.detalles;
-        setDetallesCalificacionExamen(detalles);
-        setTiempoRegistroExamen({
-          inicio: dataCalificacion.resultado.fechaInicio || fechaInicioExamenRef.current || null,
-          fin: dataCalificacion.resultado.fechaFin || new Date().toISOString()
-        });
-      } else {
-        // Fallback local en caso de error
-        let aciertos = 0;
-        preguntasActuales.forEach((q) => {
-          const resp = respuestasActuales[q.id];
-          if (resp && resp.length > 0) aciertos++;
-        });
-        notaFinal = Math.min(20, Math.round((aciertos * (20 / Math.max(1, preguntasActuales.length)))));
-        aprobado = notaFinal >= (configExamenActivo?.nota_minima ?? 12);
-        setTiempoRegistroExamen({
-          inicio: fechaInicioExamenRef.current || null,
-          fin: new Date().toISOString()
-        });
-      }
-
-      const nuevoNotasMap = { ...notasModulosMap, [modCodigo]: notaFinal };
-      setNotasModulosMap(nuevoNotasMap);
-
-      const nuevoCompletadosMap = { ...completadosMap };
-      if (aprobado) {
-        nuevoCompletadosMap[modCodigo] = true;
-        setCompletadosMap(nuevoCompletadosMap);
-      }
-
-      setResultadoExamen({ nota: notaFinal, aprobado });
-      setMostrarRetroalimentacion(false);
-      setPasoModalExamen('resultado');
-      scrollExamenArriba();
-
-      // Recalcular el porcentaje de avance granular
-      let totalClases = 0;
-      let clasesCompletadas = 0;
-      if (diplomadoActual && diplomadoActual.modulos) {
-        diplomadoActual.modulos.forEach((m: any) => {
-          m.clases.forEach((c: any) => {
-            totalClases++;
-            const isDone = nuevoCompletadosMap[c.id] !== undefined 
-              ? nuevoCompletadosMap[c.id] 
-              : (nuevoCompletadosMap[m.codigo] !== undefined ? nuevoCompletadosMap[m.codigo] : c.completada);
-            if (isDone) clasesCompletadas++;
-          });
-        });
-      }
-      const nuevoAvance = totalClases > 0 ? Math.round((clasesCompletadas / totalClases) * 100) : 0;
-
-      // Guardar en Supabase via API completar-leccion
-      await fetch('/api/dashboard/completar-leccion', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          diplomadoSlug: diplomadoId,
-          diplomadoTitulo: diplomadoActual?.titulo,
-          moduloId: modCodigo,
-          moduloNombre: examenActivoModal.moduloNombre,
-          moduloIndex: examenActivoModal.moduloIdx,
-          nota: notaFinal,
-          rendido: true,
-          completado: aprobado,
-          completadosMap: nuevoCompletadosMap,
-          avancePorcentaje: nuevoAvance,
-          dni: dniAlumno || '71234567'
-        })
-      });
-      invalidateClientCache('/api/dashboard/me');
-    } catch (err) {
-      console.error('Error al calificar y guardar examen:', err);
-    } finally {
-      setGuardandoExamen(false);
-    }
-  };
-
-  // Cargar datos de Supabase (/api/dashboard/me, /api/admin/catalogo y /api/admin/diplomados-lecciones)
-  const cargarDatosSupabase = useCallback(async () => {
-    try {
-      setLoading(true);
-      const [meData, catData, leccData] = await Promise.all([
-        fetchWithClientCache('/api/dashboard/me').catch(() => null),
-        fetchWithClientCache('/api/admin/catalogo').catch(() => null),
-        fetchWithClientCache(`/api/admin/diplomados-lecciones?slug=${encodeURIComponent(diplomadoId)}`).catch(() => null)
-      ]);
-
-      if (meData) {
-        const profile = meData.profile || meData;
-        if (profile?.dni_ce || profile?.dni) setDniAlumno(profile.dni_ce || profile.dni);
-        const diplomados = Array.isArray(profile?.diplomados_json) && profile.diplomados_json.length > 0
-          ? profile.diplomados_json
-          : parseDiplomadosFromProfile(profile);
-        
-        // Buscar el diplomado actual en el perfil del alumno
-        const targetSlugNorm = diplomadoId.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-        const dipEnPerfil = Array.isArray(diplomados) 
-          ? diplomados.find((d: any) =>
-              (d.slug || '').toLowerCase().replace(/[^a-z0-9]+/g, '-') === targetSlugNorm ||
-              (d.id || '').toLowerCase().replace(/[^a-z0-9]+/g, '-') === targetSlugNorm ||
-              (d.codigo || '').toLowerCase().replace(/[^a-z0-9]+/g, '-') === targetSlugNorm ||
-              (d.titulo || '').toLowerCase().replace(/[^a-z0-9]+/g, '-') === targetSlugNorm
-            )
-          : null;
-
-        if (dipEnPerfil) {
-          const map: Record<string, boolean> = {};
-          const nMap: Record<string, number> = {};
-
-          if (dipEnPerfil.completadosMap && typeof dipEnPerfil.completadosMap === 'object') {
-            Object.assign(map, dipEnPerfil.completadosMap);
-          }
-          if (Array.isArray(dipEnPerfil.modulos)) {
-            dipEnPerfil.modulos.forEach((m: any, idx: number) => {
-              const modKeyEstandar = formatearCodigoModulo(m.codigo || m.id, idx);
-              const key = m.codigo || m.id || modKeyEstandar;
-              if (map[key] === undefined && m.completado !== undefined) {
-                map[key] = Boolean(m.completado);
-              }
-              if (map[modKeyEstandar] === undefined && m.completado !== undefined) {
-                map[modKeyEstandar] = Boolean(m.completado);
-              }
-              if (m.nota !== undefined && m.nota !== null && (m.rendido === true || m.nota > 0)) {
-                const notaNum = Number(m.nota);
-                nMap[key] = notaNum;
-                nMap[modKeyEstandar] = notaNum;
-              }
-            });
-          }
-          setCompletadosMap(map);
-          setNotasModulosMap(prev => ({ ...prev, ...nMap }));
-        } else {
-          setCompletadosMap({});
-        }
-      }
-
-      if (leccData && Array.isArray(leccData.filas) && leccData.filas.length > 0) {
-        setLeccionesTabla(leccData.filas);
-      }
-
+    function procesarPayload(data: any, catData: any) {
+      if (!data) return;
+      let liveCatalogoCursos: any[] = [];
       if (catData) {
-        const todos = catData.diplomados || catData.cursos || catData.todos || [];
-        const targetSlugNorm = diplomadoId.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-        const catItem = todos.find((c: any) => 
-          c.id === diplomadoId || 
-          (c.codigo && c.codigo.toLowerCase() === diplomadoId.toLowerCase()) ||
-          (c.titulo && c.titulo.toLowerCase().replace(/[^a-z0-9]+/g, '-') === targetSlugNorm) ||
-          (c.titulo && c.titulo.toLowerCase().includes(targetSlugNorm))
-        );
-        if (catItem) {
-          setCatalogoMateriales(catItem);
-        }
+        liveCatalogoCursos = [
+          ...(catData.cursosEspecializacion || []),
+          ...(catData.talleres || [])
+        ];
       }
-    } catch (e) {
-      console.error('Error al cargar datos de Supabase:', e);
-    } finally {
+
+      const prof = data.profile;
+      const matriculas = data.matriculas || [];
+
+      if (data.eduminCredits?.cursos?.disponibles !== undefined) {
+        setCreditosCursosDisponibles(data.eduminCredits.cursos.disponibles);
+      }
+      if (data.eduminCredits?.cursos?.habilitados !== undefined) {
+        setCursosHabilitados(data.eduminCredits.cursos.habilitados);
+      }
+      if (prof) {
+        if (prof.nombres) setNombres(prof.nombres);
+        if (prof.paquete_adquirido) setPaquete(prof.paquete_adquirido.toUpperCase());
+
+        const cursosEnrolados: any[] = [];
+        const idsAgregados = new Set<string>();
+
+        const buscarMatchCatalogo = (codigo?: string, titulo?: string, id?: string) => {
+          const codUp = String(codigo || id || '').toUpperCase();
+          const titNorm = (titulo || '').normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
+          const liveMatch = liveCatalogoCursos.find((lc: any) =>
+            (codUp && String(lc.codigo || '').toUpperCase() === codUp) ||
+            (id && String(lc.id || '').toLowerCase() === String(id).toLowerCase()) ||
+            (titNorm && String(lc.titulo || '').normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase() === titNorm)
+          );
+          const localMatch = catalogoGeneralCursos.find(c =>
+            c.titulo.toUpperCase() === titulo?.toUpperCase() ||
+            (titNorm && c.titulo.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase() === titNorm)
+          );
+          const catFinal = liveMatch
+            ? (liveMatch.categoria !== undefined && liveMatch.categoria !== null ? liveMatch.categoria : '')
+            : (localMatch?.categoria || '');
+          return {
+            id: liveMatch?.id,
+            codigo: liveMatch?.codigo,
+            tipo: liveMatch?.tipo,
+            categoria: catFinal,
+            duracion: liveMatch?.duracion || localMatch?.duracion,
+            imagen: liveMatch?.imagen || localMatch?.imagen,
+            titulo: liveMatch?.titulo || titulo
+          };
+        };
+
+        // 1. Cursos y talleres del formato JSON de Supabase (orden cronológico de matrícula/canje)
+        const cursosJsonPerfil = Array.isArray(prof.cursos_json) && prof.cursos_json.length > 0
+          ? prof.cursos_json
+          : parseCursosFromProfile(prof);
+        cursosJsonPerfil.forEach((cj: any) => {
+          const catMatch = buscarMatchCatalogo(cj.codigo, cj.titulo, cj.id);
+          const idSlug = catMatch.id || cj.id || cj.codigo?.toLowerCase() || cj.titulo?.toLowerCase().replace(/[^a-z0-9]/g, '-');
+          if (!idsAgregados.has(idSlug)) {
+            idsAgregados.add(idSlug);
+            const tipoCat = String(catMatch.tipo || cj.tipo || '').toUpperCase();
+            const esTaller = Boolean(
+              tipoCat === 'TALLER' ||
+              esCursoTaller({ ...cj, id: idSlug, codigo: catMatch.codigo || cj.codigo, tipo: tipoCat })
+            );
+            const categoriaFinal = esTaller
+              ? (catMatch.categoria || 'Taller')
+              : (catMatch.id || catMatch.codigo ? (catMatch.categoria || '') : (cj.categoria || ''));
+            cursosEnrolados.push({
+              id: idSlug,
+              codigo: catMatch.codigo || cj.codigo,
+              titulo: catMatch.titulo || cj.titulo,
+              tipo: esTaller ? 'TALLER' : 'CURSO',
+              categoria: categoriaFinal,
+              duracion: catMatch.duracion || cj.duracion || (esTaller ? '20 Horas Académicas' : '40 horas'),
+              avance: cj.completado ? 100 : (typeof cj.avance === 'number' ? cj.avance : 0),
+              nota: cj.nota,
+              rendido: Boolean((cj as any).rendido || (cj.nota !== undefined && cj.nota !== null && Number(cj.nota) > 0)),
+              imagen: catMatch.imagen || cj.imagen || (esTaller ? '/assets/images/cursos/tal-02-taller-de-seguridad-basada-en-el-comportamiento.jpg' : 'https://images.unsplash.com/photo-1581092160607-ee22621dd758?auto=format&fit=crop&w=600&q=80'),
+              esRegalo: esTaller
+            });
+          }
+        });
+
+        // 2. Cursos matriculados explícitamente en la tabla matriculas (respaldo si no estuvieran en el perfil)
+        (matriculas || []).forEach((m: any) => {
+          if (m.tipo === 'CURSO' || m.tipo === 'curso' || m.tipo === 'TALLER' || m.tipo === 'taller') {
+            const catMatch = buscarMatchCatalogo(m.item_id, m.titulo, m.item_id);
+            const idSlug = catMatch.id || m.item_id || m.titulo.toLowerCase().replace(/[^a-z0-9]/g, '-');
+            if (!idsAgregados.has(idSlug)) {
+              idsAgregados.add(idSlug);
+              const tipoCat = String(catMatch.tipo || m.tipo || '').toUpperCase();
+              const esTaller = Boolean(tipoCat === 'TALLER' || m.es_regalo || idSlug.startsWith('tal-'));
+              cursosEnrolados.push({
+                id: idSlug,
+                codigo: catMatch.codigo,
+                titulo: catMatch.titulo || m.titulo || 'Curso de Especialización',
+                tipo: esTaller ? 'TALLER' : 'CURSO',
+                categoria: catMatch.categoria || (esTaller ? 'Taller' : ''),
+                duracion: catMatch.duracion || '20 Horas Académicas',
+                avance: m.avance_porcentaje ?? 0,
+                nota: m.nota,
+                rendido: Boolean(m.rendido || (m.nota !== undefined && m.nota !== null && Number(m.nota) > 0)),
+                imagen: catMatch.imagen || (esTaller ? '/assets/images/cursos/tal-02-taller-de-seguridad-basada-en-el-comportamiento.jpg' : 'https://images.unsplash.com/photo-1581092160607-ee22621dd758?auto=format&fit=crop&w=600&q=80'),
+                esRegalo: esTaller
+              });
+            }
+          }
+        });
+
+        // 3. Inyectar taller de regalo asignado según diplomados matriculados si no está en la lista
+        const diplomadosEstudiante = Array.isArray(prof.diplomados_json) && prof.diplomados_json.length > 0
+          ? prof.diplomados_json
+          : parseDiplomadosFromProfile(prof);
+        
+        const titulosDiplomados: string[] = [];
+        if (prof.diplomado_1) titulosDiplomados.push(prof.diplomado_1);
+        if (prof.diplomado_2) titulosDiplomados.push(prof.diplomado_2);
+        diplomadosEstudiante.forEach((d: any) => {
+          const t = d.titulo || d.slug;
+          if (t && !titulosDiplomados.includes(t)) titulosDiplomados.push(t);
+        });
+
+        titulosDiplomados.forEach((dipTitulo: string) => {
+          const taller = obtenerTallerParaDiplomado(dipTitulo);
+          if (taller && !idsAgregados.has(taller.id.toLowerCase())) {
+            idsAgregados.add(taller.id.toLowerCase());
+            const catMatch = buscarMatchCatalogo(taller.codigo, taller.titulo, taller.id);
+            cursosEnrolados.push({
+              id: taller.id,
+              codigo: taller.codigo,
+              titulo: catMatch.titulo || taller.titulo,
+              tipo: 'TALLER',
+              categoria: catMatch.categoria || 'Taller',
+              duracion: catMatch.duracion || taller.duracion || '20 Horas Académicas',
+              avance: 0,
+              nota: 0,
+              rendido: false,
+              imagen: catMatch.imagen || taller.imagen || '/assets/images/cursos/tal-02-taller-de-seguridad-basada-en-el-comportamiento.jpg',
+              esRegalo: true
+            });
+          }
+        });
+
+        // Asignar todos los cursos y talleres enrolados
+        setCursosEstudianteReal(cursosEnrolados);
+      }
+    }
+
+    // 1. Carga inmediata desde caché si existe
+    const cachedMe = getClientCachedData('/api/dashboard/me');
+    const cachedCat = getClientCachedData('/api/admin/catalogo');
+    if (cachedMe) {
+      procesarPayload(cachedMe, cachedCat);
       setLoading(false);
     }
-  }, [diplomadoId]);
 
-  useEffect(() => {
-    accionExamenProcesadaRef.current = false;
-    setIntentosCargados(false);
-    setCompletadosMap({});
-    setNotasModulosMap({});
-    cargarDatosSupabase();
-  }, [diplomadoId, cargarDatosSupabase]);
-
-  // Generar datos combinados con el diplomado base
-  const diplomadoActual = useMemo(() => {
-    const dip = getDiplomadoBySlug(diplomadoId) || getDiplomadoBySlug('derecho-minero');
-    const tituloBase = dip?.titulo || diplomadoId.toUpperCase().replace(/-/g, ' ');
-    
-    let totalClasesContadas = 0;
-    let clasesCompletadasContadas = 0;
-    let contadorGlobalTemas = 1;
-    let contadorGlobalClases = 1;
-
-    // 1. PRIORIDAD: Usar datos de la tabla lecciones de Supabase si existen
-    if (leccionesTabla && leccionesTabla.length > 0) {
-      const modulosDeTabla = convertirFilasAListaModulos(leccionesTabla);
-
-      const modulosProcesados = modulosDeTabla.map((mod: any, modIdx: number) => {
-        const modCodigoKey = formatearCodigoModulo(mod.codigo, modIdx);
-        const esModuloCompletadoEnBD = Boolean(completadosMap[modCodigoKey]);
-
-        const temasProcesados = (mod.temas || []).map((tObj: any, tIdx: number) => {
-          const numTema = contadorGlobalTemas++;
-          const numTemaStr = numTema < 10 ? `0${numTema}` : `${numTema}`;
-          const rawTitulo = tObj.titulo || `Tema ${numTemaStr}`;
-          const temaLimpio = rawTitulo
-            .replace(/^Tema\s*\d+[:\-\s]*/i, '')
-            .replace(/^(Clase|CLASE|Sesión|SESIÓN)\s*\d+[:\-\s]*/i, '')
-            .trim();
-          const temaTituloFinal = `Tema ${numTemaStr}: ${temaLimpio}`;
-          const rawTemaClases = Array.isArray(tObj.clases) ? tObj.clases : [];
-
-          const temaClases: ClaseCompleta[] = rawTemaClases.map((claseRow: any, claseIdx: number) => {
-            const numClase = contadorGlobalClases++;
-            const isObj = typeof claseRow === 'object' && claseRow !== null;
-            const rawClaseTitle = isObj ? (claseRow.titulo || claseRow.Sesion || `Clase ${numClase}`) : String(claseRow);
-            let claseTitle = rawClaseTitle.replace(/\s*\(\d{1,2}\/\d{1,2}\)/g, '').trim();
-
-            if (rawTemaClases.length > 1 && (claseTitle.toLowerCase() === temaLimpio.toLowerCase() || /^Clase\s*\d+/i.test(claseTitle) || /^Sesión\s*\d+/i.test(claseTitle))) {
-              claseTitle = `Parte ${claseIdx + 1}`;
-            }
-
-            const claseId = `${modCodigoKey}-t${tIdx + 1}-c${claseIdx + 1}`;
-            const videoUrlFromTable = isObj ? (claseRow.VideoUrl || claseRow.videoUrl || claseRow.iframe_url) : null;
-            const driveVideoUrl = videoUrlFromTable || (getDriveVideoForClass(diplomadoId, modIdx, totalClasesContadas) || 'https://www.youtube.com/embed/dQw4w9WgXcQ');
-
-            totalClasesContadas++;
-
-            const esCompletada = Boolean(
-              completadosMap[claseId] !== undefined
-                ? completadosMap[claseId]
-                : (esModuloCompletadoEnBD && completadosMap[claseId] !== false)
-            );
-            if (esCompletada) clasesCompletadasContadas++;
-
-            const recursos = isObj ? obtenerRecursosConLinks(claseRow, numClase) : [];
-
-            const rawTextoResumen = (isObj ? (claseRow.resumenTexto || claseRow.ResumenTexto) : null) 
-              || (isObj && claseRow.id ? (resumenesCacheJson as Record<string, any>)[claseRow.id]?.markdown : null);
-            const resumenData = parsearResumenTexto(rawTextoResumen);
-
-            const partes: ParteClase[] = [
-              {
-                id: `${claseId}-p1`,
-                numero: 1,
-                titulo: `Sesión Completa`,
-                subtitulo: claseTitle,
-                duracion: '60 min',
-                videoUrl: driveVideoUrl,
-                completada: esCompletada,
-                resumen: resumenData,
-                recursos
-              }
-            ];
-
-            return {
-              id: claseId,
-              numeroClase: numClase,
-              tituloClase: claseTitle.startsWith('Clase') ? claseTitle : `CLASE ${numClase}: ${claseTitle}`,
-              moduloCodigo: modCodigoKey,
-              moduloTitulo: `${modCodigoKey}: ${mod.nombre || ''}`,
-              completada: esCompletada,
-              partes
-            };
-          });
-
-          return {
-            id: `${modCodigoKey}-t${tIdx + 1}`,
-            titulo: temaTituloFinal,
-            clases: temaClases
-          };
-        });
-
-        const clasesAdicionalesProcesadas: ClaseCompleta[] = (mod.clasesAdicionales || []).map((caRow: any, cIdx: number) => {
-          const numClase = contadorGlobalClases++;
-          const isObj = typeof caRow === 'object' && caRow !== null;
-          const claseTitle = isObj ? (caRow.titulo || caRow.Sesion || `Clase Adicional`) : String(caRow);
-          const claseId = `${modCodigoKey}-adic-${cIdx + 1}`;
-          const videoUrlFromTable = isObj ? (caRow.VideoUrl || caRow.videoUrl || caRow.iframe_url) : null;
-          const driveVideoUrl = videoUrlFromTable || (getDriveVideoForClass(diplomadoId, modIdx, totalClasesContadas) || 'https://www.youtube.com/embed/dQw4w9WgXcQ');
-
-          totalClasesContadas++;
-
-          const esCompletada = Boolean(
-            completadosMap[claseId] !== undefined
-              ? completadosMap[claseId]
-              : (esModuloCompletadoEnBD && completadosMap[claseId] !== false)
-          );
-          if (esCompletada) clasesCompletadasContadas++;
-
-          const recursos = isObj ? obtenerRecursosConLinks(caRow, numClase) : [];
-
-          const rawTextoResumen = (isObj ? (caRow.resumenTexto || caRow.ResumenTexto) : null) 
-            || (isObj && caRow.id ? (resumenesCacheJson as Record<string, any>)[caRow.id]?.markdown : null);
-          const resumenData = parsearResumenTexto(rawTextoResumen);
-
-          const partes: ParteClase[] = [
-            {
-              id: `${claseId}-p1`,
-              numero: 1,
-              titulo: `Sesión Completa`,
-              subtitulo: claseTitle,
-              duracion: '60 min',
-              videoUrl: driveVideoUrl,
-              completada: esCompletada,
-              resumen: resumenData,
-              recursos
-            }
-          ];
-
-          return {
-            id: claseId,
-            numeroClase: numClase,
-            tituloClase: `⭐ ${claseTitle}`,
-            moduloCodigo: modCodigoKey,
-            moduloTitulo: `${modCodigoKey}: ${mod.nombre || ''}`,
-            completada: esCompletada,
-            partes
-          };
-        });
-
-        const todasClasesModulo = [
-          ...temasProcesados.flatMap((t: any) => t.clases),
-          ...clasesAdicionalesProcesadas
-        ];
-
-        return {
-          id: modCodigoKey,
-          codigo: modCodigoKey,
-          nombre: mod.nombre,
-          docente: mod.docente || '',
-          temas: temasProcesados,
-          clasesAdicionales: clasesAdicionalesProcesadas,
-          clases: todasClasesModulo,
-          completado: esModuloCompletadoEnBD || (todasClasesModulo.length > 0 && todasClasesModulo.every(c => c.completada))
-        };
-      });
-
-      const avancePorcentaje = totalClasesContadas > 0
-        ? Math.round((clasesCompletadasContadas / totalClasesContadas) * 100)
-        : 0;
-
-      return {
-        id: diplomadoId,
-        codigo: leccionesTabla[0]?.CodigoDiplomado || codigoDipActual,
-        titulo: (leccionesTabla[0]?.Diplomado || tituloBase).toUpperCase(),
-        avancePorcentaje,
-        progreso: avancePorcentaje,
-        modulos: modulosProcesados
-      };
-    }
-
-    const baseModulos = dip?.modulos || [];
-    const modulosInput = catalogoMateriales?.modulos?.length ? catalogoMateriales.modulos : baseModulos;
-
-    const modulosRaw = modulosInput.map((mod: any, mIdx: number) => {
-      const baseMod = baseModulos[mIdx] || {};
-      const temasCombinados = (Array.isArray(mod.temas) && mod.temas.length > 0)
-        ? mod.temas
-        : (Array.isArray(baseMod.temas) && baseMod.temas.length > 0 ? baseMod.temas : null);
-
-      return {
-        ...mod,
-        temas: temasCombinados
-      };
-    });
-
-    totalClasesContadas = 0;
-    clasesCompletadasContadas = 0;
-    contadorGlobalTemas = 1;
-    contadorGlobalClases = 1;
-
-    const modulosProcesados = modulosRaw.map((mod: any, modIdx: number) => {
-      const modCodigoKey = formatearCodigoModulo(mod.codigo, modIdx);
-      const esModuloCompletadoEnBD = Boolean(completadosMap[modCodigoKey]);
-
-      // Normalizar e igualar estructura de temas para TODOS los diplomados
-      let rawTemasInput = Array.isArray(mod.temas) && mod.temas.length > 0 ? mod.temas : null;
-
-      if (!rawTemasInput) {
-        const rawClasesList = Array.isArray(mod.clases) && mod.clases.length > 0 
-          ? mod.clases 
-          : ['Sesión Magistral de Introducción', 'Casuística Aplicada'];
-        
-        let hasExplicitOrRepeatingTema = false;
-        const temaNamesSeen: string[] = [];
-
-        rawClasesList.forEach((cItem: any) => {
-          const isObj = typeof cItem === 'object' && cItem !== null;
-          const tName = isObj ? (cItem.tema || cItem.titulo || '') : String(cItem);
-          const cleanName = tName.replace(/^(Clase|CLASE|Sesión|SESIÓN)\s*\d+[:\-\s]*/i, '').replace(/\s*\(Parte\s*\d+\)$/i, '').trim();
-          if (isObj && cItem.tema) hasExplicitOrRepeatingTema = true;
-          if (cleanName && temaNamesSeen.includes(cleanName.toLowerCase())) hasExplicitOrRepeatingTema = true;
-          if (cleanName) temaNamesSeen.push(cleanName.toLowerCase());
-        });
-
-        rawTemasInput = [];
-
-        if (hasExplicitOrRepeatingTema) {
-          let currentGroup: { titulo: string; clases: any[] } | null = null;
-          rawClasesList.forEach((cItem: any) => {
-            const isObj = typeof cItem === 'object' && cItem !== null;
-            const rawTit = isObj ? (cItem.tema || cItem.titulo || '') : String(cItem);
-            const temaLimpio = rawTit.replace(/^(Clase|CLASE|Sesión|SESIÓN)\s*\d+[:\-\s]*/i, '').replace(/\s*\(Parte\s*\d+\)$/i, '').trim();
-
-            if (currentGroup && currentGroup.titulo.toLowerCase() === temaLimpio.toLowerCase()) {
-              currentGroup.clases.push(cItem);
-            } else {
-              currentGroup = {
-                titulo: temaLimpio || 'Especialización Aplicada',
-                clases: [cItem]
-              };
-              rawTemasInput.push(currentGroup);
-            }
-          });
-        } else {
-          for (let i = 0; i < rawClasesList.length; i += 2) {
-            const chunk = rawClasesList.slice(i, i + 2);
-            const firstItem = chunk[0];
-            const firstClaseTitle = typeof firstItem === 'string'
-              ? firstItem.replace(/^(Clase|CLASE|Sesión|SESIÓN)\s*\d+[:\-\s]*/i, '').trim()
-              : (firstItem?.titulo || 'Especialización Aplicada');
-
-            const tNum = Math.floor(i / 2) + 1;
-            const tNumGlobal = (modIdx * 3) + tNum;
-            const tNumStr = tNumGlobal < 10 ? `0${tNumGlobal}` : `${tNumGlobal}`;
-
-            rawTemasInput.push({
-              titulo: `Tema ${tNumStr}: ${firstClaseTitle || 'Fundamentos y Gestión Aplicada'}`,
-              clases: chunk
-            });
-          }
+    // 2. Revalidación en segundo plano (stale-while-revalidate)
+    async function cargarPerfilYSupabase() {
+      try {
+        const [meData, catData] = await Promise.all([
+          fetchWithClientCache('/api/dashboard/me', { forceRefresh: true }),
+          fetchWithClientCache('/api/admin/catalogo').catch(() => null)
+        ]);
+        if (meData) {
+          procesarPayload(meData, catData);
         }
-      }
-
-      const temasProcesados = rawTemasInput.map((tObj: any, tIdx: number) => {
-        const numTema = contadorGlobalTemas++;
-        const numTemaStr = numTema < 10 ? `0${numTema}` : `${numTema}`;
-        const rawTitulo = tObj.titulo || `Tema ${numTemaStr}`;
-        const temaLimpio = rawTitulo
-          .replace(/^Tema\s*\d+[:\-\s]*/i, '')
-          .replace(/^(Clase|CLASE|Sesión|SESIÓN)\s*\d+[:\-\s]*/i, '')
-          .trim();
-        const temaTituloFinal = `Tema ${numTemaStr}: ${temaLimpio}`;
-        const temaClean = temaLimpio;
-
-        const rawTemaClases = Array.isArray(tObj.clases) ? tObj.clases : [];
-        const isMultiSession = rawTemaClases.length > 1;
-
-        const temaClases: ClaseCompleta[] = rawTemaClases.map((claseTitleStr: any, claseIdx: number) => {
-          const numClase = contadorGlobalClases++;
-          const isObj = typeof claseTitleStr === 'object' && claseTitleStr !== null;
-          const rawClaseTitle = isObj ? (claseTitleStr.titulo || `Clase ${numClase}`) : String(claseTitleStr);
-          let claseTitle = rawClaseTitle.replace(/\s*\(\d{1,2}\/\d{1,2}\)/g, '').trim();
-
-          if (isMultiSession && (claseTitle.toLowerCase() === temaClean.toLowerCase() || /^Clase\s*\d+/i.test(claseTitle) || /^Sesión\s*\d+/i.test(claseTitle))) {
-            claseTitle = `Parte ${claseIdx + 1}`;
-          }
-          const claseId = `${modCodigoKey}-t${tIdx + 1}-c${claseIdx + 1}`;
-          const driveVideoUrl = isObj && (claseTitleStr.videoUrl || claseTitleStr.iframe_url)
-            ? (claseTitleStr.videoUrl || claseTitleStr.iframe_url)
-            : (getDriveVideoForClass(diplomadoId, modIdx, totalClasesContadas) || mod.videoUrl);
-          const videoUrlFromCatalog = driveVideoUrl || 'https://www.youtube.com/embed/dQw4w9WgXcQ';
-          const pdfUrlFromCatalog = isObj ? (claseTitleStr.pdfUrl || claseTitleStr.pdf_url) : mod.pdfUrl;
-          const excelUrlFromCatalog = isObj ? (claseTitleStr.excelUrl || claseTitleStr.excel_url) : mod.excelUrl;
-
-          totalClasesContadas++;
-
-          const esCompletada = Boolean(
-            completadosMap[claseId] !== undefined
-              ? completadosMap[claseId]
-              : (esModuloCompletadoEnBD && completadosMap[claseId] !== false)
-          );
-          if (esCompletada) clasesCompletadasContadas++;
-
-          const partes: ParteClase[] = [
-            {
-              id: `${claseId}-p1`,
-              numero: 1,
-              titulo: `Sesión Completa`,
-              subtitulo: claseTitle,
-              duracion: '60 min',
-              videoUrl: videoUrlFromCatalog,
-              completada: esCompletada,
-              resumen: null,
-              recursos: isObj 
-                ? obtenerRecursosConLinks(claseTitleStr, numClase) 
-                : (pdfUrlFromCatalog ? [{
-                    id: `rec-${claseId}-pdf`,
-                    tipo: 'pdf' as const,
-                    titulo: 'Material de clases',
-                    descripcion: 'Documento oficial con contenidos y diapositivas de la sesión · PDF',
-                    archivo: pdfUrlFromCatalog,
-                    url: pdfUrlFromCatalog
-                  }] : [])
-            }
-          ];
-
-          return {
-            id: claseId,
-            numeroClase: numClase,
-            tituloClase: claseTitle.startsWith('Clase') ? claseTitle : `CLASE ${numClase}: ${claseTitle}`,
-            moduloCodigo: modCodigoKey,
-            moduloTitulo: `${modCodigoKey}: ${mod.nombre || mod.titulo || ''}`,
-            completada: esCompletada,
-            partes
-          };
-        });
-
-        return {
-          id: `${modCodigoKey}-t${tIdx + 1}`,
-          titulo: temaTituloFinal,
-          clases: temaClases
-        };
-      });
-
-      // Clases adicionales (presentes en todos los módulos de forma uniforme)
-      let rawAdicionalesInput = Array.isArray(mod.clasesAdicionales) ? mod.clasesAdicionales : [];
-      if (rawAdicionalesInput.length === 0) {
-        rawAdicionalesInput = [
-          {
-            titulo: 'Clase Adicional: Sesión Especial de Refuerzo y Casuística Práctica',
-            videoUrl: getDriveVideoForClass(diplomadoId, modIdx, 6) || mod.videoUrl
-          }
-        ];
-      }
-
-      let clasesAdicionalesProcesadas: ClaseCompleta[] = [];
-      if (rawAdicionalesInput.length > 0) {
-        clasesAdicionalesProcesadas = rawAdicionalesInput.map((claseTitleStr: any, cIdx: number) => {
-          const numClase = contadorGlobalClases++;
-          const claseTitle = typeof claseTitleStr === 'string' ? claseTitleStr : (claseTitleStr.titulo || `Clase Adicional`);
-          const claseId = `${modCodigoKey}-adic-${cIdx + 1}`;
-          const driveVideoUrl = typeof claseTitleStr === 'object' && claseTitleStr.videoUrl 
-            ? claseTitleStr.videoUrl 
-            : (getDriveVideoForClass(diplomadoId, modIdx, totalClasesContadas) || mod.videoUrl);
-          const videoUrlFromCatalog = driveVideoUrl || 'https://www.youtube.com/embed/dQw4w9WgXcQ';
-          const pdfUrlFromCatalog = typeof claseTitleStr === 'object' ? claseTitleStr.pdfUrl : mod.pdfUrl;
-          const excelUrlFromCatalog = typeof claseTitleStr === 'object' ? claseTitleStr.excelUrl : mod.excelUrl;
-
-          totalClasesContadas++;
-
-          const esCompletada = Boolean(
-            completadosMap[claseId] !== undefined
-              ? completadosMap[claseId]
-              : (esModuloCompletadoEnBD && completadosMap[claseId] !== false)
-          );
-          if (esCompletada) clasesCompletadasContadas++;
-
-          const partes: ParteClase[] = [
-            {
-              id: `${claseId}-p1`,
-              numero: 1,
-              titulo: `Sesión Completa`,
-              subtitulo: claseTitle,
-              duracion: '60 min',
-              videoUrl: videoUrlFromCatalog,
-              completada: esCompletada,
-              resumen: null,
-              recursos: typeof claseTitleStr === 'object' 
-                ? obtenerRecursosConLinks(claseTitleStr, numClase)
-                : (pdfUrlFromCatalog ? [{
-                    id: `rec-${claseId}-pdf`,
-                    tipo: 'pdf' as const,
-                    titulo: 'Material de clases',
-                    descripcion: 'Documento oficial con contenidos y diapositivas de la sesión · PDF',
-                    archivo: pdfUrlFromCatalog,
-                    url: pdfUrlFromCatalog
-                  }] : [])
-            }
-          ];
-
-          return {
-            id: claseId,
-            numeroClase: numClase,
-            tituloClase: claseTitle.startsWith('Clase') ? claseTitle : `CLASE ${numClase}: ${claseTitle}`,
-            moduloCodigo: modCodigoKey,
-            moduloTitulo: `${modCodigoKey}: ${mod.nombre || mod.titulo || ''}`,
-            completada: esCompletada,
-            partes
-          };
-        });
-      }
-
-      const todasLasClasesDelModulo: ClaseCompleta[] = [
-        ...temasProcesados.flatMap((t: any) => t.clases),
-        ...clasesAdicionalesProcesadas
-      ];
-
-      return {
-        id: modCodigoKey,
-        codigo: modCodigoKey,
-        nombre: mod.nombre || mod.titulo || modCodigoKey,
-        titulo: `${modCodigoKey}: ${mod.nombre || ''}`,
-        clases: todasLasClasesDelModulo,
-        temas: temasProcesados,
-        clasesAdicionales: clasesAdicionalesProcesadas,
-        completado: esModuloCompletadoEnBD
-      };
-    });
-
-    const avancePorcentaje = totalClasesContadas > 0 
-      ? Math.round((clasesCompletadasContadas / totalClasesContadas) * 100) 
-      : 0;
-
-    return {
-      titulo: tituloBase,
-      avancePorcentaje,
-      progreso: avancePorcentaje,
-      modulos: modulosProcesados
-    };
-  }, [diplomadoId, catalogoMateriales, completadosMap, leccionesTabla]);
-
-  useEffect(() => {
-    if (diplomadoActual?.titulo) {
-      document.title = `${diplomadoActual.titulo} | EDUMIN`;
-    }
-  }, [diplomadoActual?.titulo]);
-
-  const modInicial = useMemo(() => {
-    if (!diplomadoActual?.modulos?.length) return null;
-    if (!moduloQuery) return diplomadoActual.modulos[0];
-
-    const queryNorm = moduloQuery.toLowerCase().replace(/[^a-z0-9]+/g, '');
-    const queryNum = queryNorm.replace(/[^0-9]/g, '');
-
-    const found = diplomadoActual.modulos.find((m: any, idx: number) => {
-      if (m.id === moduloQuery || m.codigo === moduloQuery) return true;
-      const idNorm = (m.id || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
-      const codNorm = (m.codigo || '').toLowerCase().replace(/[^a-z0-9]+/g, '');
-      if (idNorm === queryNorm || codNorm === queryNorm) return true;
-
-      const modNum = String(idx + 1);
-      if (queryNum && (queryNum === modNum || queryNum === modNum.padStart(2, '0'))) return true;
-
-      return false;
-    });
-
-    return found || diplomadoActual.modulos[0];
-  }, [diplomadoActual, moduloQuery]);
-
-  const claseInicial = useMemo(() => {
-    return modInicial?.clases?.[0] || null;
-  }, [modInicial]);
-
-  // Estados de navegación
-  const [moduloActivo, setModuloActivo] = useState<string>(modInicial?.id || '');
-  const [claseActual, setClaseActual] = useState<ClaseCompleta | null>(claseInicial);
-  const [parteSeleccionada, setParteSeleccionada] = useState<number>(1);
-
-  // Tema activo determinado a partir de la clase actual
-  const temaActual = useMemo(() => {
-    if (!claseActual || !diplomadoActual) return null;
-    for (const mod of diplomadoActual.modulos) {
-      if (mod.temas) {
-        for (const t of mod.temas) {
-          if (t.clases.some((c: ClaseCompleta) => c.id === claseActual.id)) {
-            return t;
-          }
-        }
+      } catch (err) {
+        console.error('Error al cargar cursos de Supabase:', err);
+      } finally {
+        setLoading(false);
       }
     }
-    return null;
-  }, [claseActual, diplomadoActual]);
+    cargarPerfilYSupabase();
+  }, []);
 
-  // Estados de contenido principal y pestañas
-  const [contenidoPrincipal, setContenidoPrincipal] = useState<'video_clase' | 'pdf_visor' | 'resumen_video' | 'resumen_audio' | 'resumen_interactivo' | 'mapamental'>('video_clase');
-  const [recursoActivoInfo, setRecursoActivoInfo] = useState<string>('Clase principal en video');
-  const [tabActiva, setTabActiva] = useState<'resumen' | 'recursos'>('resumen');
-  const [menuFormatoAbierto, setMenuFormatoAbierto] = useState<boolean>(false);
-  
-  const [inicializadoNav, setInicializadoNav] = useState(false);
-
-  // Sincronizar claseActual cuando diplomadoActual o modInicial se actualizan desde Supabase
-  useEffect(() => {
-    if (!diplomadoActual || !diplomadoActual.modulos?.length) return;
-
-    // Si ya tenemos una claseActual, buscar su versión actualizada en el nuevo diplomadoActual
-    if (claseActual) {
-      for (const mod of diplomadoActual.modulos) {
-        const found = mod.clases?.find((c: ClaseCompleta) => c.id === claseActual.id);
-        if (found) {
-          if (found !== claseActual) {
-            setClaseActual(found);
-          }
-          return;
-        }
-      }
-    }
-
-    // Si no había claseActual o cambió el módulo vía URL, seleccionar la primera clase de modInicial
-    const targetMod = modInicial || diplomadoActual.modulos[0];
-    if (targetMod && targetMod.clases && targetMod.clases.length > 0) {
-      setModuloActivo(targetMod.id);
-      setClaseActual(targetMod.clases[0]);
-      setParteSeleccionada(1);
-      setInicializadoNav(true);
-    }
-  }, [diplomadoActual, modInicial, claseActual, moduloQuery]);
-
-  // Si la URL viene con ?accion=examen, abrir automáticamente el examen una sola vez al cargar
-  useEffect(() => {
-    if (loading || !intentosCargados || accionExamenProcesadaRef.current) return;
-    if (diplomadoActual && diplomadoActual.modulos) {
-      const accion = searchParams.get('accion');
-      if (accion === 'examen') {
-        const targetMod = modInicial || diplomadoActual.modulos[0];
-        if (targetMod) {
-          accionExamenProcesadaRef.current = true;
-          const idx = diplomadoActual.modulos.findIndex((m: any) => m.id === targetMod.id || m.codigo === targetMod.codigo);
-          const modIdx = idx !== -1 ? idx : 0;
-          const cod = targetMod.codigo || targetMod.id;
-          if (notasModulosMap[cod] !== undefined) {
-            abrirVerIntento(cod, targetMod.nombre, modIdx);
-          } else {
-            abrirModalExamen(cod, targetMod.nombre, modIdx);
-          }
-        }
-      }
-    }
-  }, [loading, intentosCargados, diplomadoActual, modInicial, searchParams, notasModulosMap]);
-
-  // Actualizar el título de la pestaña del navegador con el nombre del diplomado en mayúsculas
-  useEffect(() => {
-    if (diplomadoActual?.titulo) {
-      document.title = diplomadoActual.titulo.toUpperCase();
-    }
-  }, [diplomadoActual?.titulo]);
-
-  // Alternar estado completado de la lección y sincronizar con Supabase
-  const toggleCompletarLeccion = async (targetId: string) => {
-    try {
-      setGuardandoAvance(true);
-      const estadoActual = Boolean(completadosMap[targetId]);
-      const nuevoEstado = !estadoActual;
-
-      // Actualizar estado local inmediatamente
-      const nuevoMap = { ...completadosMap, [targetId]: nuevoEstado };
-
-      // Si targetId corresponde a un módulo completo, actualizar todas sus clases
-      const modMatch = diplomadoActual?.modulos?.find((m: any) => m.codigo === targetId || m.id === targetId);
-      if (modMatch && Array.isArray(modMatch.clases)) {
-        modMatch.clases.forEach((c: any) => {
-          nuevoMap[c.id] = nuevoEstado;
-        });
-      }
-
-      setCompletadosMap(nuevoMap);
-
-      // Recalcular el porcentaje de avance granular
-      let totalClases = 0;
-      let clasesCompletadas = 0;
-      if (diplomadoActual && diplomadoActual.modulos) {
-        diplomadoActual.modulos.forEach((m: any) => {
-          m.clases.forEach((c: any) => {
-            totalClases++;
-            const isDone = nuevoMap[c.id] !== undefined 
-              ? nuevoMap[c.id] 
-              : (nuevoMap[m.codigo] !== undefined ? nuevoMap[m.codigo] : c.completada);
-            if (isDone) clasesCompletadas++;
-          });
-        });
-      }
-
-      const nuevoAvance = totalClases > 0 ? Math.round((clasesCompletadas / totalClases) * 100) : 0;
-
-      // Enviar actualización a la API en Supabase
-      const response = await fetch('/api/dashboard/completar-leccion', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          diplomadoSlug: diplomadoId,
-          claseId: targetId,
-          moduloId: targetId,
-          completado: nuevoEstado,
-          completadosMap: nuevoMap,
-          avancePorcentaje: nuevoAvance,
-          dni: '71234567'
-        })
-      });
-
-      if (!response.ok) {
-        const errorData = await response.json();
-        console.error('Error al actualizar lección:', errorData);
-      }
-    } catch (err) {
-      console.error('Error de red al completar lección:', err);
-    } finally {
-      setGuardandoAvance(false);
-    }
-  };
-
-  // Lista plana de todas las partes para navegación Secuencial
-  const todasLasPartes = useMemo(() => {
-    if (!diplomadoActual || !diplomadoActual.modulos) return [];
-    const lista: { clase: ClaseCompleta; parte: ParteClase }[] = [];
-    diplomadoActual.modulos.forEach((m: any) => {
-      m.clases.forEach((c: ClaseCompleta) => {
-        c.partes.forEach((p: ParteClase) => {
-          lista.push({ clase: c, parte: p });
-        });
-      });
-    });
-    return lista;
-  }, [diplomadoActual]);
-
-  const parteActiva = useMemo(() => {
-    if (!claseActual) return null;
-    return claseActual.partes.find((p) => p.numero === parteSeleccionada) || claseActual.partes[0];
-  }, [claseActual, parteSeleccionada]);
-
-  // Determina si la clase actual tiene un resumen real asignado
-  const tieneResumen = Boolean(
-    parteActiva?.resumen?.parrafo || 
-    (parteActiva?.resumen?.temasClave && parteActiva.resumen.temasClave.length > 0)
-  );
-
-  // Si la clase no tiene resumen y se estaba en la pestaña resumen, redirigir a recursos multimedia
-  useEffect(() => {
-    if (!tieneResumen && tabActiva === 'resumen') {
-      setTabActiva('recursos');
-    }
-  }, [tieneResumen, tabActiva]);
-
-  const tieneMultiplesPartes = (claseActual?.partes?.length ?? 0) > 1;
-
-  const indiceActualPlano = useMemo(() => {
-    if (!claseActual || !parteActiva) return -1;
-    return todasLasPartes.findIndex(
-      (item) => item.clase.id === claseActual.id && item.parte.numero === parteActiva.numero
+  if (loading) {
+    return (
+      <div className="w-full h-full min-h-[calc(100vh-5rem)] flex items-center justify-center">
+        <DashboardLoader minHeight="min-h-full" />
+      </div>
     );
-  }, [todasLasPartes, claseActual, parteActiva]);
-
-  const itemAnterior = indiceActualPlano > 0 ? todasLasPartes[indiceActualPlano - 1] : null;
-  const itemSiguiente = indiceActualPlano >= 0 && indiceActualPlano < todasLasPartes.length - 1 ? todasLasPartes[indiceActualPlano + 1] : null;
-
-  // Lista plana de todos los temas para el contador de navegación
-  const todosLosTemas = useMemo(() => {
-    if (!diplomadoActual || !diplomadoActual.modulos) return [];
-    const lista: { id: string; moduloCodigo: string; titulo: string; clases: ClaseCompleta[] }[] = [];
-    diplomadoActual.modulos.forEach((m: any) => {
-      if (Array.isArray(m.temas)) {
-        m.temas.forEach((t: any) => {
-          lista.push({
-            id: t.id,
-            moduloCodigo: m.codigo,
-            titulo: t.titulo,
-            clases: t.clases || []
-          });
-        });
-      }
-    });
-    return lista;
-  }, [diplomadoActual]);
-
-  const indiceTemaActual = useMemo(() => {
-    if (!temaActual || todosLosTemas.length === 0) return 0;
-    const foundIdx = todosLosTemas.findIndex(t => t.id === temaActual.id);
-    return foundIdx >= 0 ? foundIdx : 0;
-  }, [temaActual, todosLosTemas]);
-
-  const totalTemas = todosLosTemas.length || 1;
-  const numeroTemaActual = indiceTemaActual + 1;
-
-  const activarRecursoEnVisor = (tipo: 'video_clase' | 'pdf_visor' | 'resumen_video' | 'resumen_audio' | 'resumen_interactivo' | 'mapamental', info: string, url?: string) => {
-    setContenidoPrincipal(tipo);
-    setRecursoActivoInfo(info);
-    if (url) {
-      setRecursoUrlActivo(url);
-    }
-  };
-
-  const marcarLeccionCompletadaAuto = useCallback(async (claseId: string, modId: string) => {
-    if (!claseId || completadosMap[claseId]) return;
-
-    const nuevoMap = { ...completadosMap, [claseId]: true };
-    setCompletadosMap(nuevoMap);
-
-    let totalClases = 0;
-    let clasesCompletadas = 0;
-
-    if (diplomadoActual && diplomadoActual.modulos) {
-      diplomadoActual.modulos.forEach((m: any) => {
-        m.clases.forEach((c: any) => {
-          totalClases++;
-          const isDone = nuevoMap[c.id] !== undefined 
-            ? nuevoMap[c.id] 
-            : (nuevoMap[m.codigo] !== undefined ? nuevoMap[m.codigo] : c.completada);
-          if (isDone) clasesCompletadas++;
-        });
-      });
-    }
-
-    const nuevoAvance = totalClases > 0 ? Math.round((clasesCompletadas / totalClases) * 100) : 0;
-
-    setGuardandoAvance(true);
-    try {
-      await fetch('/api/dashboard/completar-leccion', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          diplomadoSlug: diplomadoId,
-          claseId: claseId,
-          moduloId: modId,
-          completado: true,
-          completadosMap: nuevoMap,
-          avancePorcentaje: nuevoAvance,
-          dni: '71234567'
-        })
-      });
-    } catch (err) {
-      console.error('Error al autocompletar lección:', err);
-    } finally {
-      setGuardandoAvance(false);
-    }
-  }, [completadosMap, diplomadoActual, diplomadoId]);
-
-  const seleccionarTema = (moduloId: string, temaObj: any) => {
-    setExamenActivoModal(null);
-    setTemarioMovilAbierto(false);
-    setModuloActivo(moduloId);
-    if (temaObj.clases && temaObj.clases.length > 0) {
-      const primeraClase = temaObj.clases[0];
-      setClaseActual(primeraClase);
-      setParteSeleccionada(1);
-      activarRecursoEnVisor('video_clase', 'Video de la Clase');
-      marcarLeccionCompletadaAuto(primeraClase.id, moduloId);
-    }
-  };
-
-  const seleccionarSesion = (moduloId: string, claseObj: ClaseCompleta) => {
-    setExamenActivoModal(null);
-    setTemarioMovilAbierto(false);
-    setModuloActivo(moduloId);
-    setClaseActual(claseObj);
-    setParteSeleccionada(1);
-    activarRecursoEnVisor('video_clase', 'Video de la Clase');
-    marcarLeccionCompletadaAuto(claseObj.id, moduloId);
-  };
-
-  const seleccionarClaseYParte = (moduloId: string, clase: ClaseCompleta, parteNum: number = 1) => {
-    setModuloActivo(moduloId);
-    setTemarioMovilAbierto(false);
-    setClaseActual(clase);
-    setParteSeleccionada(parteNum);
-    activarRecursoEnVisor('video_clase', clase.partes.length > 1 ? `Video de la Clase (Parte ${parteNum})` : 'Video de la Clase');
-    marcarLeccionCompletadaAuto(clase.id, moduloId);
-  };
-
-  useEffect(() => {
-    if (claseActual && !loading && !completadosMap[claseActual.id]) {
-      marcarLeccionCompletadaAuto(claseActual.id, claseActual.moduloCodigo);
-    }
-  }, [claseActual, loading, completadosMap, marcarLeccionCompletadaAuto]);
-
-  const irAAnterior = () => {
-    if (itemAnterior) {
-      seleccionarClaseYParte(itemAnterior.clase.moduloCodigo, itemAnterior.clase, itemAnterior.parte.numero);
-    }
-  };
-
-  const irASiguiente = () => {
-    if (itemSiguiente) {
-      seleccionarClaseYParte(itemSiguiente.clase.moduloCodigo, itemSiguiente.clase, itemSiguiente.parte.numero);
-    }
-  };
-
-  if (loading || !claseActual || !parteActiva) {
-    return <DashboardLoader />;
   }
 
-  const moduloActualObj = diplomadoActual.modulos.find((m: any) => m.id === moduloActivo) || diplomadoActual.modulos[0];
-  const leccionEstaCompletada = Boolean(
-    completadosMap[claseActual.id] !== undefined
-      ? completadosMap[claseActual.id]
-      : (completadosMap[moduloActivo] || claseActual.completada)
-  );
+  const resetearFiltros = () => {
+    setCategoriaFiltro('Todas');
+    setEstadoFiltro('Todos');
+    setNivelFiltro('Todos');
+    setPrecioMaximo(159);
+    setBusqueda('');
+  };
+
+  const normalizarTexto = (texto: string) => {
+    return texto.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  };
+
+  let cursosFiltrados = catalogoGeneralCursos.filter(c => {
+    const noMatriculado = !listaCursosMatriculados.some(m => m.titulo.toLowerCase() === c.titulo.toLowerCase());
+    
+    const tituloNormalizado = normalizarTexto(c.titulo);
+    const busquedaNormalizada = normalizarTexto(busqueda);
+    
+    const coincideBusqueda = tituloNormalizado.includes(busquedaNormalizada);
+    const coincideCategoria = categoriaFiltro === 'Todas' || c.categoria === categoriaFiltro;
+    const coincideEstado = estadoFiltro === 'Todos' || c.estado === estadoFiltro;
+    const coincideNivel = nivelFiltro === 'Todos' || c.nivel === nivelFiltro;
+    const coincidePrecio = c.precio <= precioMaximo;
+
+    return noMatriculado && coincideBusqueda && coincideCategoria && coincideEstado && coincideNivel && coincidePrecio;
+  });
+
+  if (ordenamiento === 'alto') {
+    cursosFiltrados.sort((a, b) => b.precio - a.precio);
+  } else if (ordenamiento === 'bajo') {
+    cursosFiltrados.sort((a, b) => a.precio - b.precio);
+  }
 
   return (
-    <div className={`w-full h-full max-h-full flex flex-col overflow-hidden transition-colors duration-200 ${
-      esOscuro ? 'bg-slate-950 text-slate-100' : 'bg-slate-50 text-slate-900'
-    }`}>
-      
-      {/* Top Bar FIJA EN EL ENCABEZADO */}
-      <header className={`sticky top-0 z-30 h-14 sm:h-16 min-h-14 sm:min-h-16 max-h-14 sm:max-h-16 border-b px-3 sm:px-6 flex items-center justify-between shrink-0 backdrop-blur-md transition-colors ${
-        esOscuro ? 'border-slate-800 bg-slate-900/95' : 'border-slate-200 bg-white/95'
-      }`}>
-        <div className="flex items-center gap-2.5 sm:gap-4 min-w-0 flex-1 pr-2 sm:pr-3">
-          <Link 
-            href="/dashboard/diplomados"
-            className={`inline-flex items-center justify-center gap-1.5 sm:gap-2 text-xs sm:text-sm font-semibold transition-colors px-2.5 sm:px-3 py-1.5 rounded-xl border shrink-0 ${
-              esOscuro 
-                ? 'text-slate-400 hover:text-white bg-slate-800/50 border-slate-700/50' 
-                : 'text-slate-600 hover:text-slate-900 bg-slate-100 border-slate-200 hover:bg-slate-200'
-            }`}
-            title="Volver"
-          >
-            <ArrowLeft className="w-4 h-4" /> 
-            <span className="hidden sm:inline">Volver</span>
-          </Link>
-          <div className={`h-5 w-px hidden sm:block shrink-0 ${esOscuro ? 'bg-slate-800' : 'bg-slate-200'}`} />
-          <div className="min-w-0">
-            <h1 className={`text-xs sm:text-sm font-bold line-clamp-1 sm:line-clamp-2 leading-tight ${
-              esOscuro ? 'text-white' : 'text-slate-900'
-            }`}>
-              {diplomadoActual.titulo}
-            </h1>
-          </div>
-        </div>
-
-        {/* Botón Temario: Con el mismo estilo e icono (PanelRight) en desktop y móvil */}
-        <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={() => {
-              if (typeof window !== 'undefined' && window.innerWidth >= 1024) {
-                setModoCine(!modoCine);
-              } else {
-                setTemarioMovilAbierto(!temarioMovilAbierto);
-              }
-            }}
-            className={`text-xs font-semibold px-2.5 sm:px-3 py-1.5 rounded-xl border flex items-center gap-1.5 transition-all cursor-pointer ${
-              esOscuro
-                ? 'bg-slate-800/80 hover:bg-slate-700 text-slate-300 border-slate-700'
-                : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200'
-            }`}
-            title="Temario"
-          >
-            {/* Vista Desktop (≥ lg) */}
-            <span className="hidden lg:flex items-center gap-1.5">
-              {modoCine ? (
-                <>
-                  <PanelRightOpen className="w-4 h-4 text-slate-500 dark:text-slate-400" />
-                  <span>Mostrar temario</span>
-                </>
-              ) : (
-                <>
-                  <PanelRightClose className="w-4 h-4 text-slate-500 dark:text-slate-400" />
-                  <span>Ocultar temario</span>
-                </>
-              )}
-            </span>
-
-            {/* Vista Móvil (< lg) */}
-            <span className="lg:hidden flex items-center gap-1.5">
-              {temarioMovilAbierto ? (
-                <>
-                  <PanelRightClose className="w-4 h-4 text-slate-500 dark:text-slate-400" />
-                  <span className="hidden sm:inline">Ocultar temario</span>
-                </>
-              ) : (
-                <>
-                  <PanelRightOpen className="w-4 h-4 text-slate-500 dark:text-slate-400" />
-                  <span className="hidden sm:inline">Temario</span>
-                </>
-              )}
-            </span>
-          </button>
-        </div>
-      </header>
-
-      {/* Layout Principal */}
-      <div className="flex-1 min-h-0 flex flex-col lg:flex-row overflow-y-auto lg:overflow-hidden relative">
+    <main className={`min-h-screen p-6 sm:p-10 lg:p-16 pb-24 transition-colors duration-200 ${esOscuro ? 'bg-slate-950 text-slate-100' : 'bg-slate-50 text-slate-900'}`}>
+      <div className="max-w-7xl mx-auto space-y-6 sm:space-y-8">
         
-        {/* ZONA PRINCIPAL DE REPRODUCCIÓN (70%) O ENTORNO DE EVALUACIÓN */}
-        <div id="zona-reproductor-principal" className={`flex-1 lg:h-full min-h-0 p-3 sm:p-6 lg:p-10 ${modoCine ? 'lg:border-r-0' : 'lg:border-r'} ${
-          examenActivoModal ? 'lg:overflow-hidden lg:flex lg:flex-col' : 'lg:overflow-y-auto space-y-6'
-        } ${
-          esOscuro ? 'lg:border-slate-800' : 'lg:border-slate-200'
-        }`}>
-          {examenActivoModal ? (
-            /* ENTORNO DE EVALUACIÓN OFICIAL INTEGRADO (BARRA SUPERIOR CONTINUA + CUERPO) */
-            <div
-              className={`w-full shrink-0 lg:shrink lg:min-h-0 lg:max-h-full rounded-2xl overflow-x-clip lg:overflow-hidden shadow-lg border flex flex-col animate-in fade-in duration-200 ${
-                esOscuro ? 'border-slate-800 bg-slate-900/90 text-white' : 'border-slate-300 bg-white text-slate-900'
-              }`}
-            >
-              <ExamenBarraSuperior
-                titulo={
-                  /^M[ÓO]DULO\s+\d+$/i.test(examenActivoModal.moduloCodigo || '')
-                    ? `Examen modular ${(examenActivoModal.moduloIdx + 1).toString().padStart(2, '0')}`
-                    : (examenActivoModal.moduloCodigo
-                        ? `Examen ${formatearCodigoModulo(examenActivoModal.moduloCodigo, examenActivoModal.moduloIdx)}`
-                        : `Examen modular ${(examenActivoModal.moduloIdx + 1).toString().padStart(2, '0')}`)
-                }
-                esOscuro={esOscuro}
-                enCuestionario={pasoModalExamen === 'cuestionario'}
-                respondidas={Object.values(respuestasExamenDinamicas).filter(arr => arr && arr.length > 0).length}
-                totalPreguntas={preguntasExamenDinamicas.length || configExamenActivo?.cantidad_preguntas || 0}
-                tiempoRestanteSegundos={tiempoRestanteSegundos}
-                tiempoFormateado={formatearTiempoDisponible(tiempoRestanteSegundos)}
-              />
+        {/* Encabezado Unificado */}
+        <StudentPageHeader
+          icon={BookOpen}
+          title="Mis cursos"
+        />
 
-              {/* SEGUNDA PARTE: INDICACIONES / CARGADOR / PREGUNTAS / RESULTADO */}
-              <div id="examen-cuerpo-scroll" className="p-5 sm:p-8 lg:flex-1 lg:min-h-0 lg:overflow-y-auto">
-                {/* PASO 1: INDICACIONES PREVIAS AL EXAMEN */}
-                {pasoModalExamen === 'indicaciones' && (
-                  <ExamenIndicacionesPanel
-                    esOscuro={esOscuro}
-                    cargandoConfig={cargandoConfigExamen}
-                    config={configExamenActivo}
-                    tipo="diplomado"
-                    onCancelar={() => setExamenActivoModal(null)}
-                    onComenzar={comenzarExamenModulo}
-                  />
-                )}
 
-                {/* PASO 2: CUESTIONARIO */}
-                {pasoModalExamen === 'cuestionario' && (
-                  <div className="space-y-5">
-                    {cargandoPreguntasExamen ? (
-                      <div className="py-14 text-center text-slate-400 space-y-3">
-                        <Loader2 className="w-8 h-8 animate-spin mx-auto text-indigo-500" />
-                        <p className="text-sm font-semibold">Cargando las preguntas oficiales de tu diplomado...</p>
-                      </div>
-                    ) : errorCargaExamen ? (
-                      <div className="p-10 text-center space-y-3 border rounded-2xl border-dashed border-rose-300 dark:border-rose-800/60 bg-rose-50/40 dark:bg-rose-950/20">
-                        <AlertCircle className="w-10 h-10 text-rose-500 mx-auto" />
-                        <h4 className="font-bold text-sm text-rose-700 dark:text-rose-300">No se pudo cargar el examen</h4>
-                        <p className="text-xs text-slate-600 dark:text-slate-400 max-w-md mx-auto">
-                          {errorCargaExamen}
-                        </p>
-                        <button
-                          type="button"
-                          onClick={() => setExamenActivoModal(null)}
-                          className="mt-2 text-xs font-bold px-4 py-2 bg-indigo-600 text-white rounded-xl cursor-pointer"
-                        >
-                          Volver a las clases
-                        </button>
-                      </div>
-                    ) : preguntasExamenDinamicas.length === 0 ? (
-                      <div className="p-10 text-center space-y-3 border rounded-2xl border-dashed border-slate-300 dark:border-slate-800">
-                        <AlertCircle className="w-10 h-10 text-slate-400 mx-auto" />
-                        <h4 className="font-bold text-sm">Examen en preparación</h4>
-                        <p className="text-xs text-slate-500 max-w-md mx-auto">
-                          Aún no se han publicado las preguntas para este módulo de tu diplomado. La coordinación académica las habilitará próximamente.
-                        </p>
-                        <button
-                          type="button"
-                          onClick={() => setExamenActivoModal(null)}
-                          className="mt-2 text-xs font-bold px-4 py-2 bg-indigo-600 text-white rounded-xl cursor-pointer"
-                        >
-                          Volver a las clases
-                        </button>
-                      </div>
-                    ) : (
-                      <>
-                        {preguntasExamenDinamicas.map((q, qIdx) => {
-                          const esMultiple = q.tipo === 'multiple_select';
-                          const seleccionadasActuales = respuestasExamenDinamicas[q.id] || [];
 
-                          return (
-                            <div
-                              id={`pregunta-card-${q.id}`}
-                              key={q.id}
-                              className={`p-5 sm:p-6 rounded-2xl border space-y-3.5 transition-all ${
-                                esOscuro ? 'bg-slate-900/70 border-slate-800' : 'bg-slate-50/60 border-slate-200'
-                              }`}
-                            >
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="text-xs font-bold text-indigo-600 dark:text-indigo-400">
-                                  Pregunta {qIdx + 1} de {preguntasExamenDinamicas.length}
-                                </span>
-
-                                <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-lg border ${
-                                  esMultiple 
-                                    ? 'bg-purple-500/10 border-purple-500/30 text-purple-400' 
-                                    : 'bg-indigo-500/10 border-indigo-500/30 text-indigo-500 dark:text-indigo-400'
-                                }`}>
-                                  {esMultiple ? 'Selección múltiple' : 'Opción única'}
-                                </span>
-                              </div>
-
-                              <h3 className="text-sm sm:text-base font-semibold leading-relaxed text-pretty">
-                                {formatearTextoCientifico(q.pregunta)}
-                              </h3>
-
-                              <div className="space-y-2.5 pt-1">
-                                {q.opciones.map((opt, optIndex) => {
-                                  const optIdx = typeof opt.indice === 'number' ? opt.indice : optIndex;
-                                  const seleccionada = seleccionadasActuales.includes(optIdx);
-
-                                  return (
-                                    <button
-                                      key={optIdx}
-                                      type="button"
-                                      onClick={() => {
-                                        setRespuestasExamenDinamicas(prev => {
-                                          const prevList = prev[q.id] || [];
-                                          if (esMultiple) {
-                                            const yaEsta = prevList.includes(optIdx);
-                                            const nueva = yaEsta 
-                                              ? prevList.filter(x => x !== optIdx) 
-                                              : [...prevList, optIdx];
-                                            return { ...prev, [q.id]: nueva };
-                                          } else {
-                                            return { ...prev, [q.id]: [optIdx] };
-                                          }
-                                        });
-                                      }}
-                                      className={`w-full text-left p-3.5 sm:p-4 rounded-xl text-xs sm:text-sm flex items-center gap-3.5 transition-colors border cursor-pointer ${
-                                        seleccionada
-                                          ? 'bg-indigo-600/10 border-indigo-600 text-indigo-600 dark:text-indigo-300 font-semibold ring-1 ring-indigo-600'
-                                          : esOscuro
-                                            ? 'bg-slate-800/40 border-slate-800 hover:bg-slate-800/70 text-slate-300'
-                                            : 'bg-white border-slate-200 hover:bg-slate-100 text-slate-700'
-                                      }`}
-                                    >
-                                      <div className={`size-5 rounded-${esMultiple ? 'md' : 'full'} border flex items-center justify-center shrink-0 mt-0.5 ${
-                                        seleccionada
-                                          ? 'border-indigo-600 bg-indigo-600 text-white'
-                                          : esOscuro ? 'border-slate-600' : 'border-slate-300'
-                                      }`}>
-                                        {seleccionada && <Check className="w-3.5 h-3.5 stroke-[3]" />}
-                                      </div>
-                                      <span className="leading-relaxed flex-1 text-pretty">{formatearTextoCientifico(opt.text)}</span>
-                                    </button>
-                                  );
-                                })}
-                              </div>
-                            </div>
-                          );
-                        })}
-
-                        {/* Botón de entrega al lado derecho */}
-                        <div className="pt-2 flex justify-end">
-                          <button
-                            type="button"
-                            onClick={() => rendirExamenModulo()}
-                            disabled={guardandoExamen}
-                            className="w-full sm:w-auto font-bold text-xs sm:text-sm px-6 py-3 rounded-xl shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer bg-emerald-600 hover:bg-emerald-500 text-white shadow-emerald-600/20 disabled:opacity-60"
-                          >
-                            {guardandoExamen ? (
-                              <>
-                                <Loader2 className="w-4 h-4 animate-spin" />
-                                <span>Calificando...</span>
-                              </>
-                            ) : (
-                              <>
-                                <Award className="w-4 h-4" />
-                                <span>Entregar examen</span>
-                              </>
-                            )}
-                          </button>
-                        </div>
-                      </>
-                    )}
-                  </div>
-                )}
-
-                {/* PASO 3 y 4: RESULTADO / VER INTENTO PREVIO */}
-                {(pasoModalExamen === 'resultado' || pasoModalExamen === 'ver_intento') && (() => {
-                  const notaFinalMostrar =
-                    pasoModalExamen === 'ver_intento'
-                      ? (notasModulosMap[examenActivoModal.moduloCodigo] ?? resultadoExamen?.nota ?? 0)
-                      : (resultadoExamen?.nota ?? 0);
-                  const notaMinima = configExamenActivo?.nota_minima ?? 12;
-                  const aprobadoMostrar =
-                    pasoModalExamen === 'ver_intento'
-                      ? notaFinalMostrar >= notaMinima
-                      : Boolean(resultadoExamen?.aprobado);
-
-                  return (
-                    <ExamenResultadoYRetroalimentacion
-                      esOscuro={esOscuro}
-                      nota={notaFinalMostrar}
-                      aprobado={aprobadoMostrar}
-                      notaMinima={notaMinima}
-                      detalles={detallesCalificacionExamen}
-                      cargandoRetroalimentacion={cargandoRetroalimentacion}
-                      mostrarRetroalimentacion={mostrarRetroalimentacion}
-                      onToggleRetroalimentacion={() => setMostrarRetroalimentacion(prev => !prev)}
-                      fechaInicio={tiempoRegistroExamen.inicio}
-                      fechaFin={tiempoRegistroExamen.fin}
-                      certificadoHref="/dashboard/certificados?tab=modulares"
-                      whatsappSustitutorioHref={`https://wa.me/51980694497?text=${encodeURIComponent(`Hola EDUMIN, revisé mi intento en el examen modular ${(examenActivoModal.moduloIdx + 1).toString().padStart(2, '0')} con nota ${notaFinalMostrar}/20 y deseo pagar los S/ 25.00 para rendir el examen sustitutorio.`)}`}
-                      formatearTexto={formatearTextoCientifico}
-                    />
-                  );
-                })()}
-              </div>
+        {/* VISTA SEGÚN ESTADO DE CURSOS MATRICULADOS */}
+        {listaCursosMatriculados.length === 0 ? (
+          <div className={`rounded-3xl p-8 text-center border shadow-sm ${esOscuro ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'}`}>
+            <div className="size-16 mx-auto rounded-2xl bg-indigo-500/10 border border-indigo-500/20 text-indigo-500 grid place-items-center mb-4">
+              <BookOpen className="size-8" />
             </div>
-          ) : (
-            <>
-          
-          {/* CONTENEDOR INTEGRADO: BARRA DE CONTROL CONTINUA + VISOR MULTIMEDIA */}
-          {(() => {
-            if (!claseActual || !parteActiva) return null;
-
-            // Determinar información del recurso activo
-            let tituloRecurso = 'Grabación de la clase';
-            let tipoRecurso: 'video' | 'pdf' | 'excel' | 'audio' | 'interactivo' | 'mapamental' | 'material' = 'video';
-            let urlRecurso = (parteActiva.videoUrl || '').replace(/\/preview(\?.*)?$/, '/view');
-
-            if (contenidoPrincipal !== 'video_clase') {
-              const recMatch = parteActiva.recursos?.find(r => 
-                (r.archivo && r.archivo === recursoUrlActivo) || 
-                (r.url && r.url === recursoUrlActivo) ||
-                (r.titulo && r.titulo === recursoActivoInfo)
-              );
-
-              if (recMatch) {
-                tituloRecurso = recMatch.titulo;
-                tipoRecurso = recMatch.tipo;
-                urlRecurso = recMatch.archivo || recMatch.url || recursoUrlActivo;
-              } else if (contenidoPrincipal === 'pdf_visor') {
-                const recPdf = parteActiva.recursos?.find(r => r.tipo === 'pdf');
-                tituloRecurso = recursoActivoInfo || recPdf?.titulo || 'Material en PDF';
-                tipoRecurso = 'pdf';
-                urlRecurso = recursoUrlActivo || recPdf?.archivo || recPdf?.url || '';
-              } else if (contenidoPrincipal === 'resumen_video') {
-                const recVid = parteActiva.recursos?.find(r => r.tipo === 'video');
-                tituloRecurso = recursoActivoInfo || recVid?.titulo || 'Resumen en video';
-                tipoRecurso = 'video';
-                urlRecurso = recursoUrlActivo || recVid?.archivo || recVid?.url || parteActiva.videoUrl || '';
-              } else if (contenidoPrincipal === 'resumen_audio') {
-                const recAud = parteActiva.recursos?.find(r => r.tipo === 'audio');
-                tituloRecurso = recursoActivoInfo || recAud?.titulo || 'Resumen en audio';
-                tipoRecurso = 'audio';
-                urlRecurso = recursoUrlActivo || recAud?.archivo || recAud?.url || '';
-              } else if (contenidoPrincipal === 'resumen_interactivo') {
-                const recInt = parteActiva.recursos?.find(r => r.tipo === 'interactivo');
-                tituloRecurso = recursoActivoInfo || recInt?.titulo || 'Resumen interactivo';
-                tipoRecurso = 'interactivo';
-                urlRecurso = recursoUrlActivo || recInt?.archivo || recInt?.url || '';
-              } else if (contenidoPrincipal === 'mapamental') {
-                const recMap = parteActiva.recursos?.find(r => r.tipo === 'mapamental');
-                tituloRecurso = recursoActivoInfo || recMap?.titulo || 'Mapa mental';
-                tipoRecurso = 'mapamental';
-                urlRecurso = recursoUrlActivo || recMap?.archivo || recMap?.url || '';
-              }
-            }
-
-            const tieneRecursosAdicionales = (parteActiva.recursos && parteActiva.recursos.length > 0);
-
-            return (
-              <div className={`w-full shrink-0 rounded-2xl overflow-hidden shadow-lg border flex flex-col ${
-                esOscuro ? 'border-slate-800 bg-slate-900/90' : 'border-slate-300 bg-white'
-              }`}>
-                {/* BARRA SUPERIOR CONTINUA DEL VISOR */}
-                <div className={`px-3.5 sm:px-5 py-3 border-b flex flex-wrap sm:flex-nowrap items-center justify-between gap-3 ${
-                  esOscuro ? 'border-slate-800 bg-slate-950/80' : 'border-slate-200 bg-slate-50/90'
+            <h3 className={`text-xl font-bold text-balance ${esOscuro ? 'text-white' : 'text-slate-900'}`}>
+              Aún no cuentas con cursos activos matriculados
+            </h3>
+            <p className={`mt-2 max-w-md mx-auto text-sm text-balance ${esOscuro ? 'text-slate-400' : 'text-slate-500'}`}>
+              Explora nuestra oferta oficial con cursos de alta especialización o adquiere créditos para potenciar tu perfil profesional.
+            </p>
+            <div className="mt-6 flex justify-center gap-3">
+              <Link
+                href="/dashboard/canjear?tab=cursos"
+                className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-5 py-3 rounded-xl transition shadow-sm inline-flex items-center gap-2"
+              >
+                <Sparkles className="size-4" /> Explorar catálogo
+              </Link>
+            </div>
+          </div>
+        ) : (
+          <div className="space-y-6">
+            {/* BARRA DE PÍLDORAS/TABS SUPERIORES DESLIZABLE EN MÓVIL */}
+            <div className="flex items-center gap-2 overflow-x-auto max-w-full touch-pan-x pb-2 pr-4 border-b border-slate-200 dark:border-slate-800 no-scrollbar shrink-0">
+              {/* EN PROGRESO (ÍNDIGO AL ACTIVAR) */}
+              <button
+                onClick={() => setFiltroEstadoMatriculados('progreso')}
+                className={`px-4 py-2.5 rounded-2xl text-xs font-bold border transition-colors flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0 ${
+                  filtroEstadoMatriculados === 'progreso'
+                    ? 'bg-indigo-600 text-white border-transparent shadow-md shadow-indigo-600/20'
+                    : (esOscuro ? 'bg-slate-900 text-slate-400 border-slate-800 hover:text-white hover:bg-slate-800' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100')
+                }`}
+              >
+                <Clock className="w-3.5 h-3.5 shrink-0" />
+                <span>En progreso</span>
+                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                  filtroEstadoMatriculados === 'progreso' 
+                    ? 'bg-white/20 text-white' 
+                    : (esOscuro ? 'bg-slate-800 text-slate-300' : 'bg-slate-100 text-slate-700')
                 }`}>
-                  {/* LADO IZQUIERDO: RECURSO ACTUAL (ÍCONO + TÍTULO) */}
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className={`size-9 rounded-xl grid place-items-center shrink-0 ${
-                      contenidoPrincipal === 'video_clase' ? 'bg-indigo-500/20 text-indigo-400' :
-                      tipoRecurso === 'pdf' ? 'bg-rose-500/20 text-rose-500' :
-                      tipoRecurso === 'material' ? 'bg-cyan-500/20 text-cyan-400' :
-                      tipoRecurso === 'excel' ? 'bg-emerald-500/20 text-emerald-500' :
-                      tipoRecurso === 'video' ? 'bg-amber-500/20 text-amber-400' :
-                      tipoRecurso === 'audio' ? 'bg-purple-500/20 text-purple-400' :
-                      tipoRecurso === 'interactivo' ? 'bg-emerald-500/20 text-emerald-400' :
-                      tipoRecurso === 'mapamental' ? 'bg-teal-500/20 text-teal-400' :
-                      'bg-cyan-500/20 text-cyan-400'
-                    }`}>
-                      {contenidoPrincipal === 'video_clase' && <Video className="w-4.5 h-4.5" />}
-                      {contenidoPrincipal !== 'video_clase' && tipoRecurso === 'pdf' && <FileText className="w-4.5 h-4.5" />}
-                      {contenidoPrincipal !== 'video_clase' && tipoRecurso === 'material' && <Folder className="w-4.5 h-4.5" />}
-                      {contenidoPrincipal !== 'video_clase' && tipoRecurso === 'excel' && <Table className="w-4.5 h-4.5" />}
-                      {contenidoPrincipal !== 'video_clase' && tipoRecurso === 'video' && <Clapperboard className="w-4.5 h-4.5" />}
-                      {contenidoPrincipal !== 'video_clase' && tipoRecurso === 'audio' && <Headphones className="w-4.5 h-4.5" />}
-                      {contenidoPrincipal !== 'video_clase' && tipoRecurso === 'interactivo' && <Sparkles className="w-4.5 h-4.5" />}
-                      {contenidoPrincipal !== 'video_clase' && tipoRecurso === 'mapamental' && <Network className="w-4.5 h-4.5" />}
-                    </div>
-                    <div className="min-w-0">
-                      <h3 className={`text-xs sm:text-sm font-bold truncate ${esOscuro ? 'text-white' : 'text-slate-900'}`}>
-                        {tituloRecurso}
-                      </h3>
-                    </div>
-                  </div>
+                  {cursosEnProgreso.length}
+                </span>
+              </button>
 
-                  {/* LADO DERECHO: ACCIONES Y SELECTOR */}
-                  <div className="flex items-center gap-2 shrink-0 ml-auto">
-                    {/* BOTÓN IR AL VIDEO PRINCIPAL (GRABACIÓN) */}
+              {/* COMPLETADOS (ESMERALDA AL ACTIVAR) */}
+              <button
+                onClick={() => setFiltroEstadoMatriculados('completados')}
+                className={`px-4 py-2.5 rounded-2xl text-xs font-bold border transition-colors flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0 ${
+                  filtroEstadoMatriculados === 'completados'
+                    ? 'bg-emerald-600 text-white border-transparent shadow-md shadow-emerald-600/20'
+                    : (esOscuro ? 'bg-slate-900 text-slate-400 border-slate-800 hover:text-white hover:bg-slate-800' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100')
+                }`}
+              >
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                <span>Completados</span>
+                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                  filtroEstadoMatriculados === 'completados' 
+                    ? 'bg-white/20 text-white' 
+                    : (esOscuro ? 'bg-slate-800 text-slate-300' : 'bg-slate-100 text-slate-700')
+                }`}>
+                  {cursosCompletados.length}
+                </span>
+              </button>
+
+              {/* TODOS (SLATE/NEUTRO AL ACTIVAR) */}
+              <button
+                onClick={() => setFiltroEstadoMatriculados('todos')}
+                className={`px-4 py-2.5 rounded-2xl text-xs font-bold border transition-colors flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0 ${
+                  filtroEstadoMatriculados === 'todos'
+                    ? 'bg-slate-800 text-white dark:bg-slate-700 border-transparent shadow-md shadow-slate-900/20'
+                    : (esOscuro ? 'bg-slate-900 text-slate-400 border-slate-800 hover:text-white hover:bg-slate-800' : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-100')
+                }`}
+              >
+                <BookOpen className="w-3.5 h-3.5 shrink-0" />
+                <span>Todos</span>
+                <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
+                  filtroEstadoMatriculados === 'todos' 
+                    ? 'bg-white/20 text-white' 
+                    : (esOscuro ? 'bg-slate-800 text-slate-300' : 'bg-slate-100 text-slate-700')
+                }`}>
+                  {listaCursosMatriculados.length}
+                </span>
+              </button>
+            </div>
+
+            {/* GRILLA DE CURSOS FILTRADOS POR LA PÍLDORA SELECCIONADA */}
+            {cursosMatriculadosMostrar.length === 0 ? (
+              <div className={`rounded-3xl p-8 sm:p-10 text-center border shadow-sm ${esOscuro ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'}`}>
+                <div className={`size-14 mx-auto rounded-2xl border grid place-items-center mb-4 ${
+                  filtroEstadoMatriculados === 'progreso'
+                    ? 'bg-emerald-500/10 border-emerald-500/20 text-emerald-500'
+                    : 'bg-indigo-500/10 border-indigo-500/20 text-indigo-500'
+                }`}>
+                  {filtroEstadoMatriculados === 'progreso' ? <Award className="size-7" /> : <CheckCircle2 className="size-7" />}
+                </div>
+                <h3 className={`text-lg sm:text-xl font-bold text-balance ${esOscuro ? 'text-white' : 'text-slate-900'}`}>
+                  {filtroEstadoMatriculados === 'progreso' ? '¡Has completado todos tus cursos!' : 'Aún no cuentas con cursos completados'}
+                </h3>
+                <p className={`mt-2 max-w-md mx-auto text-xs sm:text-sm leading-relaxed text-balance ${esOscuro ? 'text-slate-400' : 'text-slate-500'}`}>
+                  {filtroEstadoMatriculados === 'progreso'
+                    ? 'Explora nuestra oferta oficial con cursos de alta especialización y adquiere un nuevo programa para potenciar tu perfil profesional.'
+                    : 'Cuando completes todas las sesiones y apruebes la evaluación de un curso, aparecerá aquí.'}
+                </p>
+                <div className="mt-6 flex justify-center gap-3">
+                  {filtroEstadoMatriculados === 'progreso' ? (
+                    <Link
+                      href="/dashboard/canjear?tab=cursos"
+                      className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-5 py-3 rounded-xl transition shadow-sm inline-flex items-center gap-2 cursor-pointer"
+                    >
+                      <Sparkles className="size-4" /> Explorar catálogo
+                    </Link>
+                  ) : (
                     <button
                       type="button"
-                      onClick={() => {
-                        activarRecursoEnVisor('video_clase', 'Grabación de la clase');
-                        setMenuFormatoAbierto(false);
-                      }}
-                      title="Ver grabación oficial en video"
-                      className={`h-8 text-xs font-bold px-3 rounded-xl border flex items-center gap-1.5 transition-all cursor-pointer ${
-                        contenidoPrincipal === 'video_clase'
-                          ? 'bg-indigo-600 text-white border-indigo-500 shadow-2xs'
-                          : esOscuro
-                            ? 'bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-700 hover:text-white'
-                            : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-200 shadow-2xs hover:text-slate-900'
-                      }`}
+                      onClick={() => setFiltroEstadoMatriculados('progreso')}
+                      className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-5 py-3 rounded-xl transition shadow-sm inline-flex items-center gap-2 cursor-pointer"
                     >
-                      <Video className="w-3.5 h-3.5" />
-                      <span>Grabación</span>
+                      <Clock className="size-4" /> Ver cursos en progreso
                     </button>
-
-                    {/* SELECTOR DESPLEGABLE DE RECURSOS */}
-                    {tieneRecursosAdicionales && (
-                      <div className="relative">
-                        <button
-                          type="button"
-                          onClick={() => setMenuFormatoAbierto(!menuFormatoAbierto)}
-                          className={`h-8 text-xs font-bold px-3 rounded-xl border flex items-center gap-1.5 transition-all cursor-pointer ${
-                            menuFormatoAbierto || contenidoPrincipal !== 'video_clase'
-                              ? 'bg-indigo-600 text-white border-indigo-500 shadow-2xs'
-                              : esOscuro
-                                ? 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700'
-                                : 'bg-white hover:bg-slate-100 text-slate-800 border-slate-200 shadow-2xs'
-                          }`}
-                          title="Elegir otro recurso multimedia"
-                        >
-                          <span>Cambiar recurso</span>
-                          <ChevronDown className={`w-3.5 h-3.5 transition-transform ${menuFormatoAbierto ? 'rotate-180' : ''}`} />
-                        </button>
-
-                        {menuFormatoAbierto && (
-                          <>
-                            <div 
-                              className="fixed inset-0 z-40" 
-                              onClick={() => setMenuFormatoAbierto(false)} 
-                            />
-                            <div className={`absolute right-0 mt-2 w-64 max-h-80 overflow-y-auto rounded-2xl border backdrop-blur-xl shadow-2xl p-1.5 z-50 space-y-1 animate-in fade-in slide-in-from-top-2 duration-150 ${
-                              esOscuro ? 'bg-slate-950/95 border-slate-800 text-white' : 'bg-white/95 border-slate-200 text-slate-900'
-                            }`}>
-                              <div className={`px-2.5 py-1.5 text-[10px] font-bold uppercase tracking-wider border-b ${
-                                esOscuro ? 'text-slate-400 border-slate-800' : 'text-slate-500 border-slate-100'
-                              }`}>
-                                Recursos disponibles
-                              </div>
-
-                              {/* Opción Grabación */}
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  activarRecursoEnVisor('video_clase', 'Grabación de la clase');
-                                  setMenuFormatoAbierto(false);
-                                }}
-                                className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer text-left ${
-                                  contenidoPrincipal === 'video_clase'
-                                    ? 'bg-indigo-600 text-white font-bold'
-                                    : esOscuro ? 'text-slate-200 hover:bg-slate-800' : 'text-slate-800 hover:bg-slate-100'
-                                }`}
-                              >
-                                <Video className="w-4 h-4 text-indigo-400 shrink-0" />
-                                <div className="flex-1 min-w-0">
-                                  <span className="block truncate font-bold">Grabación de la clase</span>
-                                </div>
-                                {contenidoPrincipal === 'video_clase' && <Check className="w-3.5 h-3.5 shrink-0" />}
-                              </button>
-
-                              {/* Demás recursos de parteActiva */}
-                              {parteActiva.recursos?.map((rec) => {
-                                const visorTipo = 
-                                  rec.tipo === 'video' ? 'resumen_video' :
-                                  rec.tipo === 'audio' ? 'resumen_audio' :
-                                  rec.tipo === 'interactivo' ? 'resumen_interactivo' :
-                                  rec.tipo === 'mapamental' ? 'mapamental' : 'pdf_visor';
-                                const esActivo = (contenidoPrincipal === visorTipo) && (
-                                  recursoUrlActivo === (rec.archivo || rec.url) ||
-                                  recursoActivoInfo === rec.titulo
-                                );
-
-                                return (
-                                  <button
-                                    key={rec.id}
-                                    type="button"
-                                    onClick={() => {
-                                      activarRecursoEnVisor(visorTipo, rec.titulo || 'Recurso', rec.archivo || rec.url);
-                                      setMenuFormatoAbierto(false);
-                                    }}
-                                    className={`w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs font-semibold transition-colors cursor-pointer text-left ${
-                                      esActivo
-                                        ? 'bg-indigo-600 text-white font-bold'
-                                        : esOscuro ? 'text-slate-200 hover:bg-slate-800' : 'text-slate-800 hover:bg-slate-100'
-                                    }`}
-                                  >
-                                    <div className="shrink-0">
-                                      {rec.tipo === 'pdf' && <FileText className="w-4 h-4 text-rose-400" />}
-                                      {rec.tipo === 'material' && <Folder className="w-4 h-4 text-cyan-400" />}
-                                      {rec.tipo === 'excel' && <Table className="w-4 h-4 text-emerald-400" />}
-                                      {rec.tipo === 'video' && <Clapperboard className="w-4 h-4 text-amber-400" />}
-                                      {rec.tipo === 'audio' && <Headphones className="w-4 h-4 text-purple-400" />}
-                                      {rec.tipo === 'interactivo' && <Sparkles className="w-4 h-4 text-emerald-400" />}
-                                      {rec.tipo === 'mapamental' && <Network className="w-4 h-4 text-teal-400" />}
-                                    </div>
-                                    <div className="flex-1 min-w-0">
-                                      <span className="block truncate font-bold">{rec.titulo}</span>
-                                    </div>
-                                    {esActivo && <Check className="w-3.5 h-3.5 shrink-0" />}
-                                  </button>
-                                );
-                              })}
-                            </div>
-                          </>
-                        )}
-                      </div>
-                    )}
-
-                    {/* BOTÓN VER EN NUEVA PESTAÑA */}
-                    {urlRecurso && (
-                      <a
-                        href={urlRecurso}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        title="Abrir este recurso en una nueva pestaña"
-                        className={`h-8 w-8 rounded-xl border flex items-center justify-center transition-all cursor-pointer ${
-                          esOscuro
-                            ? 'bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-700 hover:text-white'
-                            : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-200 shadow-2xs hover:text-slate-900'
-                        }`}
-                      >
-                        <ExternalLink className="w-4 h-4" />
-                      </a>
-                    )}
-                  </div>
-                </div>
-
-                {/* ÁREA DE VISOR / IFRAME */}
-                <div className="w-full aspect-video shrink-0 bg-black relative flex flex-col items-center justify-center">
-                  {contenidoPrincipal === 'video_clase' && (
-                    <iframe 
-                      key={`${claseActual.id}-p${parteActiva.numero}`}
-                      src={(parteActiva.videoUrl || '').replace(/\/view(\?.*)?$/, '/preview')} 
-                      title={`${claseActual.tituloClase} - ${parteActiva.titulo}`}
-                      className="w-full h-full border-0 absolute inset-0"
-                      allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                      allowFullScreen
-                    />
                   )}
+                </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 animate-fadeIn">
+                {cursosMatriculadosMostrar.map((curso, cIdx) => {
+                  const codNormalizado = (curso.codigo || curso.id || '').toUpperCase();
+                  const confClaveCurso = `${codNormalizado}_Examen del curso`;
+                  const confClaveTaller = `${codNormalizado}_Examen del taller`;
+                  const configItem = (configuracionExamenesJson as Record<string, any>)[confClaveCurso] 
+                    || (configuracionExamenesJson as Record<string, any>)[confClaveTaller];
+                  const noAplicaExamen = configItem?.aplica_examen === false;
+                  const notaMinimaCurso = Number(configItem?.nota_minima ?? 12);
 
-                  {contenidoPrincipal !== 'video_clase' && (() => {
-                    let url = recursoUrlActivo;
-                    if (!url) {
-                      if (contenidoPrincipal === 'pdf_visor') {
-                        url = parteActiva.recursos.find(r => r.tipo === 'pdf')?.archivo || '';
-                      } else if (contenidoPrincipal === 'resumen_video') {
-                        url = parteActiva.recursos.find(r => r.tipo === 'video')?.archivo || parteActiva.videoUrl || '';
-                      } else if (contenidoPrincipal === 'resumen_audio') {
-                        url = parteActiva.recursos.find(r => r.tipo === 'audio')?.archivo || '';
-                      } else if (contenidoPrincipal === 'resumen_interactivo') {
-                        url = parteActiva.recursos.find(r => r.tipo === 'interactivo')?.archivo || '';
-                      } else if (contenidoPrincipal === 'mapamental') {
-                        url = parteActiva.recursos.find(r => r.tipo === 'mapamental')?.archivo || '';
+                  const examenRendido = Boolean(curso.rendido || (curso.nota !== undefined && curso.nota !== null && Number(curso.nota) > 0));
+                  const examenAprobado = examenRendido && curso.nota !== undefined && curso.nota !== null && Number(curso.nota) >= notaMinimaCurso;
+                  const examenDesaprobado = !noAplicaExamen && examenRendido && !examenAprobado;
+
+                  const esCompletado = noAplicaExamen 
+                    ? (curso.avance >= 100 || Boolean(curso.completado)) 
+                    : (examenAprobado || ((curso.avance >= 100) && examenAprobado));
+                  const esDesaprobado100 = !noAplicaExamen && examenDesaprobado;
+                  const tieneExamenPendiente = !noAplicaExamen && !examenRendido && !examenAprobado && (curso.avance >= 100);
+                  const esPorIniciar = curso.avance === 0 && !examenRendido;
+
+                  // Verificación de habilitación por cuotas pagadas (solo contando cursos reales por tipo !== 'TALLER')
+                  const esTaller = esCursoTaller(curso);
+                  const indexSoloCurso = esTaller ? -1 : listaSoloCursosReales.findIndex(cur => cur.id === curso.id);
+                  const estaBloqueadoPorCuotas = !esTaller && indexSoloCurso !== -1 && indexSoloCurso >= cursosHabilitados;
+
+                  const whatsappCuotaUrl = `https://wa.me/51980694497?text=${encodeURIComponent(
+                    `Hola EDUMIN, deseo orientación para pagar mi siguiente cuota y habilitar el curso: ${curso.titulo}.`
+                  )}`;
+                  const whatsappSustitutorioUrl = `https://wa.me/51980694497?text=${encodeURIComponent(
+                    `Hola EDUMIN, desaprobé el Examen de ${curso.titulo}. Deseo adquirir el Examen Sustitutorio.`
+                  )}`;
+
+                  // Centralización de estilos e información de estado (Bloqueado = purple, Desaprobado = rose)
+                  const infoEstado = estaBloqueadoPorCuotas
+                    ? {
+                        label: 'Bloqueado',
+                        Icono: Lock,
+                        badgeBg: 'bg-purple-600 border-purple-400/30 text-white',
+                        duracionIconColor: 'text-purple-400',
+                        porcentajeColor: esOscuro ? 'text-purple-400' : 'text-purple-600',
+                        barraBg: 'bg-purple-600',
+                        botonBg: 'bg-purple-600 hover:bg-purple-700 shadow-purple-600/20 text-white font-bold cursor-pointer',
+                        botonTexto: 'Pagar cuota'
                       }
-                    }
+                    : esDesaprobado100
+                    ? {
+                        label: 'Examen desaprobado',
+                        Icono: XCircle,
+                        badgeBg: 'bg-rose-600 border-rose-400/30 text-white',
+                        duracionIconColor: 'text-rose-400',
+                        porcentajeColor: esOscuro ? 'text-rose-400' : 'text-rose-600',
+                        barraBg: 'bg-rose-600',
+                        botonBg: 'bg-rose-600 hover:bg-rose-700 shadow-rose-600/20 text-white font-bold cursor-pointer',
+                        botonTexto: 'Pagar sustitutorio'
+                      }
+                    : esCompletado
+                    ? {
+                        label: 'Completado',
+                        Icono: CheckCircle2,
+                        badgeBg: 'bg-emerald-600 border-emerald-400/30 text-white',
+                        duracionIconColor: 'text-emerald-400',
+                        porcentajeColor: esOscuro ? 'text-emerald-400' : 'text-emerald-600',
+                        barraBg: 'bg-emerald-600',
+                        botonBg: 'bg-emerald-600 group-hover:bg-emerald-700 shadow-emerald-600/20 text-white font-bold',
+                        botonTexto: 'Repasar clases'
+                      }
+                    : tieneExamenPendiente
+                    ? {
+                        label: 'Examen pendiente',
+                        Icono: FileText,
+                        badgeBg: 'bg-amber-500 border-amber-300/40 text-white',
+                        duracionIconColor: 'text-amber-400',
+                        porcentajeColor: esOscuro ? 'text-amber-400' : 'text-amber-600',
+                        barraBg: 'bg-amber-500',
+                        botonBg: 'bg-amber-500 group-hover:bg-amber-600 shadow-amber-500/20 text-white font-bold',
+                        botonTexto: 'Dar examen'
+                      }
+                    : esPorIniciar
+                    ? {
+                        label: 'Por iniciar',
+                        Icono: CircleDashed,
+                        badgeBg: 'bg-slate-700 border-slate-500/30 text-white',
+                        duracionIconColor: 'text-slate-400',
+                        porcentajeColor: esOscuro ? 'text-slate-400' : 'text-slate-700',
+                        barraBg: 'bg-slate-700',
+                        botonBg: 'bg-slate-700 group-hover:bg-slate-800 text-white font-bold',
+                        botonTexto: 'Iniciar clases'
+                      }
+                    : {
+                        label: 'En progreso',
+                        Icono: Clock,
+                        badgeBg: 'bg-indigo-600 border-indigo-400/30 text-white',
+                        duracionIconColor: 'text-indigo-400',
+                        porcentajeColor: esOscuro ? 'text-indigo-400' : 'text-indigo-600',
+                        barraBg: 'bg-indigo-600',
+                        botonBg: 'bg-indigo-600 group-hover:bg-indigo-700 shadow-indigo-600/20 text-white font-bold',
+                        botonTexto: 'Continuar clases'
+                      };
 
-                    if (!url) {
-                      return (
-                        <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center text-slate-400 bg-slate-950">
-                          <p className="text-xs sm:text-sm">No hay enlace configurado para este recurso.</p>
+                  const IconoEstado = infoEstado.Icono;
+                  const mostrarMensajeBloqueo = estaBloqueadoPorCuotas && tarjetaBloqueoVisibleId === curso.id;
+
+                  const contenidoTarjetaCurso = (
+                    <>
+                      {/* PORTADA CON ETIQUETAS */}
+                      <div className="relative h-44 w-full bg-slate-800 overflow-hidden">
+                        <img 
+                          src={curso.imagen || '/assets/images/portada-default.svg'} 
+                          alt={curso.titulo}
+                          className={`object-cover w-full h-full transition-transform duration-300 ${
+                            estaBloqueadoPorCuotas ? 'opacity-65' : 'opacity-90 group-hover:scale-105'
+                          }`}
+                        />
+                        <div className="absolute top-3 inset-x-3 flex flex-wrap items-center justify-between gap-1.5 pointer-events-none z-10">
+                          {curso.categoria && curso.categoria.trim() ? (
+                            <span className="text-[11px] font-semibold text-white bg-slate-900/80 backdrop-blur-md px-2.5 py-1 rounded-lg border border-white/10 shrink-0">
+                              {curso.categoria}
+                            </span>
+                          ) : <span />}
+                          <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold border backdrop-blur-md shrink-0 ${infoEstado.badgeBg}`}>
+                            <IconoEstado className="size-3.5" /> {infoEstado.label}
+                          </span>
                         </div>
-                      );
-                    }
 
-                    const esAudioDirecto = contenidoPrincipal === 'resumen_audio' && /\.(mp3|wav|ogg|m4a|aac)(\?.*)?$/i.test(url);
+                        <TarjetaBloqueoOverlay
+                          visible={mostrarMensajeBloqueo}
+                          onAutoHide={() =>
+                            setTarjetaBloqueoVisibleId((prev) =>
+                              prev === curso.id ? null : prev
+                            )
+                          }
+                        />
+                      </div>
 
-                    if (esAudioDirecto) {
-                      return (
-                        <div className="absolute inset-0 flex flex-col items-center justify-center p-6 text-center bg-slate-950">
-                          <div className={`w-full max-w-md p-6 rounded-2xl border text-center space-y-4 ${
-                            esOscuro ? 'bg-slate-900 border-slate-800 text-white' : 'bg-white border-slate-200 text-slate-900 shadow-xl'
-                          }`}>
-                            <p className="text-xs sm:text-sm font-bold truncate">
-                              {recursoActivoInfo || claseActual.tituloClase}
-                            </p>
-                            <audio controls autoPlay src={url} className="w-full mt-2" />
+                      {/* CUERPO CON ALINEACIÓN VERTICAL UNIFORME DE TODOS LOS ELEMENTOS */}
+                      <div className="p-6 flex-1 flex flex-col justify-between space-y-4">
+                        <div className="space-y-3">
+                          <div className="h-12 flex items-start overflow-hidden">
+                            <h3 className={`text-base font-bold leading-snug line-clamp-2 text-balance uppercase ${esOscuro ? 'text-white' : 'text-slate-900'}`}>
+                              {curso.titulo.toUpperCase()}
+                            </h3>
                           </div>
                         </div>
-                      );
-                    }
 
-                    let embedUrl = url;
-                    if (embedUrl.includes('drive.google.com') && embedUrl.includes('/view')) {
-                      embedUrl = embedUrl.replace(/\/view(\?.*)?$/, '/preview');
-                    }
-
-                    return (
-                      <iframe 
-                        key={`${contenidoPrincipal}-${embedUrl}`}
-                        src={embedUrl}
-                        title={recursoActivoInfo || 'Recurso Multimedia'}
-                        className="w-full h-full border-0 absolute inset-0"
-                        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-                        allowFullScreen
-                      />
-                    );
-                  })()}
-                </div>
-              </div>
-            );
-          })()}
-
-          {/* SECCIÓN UNIFICADA: TEMA ACTIVO, SELECTOR DE PARTES Y NAVEGACIÓN */}
-          {(() => {
-            const partesDelTema = (temaActual && temaActual.clases && temaActual.clases.length > 0)
-              ? temaActual.clases
-              : (claseActual ? [claseActual] : []);
-            const tituloMostrar = (temaActual?.titulo || claseActual.tituloClase || '').toUpperCase();
-
-            return (
-              <div className={`p-4 sm:p-5 shrink-0 rounded-2xl border transition-all space-y-4 ${
-                esOscuro ? 'bg-slate-900/90 border-slate-800' : 'bg-white border-slate-200 shadow-sm'
-              }`}>
-                {/* Encabezado: Título en mayúsculas sin etiquetas redundantes */}
-                <div className="flex items-center justify-between gap-2.5">
-                  <h2 className={`text-sm sm:text-base font-bold leading-snug uppercase ${
-                    esOscuro ? 'text-white' : 'text-slate-900'
-                  }`}>
-                    {tituloMostrar}
-                  </h2>
-                </div>
-
-                {/* Selector de Partes con ancho fijo y flex-wrap (solo si el tema tiene más de 1 parte) */}
-                {partesDelTema.length > 1 && (
-                <div className="flex flex-wrap items-center gap-2.5 w-full">
-                  {partesDelTema.map((claseItem: ClaseCompleta, pIdx: number) => {
-                    const esParteActiva = claseActual?.id === claseItem.id;
-                    const esParteCompletada = Boolean(completadosMap[claseItem.id]);
-
-                    return (
-                      <button
-                        key={claseItem.id}
-                        type="button"
-                        onClick={() => seleccionarSesion(moduloActivo, claseItem)}
-                        className={`w-32 sm:w-36 shrink-0 p-2.5 rounded-xl border flex items-center gap-2.5 transition-all cursor-pointer select-none ${
-                          esParteActiva
-                            ? 'bg-indigo-600 text-white border-indigo-500 shadow-sm font-bold'
-                            : esOscuro
-                              ? 'bg-slate-800/80 border-slate-700/80 text-slate-200 hover:bg-slate-800'
-                              : 'bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100'
-                        }`}
-                      >
-                        <div className="shrink-0">
-                          {esParteCompletada ? (
-                            <CheckCircle2 
-                              className={`w-4 h-4 shrink-0 ${
-                                esParteActiva 
-                                  ? '[&>circle]:fill-white [&>circle]:stroke-white [&>path]:stroke-indigo-600 [&>path]:stroke-[2.5]' 
-                                  : '[&>circle]:fill-emerald-500 [&>circle]:stroke-emerald-500 [&>path]:stroke-white [&>path]:stroke-[2.5]'
-                              }`} 
-                              strokeWidth={2.2}
-                            />
-                          ) : (
-                            <CheckCircle2 
-                              className={`w-4 h-4 shrink-0 ${
-                                esParteActiva 
-                                  ? 'text-white/70' 
-                                  : esOscuro ? 'text-slate-500' : 'text-slate-400'
-                              }`} 
-                              strokeWidth={1.8}
-                            />
-                          )}
-                        </div>
-                        <span className="text-xs font-bold truncate uppercase flex-1 text-left">
-                          Parte {String(pIdx + 1).padStart(2, '0')}
-                        </span>
-                      </button>
-                    );
-                  })}
-                </div>
-                )}
-
-                {/* Navegación secuencial de temas (Anterior / Contador de Temas / Siguiente) */}
-                <div className="pt-1 flex items-center justify-between gap-3">
-                  <button
-                    type="button"
-                    onClick={irAAnterior}
-                    disabled={!itemAnterior}
-                    className={`inline-flex items-center justify-center gap-1.5 text-xs font-bold px-4 py-2 rounded-xl border transition-all shrink-0 cursor-pointer ${
-                      itemAnterior
-                        ? esOscuro
-                          ? 'bg-slate-800 text-slate-200 border-slate-700 hover:bg-slate-700'
-                          : 'bg-slate-100 text-slate-800 border-slate-200 hover:bg-slate-200'
-                        : 'opacity-40 cursor-not-allowed text-slate-500 border-transparent'
-                    }`}
-                  >
-                    <ChevronLeft className="w-4 h-4" /> 
-                    <span>Anterior</span>
-                  </button>
-
-                  <div className={`text-center text-xs font-semibold px-4 py-1.5 rounded-lg shrink-0 ${
-                    esOscuro ? 'bg-slate-800/60 text-slate-400' : 'bg-slate-100 text-slate-600'
-                  }`}>
-                    Tema {numeroTemaActual} de {totalTemas}
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={irASiguiente}
-                    disabled={!itemSiguiente}
-                    className={`inline-flex items-center justify-center gap-1.5 text-xs font-bold px-4 py-2 rounded-xl border transition-all shrink-0 cursor-pointer ${
-                      itemSiguiente
-                        ? 'bg-indigo-600 hover:bg-indigo-500 text-white border-indigo-500 shadow-xs'
-                        : 'opacity-40 cursor-not-allowed text-slate-500 border-transparent'
-                    }`}
-                  >
-                    <span>Siguiente</span>
-                    <ChevronRight className="w-4 h-4" />
-                  </button>
-                </div>
-              </div>
-            );
-          })()}
-
-              {/* PESTAÑAS (TABS): RESUMEN Y RECURSOS */}
-              <div className="mt-4">
-                <div className={`flex flex-wrap items-center gap-2 border-b pb-3 ${
-                  esOscuro ? 'border-slate-800' : 'border-slate-200'
-                }`}>
-                  {tieneResumen && (
-                    <button
-                      onClick={() => setTabActiva('resumen')}
-                      className={`px-4 py-2 rounded-xl text-xs font-bold transition-all ${
-                        tabActiva === 'resumen' 
-                          ? 'bg-indigo-600 text-white shadow-sm' 
-                          : esOscuro 
-                            ? 'text-slate-400 hover:text-white hover:bg-slate-900' 
-                            : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-                      }`}
-                    >
-                      Resumen
-                    </button>
-                  )}
-                  <button
-                    onClick={() => setTabActiva('recursos')}
-                    className={`px-4 py-2 rounded-xl text-xs font-bold transition-all ${
-                      tabActiva === 'recursos' 
-                        ? 'bg-indigo-600 text-white shadow-sm' 
-                        : esOscuro 
-                          ? 'text-slate-400 hover:text-white hover:bg-slate-900' 
-                          : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100'
-                    }`}
-                  >
-                    Recursos multimedia
-                  </button>
-                </div>
-
-            <div className="mt-5 text-sm leading-relaxed">
-              
-              {/* TAB RESUMEN */}
-              {tabActiva === 'resumen' && tieneResumen && parteActiva.resumen && (
-                <div className={`p-6 sm:p-7 rounded-2xl border space-y-6 ${
-                  esOscuro ? 'bg-slate-900/60 border-slate-800 text-slate-300' : 'bg-white border-slate-200 text-slate-700 shadow-sm'
-                }`}>
-                  {/* SECCIÓN RESUMEN */}
-                  {parteActiva.resumen.parrafo && (
-                    <div className="space-y-2">
-                      <h4 className={`text-xs font-black uppercase tracking-wider ${esOscuro ? 'text-indigo-400' : 'text-indigo-600'}`}>
-                        Resumen:
-                      </h4>
-                      <p className={`text-xs sm:text-sm leading-relaxed ${esOscuro ? 'text-slate-200' : 'text-slate-700'}`}>
-                        {parteActiva.resumen.parrafo}
-                      </p>
-                    </div>
-                  )}
-
-                  {/* SECCIÓN PUNTOS CLAVE */}
-                  {parteActiva.resumen.temasClave && parteActiva.resumen.temasClave.length > 0 && (
-                    <div className="space-y-3 pt-4 border-t border-slate-200/60 dark:border-slate-800/60">
-                      <h4 className={`text-xs font-black uppercase tracking-wider ${esOscuro ? 'text-indigo-400' : 'text-indigo-600'}`}>
-                        Puntos clave:
-                      </h4>
-                      <ul className="space-y-2.5">
-                        {parteActiva.resumen.temasClave.map((item, idx) => (
-                          <li key={idx} className="flex items-start gap-2.5 text-xs sm:text-sm leading-relaxed">
-                            <span className="text-indigo-500 font-bold text-base leading-none select-none shrink-0 mt-0.5">•</span>
-                            <div className="flex-1">
-                              {item.titulo ? (
-                                <>
-                                  <strong className={`font-bold ${esOscuro ? 'text-white' : 'text-slate-900'}`}>
-                                    {item.titulo}:
-                                  </strong>{' '}
-                                  <span className={esOscuro ? 'text-slate-300' : 'text-slate-700'}>
-                                    {item.descripcion}
-                                  </span>
-                                </>
-                              ) : (
-                                <span className={esOscuro ? 'text-slate-300' : 'text-slate-700'}>
-                                  {item.descripcion}
-                                </span>
-                              )}
-                            </div>
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* TAB RECURSOS MULTIMEDIA Y DOCUMENTOS */}
-              {tabActiva === 'recursos' && (
-                <div className="space-y-3">
-                  {/* 1. GRABACIÓN DE LA CLASE (SIEMPRE PRIMER RECURSO) */}
-                  {(() => {
-                    const esGrabacionActiva = contenidoPrincipal === 'video_clase';
-
-                    return (
-                      <div 
-                        className={`flex flex-col sm:flex-row sm:items-center justify-between p-4 rounded-2xl border gap-4 transition-all ${
-                          esGrabacionActiva
-                            ? esOscuro
-                              ? 'bg-indigo-950/40 border-indigo-700/60 ring-1 ring-indigo-500/30 shadow-sm'
-                              : 'bg-indigo-50/70 border-indigo-300 ring-1 ring-indigo-400/30 shadow-sm'
-                            : esOscuro 
-                              ? 'bg-slate-900 border-slate-800 hover:border-slate-700' 
-                              : 'bg-white border-slate-200 hover:border-slate-300 shadow-sm'
-                        }`}
-                      >
-                        <div className="flex items-center gap-3 min-w-0">
-                          <div className={`size-10 rounded-xl grid place-items-center shrink-0 ${
-                            esGrabacionActiva 
-                              ? 'bg-indigo-600 text-white shadow-xs' 
-                              : 'bg-indigo-500/20 text-indigo-500'
-                          }`}>
-                            <Video className="w-5 h-5" />
-                          </div>
-                          <div className="min-w-0">
-                            <h4 className={`font-bold text-xs sm:text-sm truncate ${esOscuro ? 'text-white' : 'text-slate-900'}`}>
-                              Grabación de la clase
-                            </h4>
-                            <span className={`text-[11px] block truncate ${esOscuro ? 'text-slate-400' : 'text-slate-500'}`}>
-                              Clase magistral completa en video de alta definición.
+                        {/* BLOQUE DE AVANCE CON PORCENTAJE ARRIBA DE LA BARRA (FONT-BOLD UNIFICADO) */}
+                        <div className="space-y-1.5 pt-2">
+                          <div className="flex items-center justify-between text-xs font-bold">
+                            <span className={esOscuro ? 'text-slate-400 font-medium' : 'text-slate-500 font-medium'}>
+                              Avance
+                            </span>
+                            <span className={`font-bold ${infoEstado.porcentajeColor}`}>
+                              {curso.avance}% completado
                             </span>
                           </div>
+                          <div className={`w-full h-2 rounded-full overflow-hidden ${esOscuro ? 'bg-slate-800' : 'bg-slate-100'}`}>
+                            <div 
+                              className={`h-full rounded-full transition-all duration-500 ${infoEstado.barraBg}`} 
+                              style={{ width: `${curso.avance}%` }}
+                            />
+                          </div>
                         </div>
+                      </div>
 
-                        <div className="flex items-center gap-2 shrink-0">
-                          <button 
-                            type="button"
-                            onClick={() => activarRecursoEnVisor('video_clase', 'Grabación de la clase')}
-                            className={`h-9 text-xs font-bold px-3.5 rounded-xl flex items-center gap-1.5 transition-colors border cursor-pointer ${
-                              esGrabacionActiva
-                                ? 'bg-indigo-600 text-white border-indigo-500 shadow-xs'
-                                : esOscuro ? 'bg-slate-800 hover:bg-slate-700 text-white border-slate-700' : 'bg-slate-100 hover:bg-slate-200 text-slate-800 border-slate-200'
-                            }`}
-                          >
-                            <Eye className="w-3.5 h-3.5" /> Ver en visor
-                          </button>
-                          <a 
-                            href={parteActiva.videoUrl || '#'} 
-                            target="_blank" 
+                      {/* BOTÓN ALINEADO CON ÍCONO ÚNICO UNIFORME */}
+                      <div className={`px-6 pb-6 pt-3 border-t flex items-center justify-end ${esOscuro ? 'border-slate-800' : 'border-slate-100'}`}>
+                        {estaBloqueadoPorCuotas ? (
+                          <a
+                            href={whatsappCuotaUrl}
+                            target="_blank"
                             rel="noopener noreferrer"
-                            title="Abrir en nueva pestaña"
-                            className={`h-9 w-9 rounded-xl flex items-center justify-center transition-colors border cursor-pointer ${
-                              esOscuro ? 'bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-700' : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200'
-                            }`}
+                            onClick={(e) => e.stopPropagation()}
+                            className={`w-full sm:w-auto text-xs font-bold px-5 py-2.5 rounded-xl transition-all inline-flex items-center justify-center shadow-sm ${infoEstado.botonBg}`}
                           >
-                            <ExternalLink className="w-4 h-4" />
+                            <span>{infoEstado.botonTexto}</span>
+                            <ArrowRight className="w-3.5 h-3.5 ml-1.5 transition-transform hover:translate-x-0.5" />
+                          </a>
+                        ) : (
+                          <div className={`w-full sm:w-auto text-xs font-bold px-5 py-2.5 rounded-xl transition-all inline-flex items-center justify-center shadow-sm ${infoEstado.botonBg}`}>
+                            <span>{infoEstado.botonTexto}</span>
+                            <ArrowRight className="w-3.5 h-3.5 ml-1.5 transition-transform group-hover:translate-x-0.5" />
+                          </div>
+                        )}
+                      </div>
+                    </>
+                  );
+
+                  if (estaBloqueadoPorCuotas) {
+                    return (
+                      <div
+                        key={curso.id}
+                        onClick={() => setTarjetaBloqueoVisibleId(prev => prev === curso.id ? null : curso.id)}
+                        className={`group rounded-2xl overflow-hidden shadow-sm border flex flex-col justify-between transition-all hover:shadow-md cursor-pointer ${
+                          esOscuro ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'
+                        }`}
+                      >
+                        {contenidoTarjetaCurso}
+                      </div>
+                    );
+                  }
+
+                  if (esDesaprobado100) {
+                    return (
+                      <div
+                        key={curso.id}
+                        className={`group rounded-2xl overflow-hidden shadow-sm border flex flex-col justify-between transition-all hover:shadow-md ${
+                          esOscuro ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'
+                        }`}
+                      >
+                        <Link href={`/dashboard/cursos/${curso.id}?accion=examen`} className="flex-1 flex flex-col cursor-pointer">
+                          <div className="relative h-44 w-full bg-slate-800 overflow-hidden">
+                            <img
+                              src={curso.imagen}
+                              alt={curso.titulo}
+                              className="object-cover w-full h-full transition-transform duration-300 opacity-90 group-hover:scale-105"
+                            />
+                            <div className="absolute top-3 inset-x-3 flex flex-wrap items-center justify-between gap-1.5 pointer-events-none z-10">
+                              {curso.categoria && curso.categoria.trim() ? (
+                                <span className="text-[11px] font-semibold text-white bg-slate-900/80 backdrop-blur-md px-2.5 py-1 rounded-lg border border-white/10 shrink-0">
+                                  {curso.categoria}
+                                </span>
+                              ) : <span />}
+                              <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold border backdrop-blur-md shrink-0 ${infoEstado.badgeBg}`}>
+                                <IconoEstado className="size-3.5" /> {infoEstado.label}
+                              </span>
+                            </div>
+                          </div>
+                          <div className="p-6 flex-1 flex flex-col justify-between space-y-4">
+                            <div className="space-y-3">
+                              <div className="h-12 flex items-start overflow-hidden">
+                                <h3 className={`text-base font-bold leading-snug line-clamp-2 text-balance uppercase ${esOscuro ? 'text-white' : 'text-slate-900'}`}>
+                                  {curso.titulo.toUpperCase()}
+                                </h3>
+                              </div>
+                            </div>
+                            <div className="space-y-1.5 pt-2">
+                              <div className="flex items-center justify-between text-xs font-bold">
+                                <span className={esOscuro ? 'text-slate-400 font-medium' : 'text-slate-500 font-medium'}>Avance</span>
+                                <span className={`font-bold ${infoEstado.porcentajeColor}`}>{curso.avance}% completado</span>
+                              </div>
+                              <div className={`w-full h-2 rounded-full overflow-hidden ${esOscuro ? 'bg-slate-800' : 'bg-slate-100'}`}>
+                                <div className={`h-full rounded-full transition-all duration-500 ${infoEstado.barraBg}`} style={{ width: `${curso.avance}%` }} />
+                              </div>
+                            </div>
+                          </div>
+                        </Link>
+                        <div className={`px-6 pb-6 pt-3 border-t flex items-center justify-end ${esOscuro ? 'border-slate-800' : 'border-slate-100'}`}>
+                          <a
+                            href={whatsappSustitutorioUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className={`w-full sm:w-auto text-xs font-bold px-5 py-2.5 rounded-xl transition-all inline-flex items-center justify-center shadow-sm ${infoEstado.botonBg}`}
+                          >
+                            <span>{infoEstado.botonTexto}</span>
+                            <ArrowRight className="w-3.5 h-3.5 ml-1.5 transition-transform hover:translate-x-0.5" />
                           </a>
                         </div>
                       </div>
                     );
-                  })()}
+                  }
 
-                  {/* RESTO DE RECURSOS MULTIMEDIA */}
-                  {parteActiva.recursos && parteActiva.recursos.length > 0 ? (
-                    parteActiva.recursos.map((rec) => {
-                      const visorTipo = 
-                        rec.tipo === 'video' ? 'resumen_video' :
-                        rec.tipo === 'audio' ? 'resumen_audio' :
-                        rec.tipo === 'interactivo' ? 'resumen_interactivo' :
-                        rec.tipo === 'mapamental' ? 'mapamental' : 'pdf_visor';
-
-                      const recUrl = rec.archivo || rec.url;
-                      const esRecursoActivo = (contenidoPrincipal === visorTipo) && (
-                        (Boolean(recursoUrlActivo) && recursoUrlActivo === recUrl) ||
-                        (Boolean(recursoActivoInfo) && recursoActivoInfo === rec.titulo)
-                      );
-
-                      return (
-                        <div 
-                          key={rec.id}
-                          className={`flex flex-col sm:flex-row sm:items-center justify-between p-4 rounded-2xl border gap-4 transition-all ${
-                            esRecursoActivo 
-                              ? esOscuro
-                                ? 'bg-indigo-950/40 border-indigo-700/60 ring-1 ring-indigo-500/30 shadow-sm'
-                                : 'bg-indigo-50/70 border-indigo-300 ring-1 ring-indigo-400/30 shadow-sm'
-                              : esOscuro 
-                                ? 'bg-slate-900 border-slate-800 hover:border-slate-700' 
-                                : 'bg-white border-slate-200 hover:border-slate-300 shadow-sm'
-                          }`}
-                        >
-                          <div className="flex items-center gap-3 min-w-0">
-                            <div className={`size-10 rounded-xl grid place-items-center shrink-0 ${
-                              esRecursoActivo
-                                ? 'bg-indigo-600 text-white shadow-xs'
-                                : rec.tipo === 'pdf' ? 'bg-rose-500/20 text-rose-500' :
-                                  rec.tipo === 'material' ? 'bg-cyan-500/20 text-cyan-500' :
-                                  rec.tipo === 'excel' ? 'bg-emerald-500/20 text-emerald-500' :
-                                  rec.tipo === 'video' ? 'bg-amber-500/20 text-amber-500' :
-                                  rec.tipo === 'audio' ? 'bg-purple-500/20 text-purple-500' :
-                                  rec.tipo === 'interactivo' ? 'bg-emerald-500/20 text-emerald-500' :
-                                  rec.tipo === 'mapamental' ? 'bg-teal-500/20 text-teal-500' :
-                                  'bg-cyan-500/20 text-cyan-500'
-                            }`}>
-                              {rec.tipo === 'pdf' && <FileText className="w-5 h-5" />}
-                              {rec.tipo === 'material' && <Folder className="w-5 h-5" />}
-                              {rec.tipo === 'excel' && <Table className="w-5 h-5" />}
-                              {rec.tipo === 'video' && <Clapperboard className="w-5 h-5" />}
-                              {rec.tipo === 'audio' && <Headphones className="w-5 h-5" />}
-                              {rec.tipo === 'interactivo' && <Sparkles className="w-5 h-5" />}
-                              {rec.tipo === 'mapamental' && <Network className="w-5 h-5" />}
-                            </div>
-                            <div className="min-w-0">
-                              <h4 className={`font-bold text-xs sm:text-sm truncate ${esOscuro ? 'text-white' : 'text-slate-900'}`}>
-                                {rec.titulo}
-                              </h4>
-                              <span className={`text-[11px] block truncate ${esOscuro ? 'text-slate-400' : 'text-slate-500'}`}>
-                                {rec.descripcion}
-                              </span>
-                            </div>
-                          </div>
-
-                          {/* ÚNICOS 2 BOTONES: VER EN VISOR Y NUEVA PESTAÑA */}
-                          <div className="flex items-center gap-2 shrink-0">
-                            <button 
-                              type="button"
-                              onClick={() => {
-                                const visorTipo = 
-                                  rec.tipo === 'video' ? 'resumen_video' :
-                                  rec.tipo === 'audio' ? 'resumen_audio' :
-                                  rec.tipo === 'interactivo' ? 'resumen_interactivo' :
-                                  rec.tipo === 'mapamental' ? 'mapamental' : 'pdf_visor';
-                                activarRecursoEnVisor(visorTipo, rec.titulo || 'Recurso', rec.archivo || rec.url);
-                              }}
-                              className={`h-9 text-xs font-bold px-3.5 rounded-xl flex items-center gap-1.5 transition-colors border cursor-pointer ${
-                                esRecursoActivo
-                                  ? 'bg-indigo-600 text-white border-indigo-500 shadow-xs'
-                                  : esOscuro ? 'bg-slate-800 hover:bg-slate-700 text-white border-slate-700' : 'bg-slate-100 hover:bg-slate-200 text-slate-800 border-slate-200'
-                              }`}
-                            >
-                              <Eye className="w-3.5 h-3.5" /> Ver en visor
-                            </button>
-                            <a 
-                              href={rec.archivo || rec.url || '#'} 
-                              target="_blank" 
-                              rel="noopener noreferrer"
-                              title="Abrir en nueva pestaña"
-                              className={`h-9 w-9 rounded-xl flex items-center justify-center transition-colors border cursor-pointer ${
-                                esOscuro ? 'bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-700' : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200'
-                              }`}
-                            >
-                              <ExternalLink className="w-4 h-4" />
-                            </a>
-                          </div>
-                        </div>
-                      );
-                    })
-                  ) : null}
-                </div>
-              )}
-
-            </div>
+                  return (
+                    <Link
+                      key={curso.id}
+                      href={`/dashboard/cursos/${curso.id}`}
+                      className={`group rounded-2xl overflow-hidden shadow-sm border flex flex-col justify-between transition-all hover:shadow-md cursor-pointer ${
+                        esOscuro ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'
+                      }`}
+                    >
+                      {contenidoTarjetaCurso}
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
           </div>
-            </>
-          )}
-
-        </div>
-
-        {/* BACKDROP OSCURO PARA TEMARIO FLOTANTE EN MÓVIL (< lg) */}
-        {temarioMovilAbierto && (
-          <div
-            className="fixed inset-0 z-40 bg-slate-950/70 backdrop-blur-xs lg:hidden transition-opacity duration-300 animate-in fade-in"
-            onClick={() => setTemarioMovilAbierto(false)}
-          />
         )}
 
-        {/* SIDEBAR DERECHO (30% EN DESKTOP) / DRAWER FLOTANTE EN MÓVIL */}
-        <aside className={`
-          fixed inset-y-0 right-0 z-50 w-[85vw] max-w-sm flex flex-col shadow-2xl transition-transform duration-300 ease-in-out
-          ${temarioMovilAbierto ? 'translate-x-0' : 'translate-x-full'}
-          lg:static lg:z-auto lg:w-96 lg:translate-x-0 lg:shadow-none lg:border-l lg:h-full lg:overflow-y-auto
-          ${modoCine ? 'lg:hidden' : 'lg:flex'}
-          ${esOscuro ? 'bg-slate-900 border-slate-800' : 'bg-white border-slate-200'}
-        `}>
-          {/* Header del temario con avance integrado y botón de cierre en móvil */}
-          <div className={`p-4 sm:p-5 border-b shrink-0 sticky top-0 z-10 backdrop-blur-md ${
-            esOscuro ? 'border-slate-800 bg-slate-900/95' : 'border-slate-200 bg-white/95 shadow-2xs'
-          }`}>
-            <div className="flex items-center justify-between gap-2">
-              <h3 className={`font-bold text-base ${esOscuro ? 'text-white' : 'text-slate-900'}`}>
-                Temario del diplomado
+        {/* SECCIÓN 3: CATÁLOGO AMPLIADO Y CRÉDITOS DISPONIBLES */}
+        <div className={`pt-6 border-t ${esOscuro ? 'border-slate-800' : 'border-slate-200'}`}>
+          <div className="bg-gradient-to-r from-slate-900 to-indigo-950 text-white rounded-3xl p-8 shadow-xl flex flex-col md:flex-row items-center justify-between gap-6 border border-slate-800">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2">
+                <span className="text-xs font-bold text-indigo-400 uppercase tracking-widest block">Catálogo Ampliado EDUMIN</span>
+                {creditosCursosDisponibles > 0 && (
+                  <span className="bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 text-[10px] font-black uppercase px-2 py-0.5 rounded-full">
+                    {creditosCursosDisponibles} {creditosCursosDisponibles === 1 ? 'crédito disponible' : 'créditos disponibles'}
+                  </span>
+                )}
+              </div>
+              <h3 className="text-xl font-bold text-balance">
+                {creditosCursosDisponibles > 0 
+                  ? `Tienes ${creditosCursosDisponibles} ${creditosCursosDisponibles === 1 ? 'curso disponible' : 'cursos disponibles'} para canjear`
+                  : '¿Deseas adquirir más cursos de alta especialización?'}
               </h3>
-              <button
-                type="button"
-                onClick={() => setTemarioMovilAbierto(false)}
-                className="lg:hidden p-1.5 rounded-xl text-slate-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer"
-                aria-label="Cerrar temario"
-              >
-                <X className="w-5 h-5" />
-              </button>
+              <p className="text-xs text-slate-300 text-balance">
+                {creditosCursosDisponibles > 0
+                  ? 'Explora el catálogo oficial de cursos de alta especialización y elige tu próximo programa sin costo adicional.'
+                  : 'Amplía tu paquete adquiriendo nuevos créditos de cursos de alta especialización para potenciar tu perfil profesional.'}
+              </p>
             </div>
             
-            {/* Barra de progreso real calculada */}
-            <div className="mt-3">
-              <div className="flex items-center justify-between text-[11px] mb-1.5">
-                <span className={esOscuro ? 'text-slate-400' : 'text-slate-500'}>
-                  Avance
-                </span>
-                <span className={`font-semibold ${esOscuro ? 'text-slate-300' : 'text-slate-700'}`}>
-                  {diplomadoActual.avancePorcentaje}% completado
-                </span>
-              </div>
-              <div className={`w-full h-2 rounded-full overflow-hidden ${esOscuro ? 'bg-slate-800' : 'bg-slate-200'}`}>
-                <div 
-                  className="h-full rounded-full bg-indigo-600 transition-all duration-500"
-                  style={{ width: `${diplomadoActual.avancePorcentaje}%` }}
-                />
-              </div>
-            </div>
+            <Link
+              href="/dashboard/canjear?tab=cursos"
+              className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-6 py-3.5 rounded-2xl transition-all shadow-lg shadow-indigo-600/30 flex items-center gap-2 text-sm shrink-0 cursor-pointer"
+            >
+              <ShoppingBag className="w-4 h-4" />
+              <span>
+                {creditosCursosDisponibles > 0
+                  ? (creditosCursosDisponibles === 1 ? 'Canjear mi curso' : 'Canjear mis cursos')
+                  : 'Adquirir más cursos'}
+              </span>
+              <ArrowRight className="w-4 h-4" />
+            </Link>
           </div>
-
-          {/* Lista Continua de Módulos y Clases (Directo en la columna, separados por línea divisoria completa) */}
-          <div className="divide-y divide-slate-200 dark:divide-slate-800 pb-8">
-            {diplomadoActual.modulos.map((mod: any, modIdx: number) => {
-              const totalClasesMod = mod.clases?.length || 0;
-              const estaModCompletado = Boolean(completadosMap[mod.codigo] || mod.completado);
-              const completadasMod = estaModCompletado
-                ? totalClasesMod
-                : (mod.clases || []).filter((c: any) => Boolean(completadosMap[c.id])).length;
-              const esModTotalmenteCompletado = estaModCompletado || (totalClasesMod > 0 && completadasMod === totalClasesMod);
-
-              return (
-                <div key={mod.id} className="p-4 space-y-3">
-                  {/* Encabezado del Módulo: Fila 1 = Código y Contador | Fila 2 = Título Completo */}
-                  <div className="space-y-1 pb-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-[10px] font-bold text-indigo-500 uppercase tracking-widest">
-                        {formatearCodigoModulo(mod.codigo, modIdx).toUpperCase()}
-                      </span>
-                      <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 flex items-center gap-1 shrink-0">
-                        <span>{`${completadasMod}/${totalClasesMod} clases`}</span>
-                        {esModTotalmenteCompletado && (
-                          <Check className="w-3.5 h-3.5 text-emerald-500 shrink-0" strokeWidth={2.8} />
-                        )}
-                      </span>
-                    </div>
-                    <h4 className={`font-bold text-xs leading-snug uppercase ${esOscuro ? 'text-white' : 'text-slate-900'}`}>
-                      {(mod.nombre || '').toUpperCase()}
-                    </h4>
-                  </div>
-
-                  {/* Lista de Temas */}
-                  {mod.temas && mod.temas.length > 0 ? (
-                    <div className="space-y-2 pt-1">
-                      {mod.temas.map((tema: any) => {
-                        const temaClases = tema.clases || [];
-                        const esTemaCompletado = temaClases.length > 0 && temaClases.every((c: any) => Boolean(completadosMap[c.id] || completadosMap[mod.codigo]));
-                        const esTemaSeleccionado = !examenActivoModal && (temaActual?.id === tema.id);
-
-                        return (
-                          <button
-                            key={tema.id}
-                            type="button"
-                            onClick={() => seleccionarTema(mod.id, tema)}
-                            className={`w-full text-left p-3 rounded-xl flex items-center gap-2.5 text-xs font-semibold transition-all border cursor-pointer ${
-                              esTemaSeleccionado
-                                ? 'bg-indigo-600 text-white border-indigo-500 shadow-md font-bold'
-                                : esOscuro
-                                  ? 'bg-slate-800/60 border-slate-700/60 text-slate-200 hover:bg-slate-800'
-                                  : 'bg-slate-50 border-slate-200 text-slate-800 hover:bg-slate-100 shadow-2xs'
-                            }`}
-                          >
-                            <div className="shrink-0">
-                              {esTemaCompletado ? (
-                                <CheckCircle2 className={`w-4 h-4 shrink-0 ${
-                                  esTemaSeleccionado 
-                                    ? '[&>circle]:fill-white [&>circle]:stroke-white [&>path]:stroke-indigo-600 [&>path]:stroke-[2.5]' 
-                                    : '[&>circle]:fill-emerald-500 [&>circle]:stroke-emerald-500 [&>path]:stroke-white [&>path]:stroke-[2.5]'
-                                }`} strokeWidth={2.2} />
-                              ) : (
-                                <CheckCircle2 className={`w-4 h-4 shrink-0 ${
-                                  esTemaSeleccionado ? 'text-white/70' : esOscuro ? 'text-slate-500' : 'text-slate-400'
-                                }`} strokeWidth={1.8} />
-                              )}
-                            </div>
-                            <span className="truncate text-xs font-bold leading-tight uppercase flex-1 min-w-0">
-                              {(tema.titulo || '').toUpperCase()}
-                            </span>
-                          </button>
-                        );
-                      })}
-
-                      {mod.clasesAdicionales && mod.clasesAdicionales.length > 0 && (
-                        <div className="space-y-1.5 pt-2 border-t border-slate-200/50 dark:border-slate-800/50 mt-2">
-                          <span className="text-[10px] font-bold text-amber-500 uppercase tracking-widest block px-1">
-                            ⭐ CLASE ADICIONAL
-                          </span>
-                          {mod.clasesAdicionales.map((clase: ClaseCompleta) => {
-                            const esClaseSeleccionada = !examenActivoModal && (claseActual?.id === clase.id);
-                            const estaCompletada = estaModCompletado || Boolean(completadosMap[clase.id]);
-
-                            return (
-                              <button 
-                                key={clase.id} 
-                                onClick={() => seleccionarSesion(mod.id, clase)}
-                                className={`w-full p-2.5 rounded-xl flex items-center gap-2.5 text-left transition-all cursor-pointer border ${
-                                  esClaseSeleccionada 
-                                    ? 'bg-indigo-600 text-white border-indigo-500 shadow-md font-bold' 
-                                    : esOscuro 
-                                      ? 'bg-slate-800/60 border-slate-700/60 text-slate-300 hover:bg-slate-800' 
-                                      : 'bg-amber-50/50 border-amber-200/80 text-amber-900 hover:bg-amber-100/80'
-                                }`}
-                              >
-                                <div className="shrink-0">
-                                  {estaCompletada ? (
-                                    <CheckCircle2 className={`w-4 h-4 shrink-0 ${
-                                      esClaseSeleccionada 
-                                        ? '[&>circle]:fill-white [&>circle]:stroke-white [&>path]:stroke-indigo-600 [&>path]:stroke-[2.5]' 
-                                        : '[&>circle]:fill-emerald-500 [&>circle]:stroke-emerald-500 [&>path]:stroke-white [&>path]:stroke-[2.5]'
-                                    }`} strokeWidth={2.2} />
-                                  ) : (
-                                    <CheckCircle2 className={`w-4 h-4 shrink-0 ${esClaseSeleccionada ? 'text-white/70' : 'text-slate-400'}`} strokeWidth={1.8} />
-                                  )}
-                                </div>
-                                <span className="text-xs leading-snug truncate uppercase font-bold flex-1 min-w-0">
-                                  {clase.tituloClase?.toUpperCase()}
-                                </span>
-                              </button>
-                            );
-                          })}
-                        </div>
-                      )}
-                    </div>
-                  ) : (
-                    <div className="space-y-1">
-                      {mod.clases.map((clase: ClaseCompleta) => {
-                        const esClaseSeleccionada = !examenActivoModal && (claseActual?.id === clase.id);
-                        const estaCompletada = estaModCompletado || Boolean(completadosMap[clase.id]);
-
-                        return (
-                          <button 
-                            key={clase.id} 
-                            onClick={() => seleccionarClaseYParte(mod.id, clase, 1)}
-                            className={`w-full p-2.5 rounded-xl flex items-center gap-2.5 text-left transition-all cursor-pointer border ${
-                              esClaseSeleccionada 
-                                ? 'bg-indigo-600 text-white border-indigo-500 shadow-md font-bold'
-                                : esOscuro 
-                                  ? 'text-slate-400 hover:bg-slate-800/60 hover:text-slate-200 border-transparent' 
-                                  : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 border-transparent'
-                            }`}
-                          >
-                            <div className="shrink-0">
-                              {estaCompletada ? (
-                                <CheckCircle2 className={`w-4 h-4 shrink-0 ${
-                                  esClaseSeleccionada 
-                                    ? '[&>circle]:fill-white [&>circle]:stroke-white [&>path]:stroke-indigo-600 [&>path]:stroke-[2.5]' 
-                                    : '[&>circle]:fill-emerald-500 [&>circle]:stroke-emerald-500 [&>path]:stroke-white [&>path]:stroke-[2.5]'
-                                }`} strokeWidth={2.2} />
-                              ) : (
-                                <CheckCircle2 className={`w-4 h-4 shrink-0 ${
-                                  esClaseSeleccionada 
-                                    ? 'text-white/70' 
-                                    : (esOscuro ? 'text-slate-500' : 'text-slate-400')
-                                }`} strokeWidth={1.8} />
-                              )}
-                            </div>
-                            <span className="text-xs leading-snug line-clamp-2 uppercase font-medium flex-1 min-w-0">
-                              {clase.tituloClase?.toUpperCase()}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}                  {/* Fila del Examen del Módulo o Certificación Directa */}
-                  {(() => {
-                    // Si el módulo no aplica examen o no tiene evaluación asignada (certificación directa)
-                    const tieneExamen = esModuloConExamenDisponible(mod.codigo);
-                    if (!tieneExamen && notasModulosMap[mod.codigo] === undefined) {
-                      return (
-                        <div 
-                          className={`mt-2 p-3 rounded-xl border transition-all select-none space-y-2.5 ${
-                            esModTotalmenteCompletado
-                              ? (esOscuro ? 'bg-emerald-950/20 border-emerald-800/40 text-emerald-200' : 'bg-emerald-50/80 border-emerald-200 text-emerald-900')
-                              : (esOscuro ? 'bg-slate-800/60 border-slate-700/60 text-slate-200' : 'bg-slate-50 border-slate-200 text-slate-800')
-                          }`}
-                        >
-                          {/* Fila 1: Icono + Título + Subtítulo */}
-                          <div className="flex items-center gap-2.5 min-w-0">
-                            <div className={`size-8 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
-                              esModTotalmenteCompletado
-                                ? 'bg-emerald-500/15 text-emerald-500'
-                                : 'bg-blue-500/15 text-blue-500'
-                            }`}>
-                              <Award className="w-4 h-4" />
-                            </div>
-                            <div className="min-w-0 flex-1">
-                              <span className={`text-xs font-bold block truncate uppercase ${
-                                esOscuro ? 'text-slate-100' : 'text-slate-800'
-                              }`}>
-                                Certificación {formatearCodigoModulo(mod.codigo, modIdx)}
-                              </span>
-                              <span className="text-[11px] block font-medium truncate text-slate-400">
-                                {esModTotalmenteCompletado
-                                  ? 'Clases completadas · Certificado listo'
-                                  : 'Certificación directa · Sin examen'
-                                }
-                              </span>
-                            </div>
-                          </div>
-
-                          {/* Fila 2: Botón Ver certificado */}
-                          <div className={`pt-2 border-t flex items-center gap-2 ${
-                            esOscuro ? 'border-slate-700/60' : 'border-slate-200'
-                          }`}>
-                            {esModTotalmenteCompletado ? (
-                              <Link
-                                href="/dashboard/certificados?tab=modulares"
-                                className="w-full inline-flex items-center justify-center gap-1.5 font-bold text-xs px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white shadow-2xs transition-colors"
-                              >
-                                <Award className="w-3.5 h-3.5 shrink-0" />
-                                <span>Ver certificado</span>
-                              </Link>
-                            ) : (
-                              <button
-                                type="button"
-                                disabled
-                                className="w-full inline-flex items-center justify-center gap-1.5 font-semibold text-xs px-3 py-1.5 rounded-xl bg-slate-200/80 dark:bg-slate-800 text-slate-400 dark:text-slate-500 cursor-not-allowed border border-slate-300/40 dark:border-slate-700/40"
-                              >
-                                <Award className="w-3.5 h-3.5 shrink-0" />
-                                <span>Ver certificado</span>
-                              </button>
-                            )}
-                          </div>
-                        </div>
-                      );
-                    }
-
-                    const modKeyCfg = formatearCodigoModulo(mod.codigo, modIdx);
-                    const cfgMod = configsModulosMap[mod.codigo] || configsModulosMap[modKeyCfg] || null;
-                    const intentosMod = cfgMod?.intentos_permitidos ?? 1;
-                    const minutosMod = cfgMod?.tiempo_minutos ?? 30;
-                    const notaMinimaMod = cfgMod?.nota_minima ?? 12;
-
-                    const esExamenActivo = Boolean(examenActivoModal && (
-                      examenActivoModal.moduloCodigo === mod.codigo || 
-                      examenActivoModal.moduloCodigo === mod.id ||
-                      examenActivoModal.moduloIdx === modIdx
-                    ));
-                    const examenRendidoMod = notasModulosMap[mod.codigo] !== undefined;
-                    const examenDesaprobadoMod = examenRendidoMod && notasModulosMap[mod.codigo] < notaMinimaMod;
-
-                    return (
-                      <div 
-                        role="button"
-                        tabIndex={0}
-                        onClick={() => {
-                          if (notasModulosMap[mod.codigo] !== undefined) {
-                            abrirVerIntento(mod.codigo, mod.nombre, modIdx);
-                          } else {
-                            abrirModalExamen(mod.codigo, mod.nombre, modIdx);
-                          }
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter' || e.key === ' ') {
-                            e.preventDefault();
-                            if (notasModulosMap[mod.codigo] !== undefined) {
-                              abrirVerIntento(mod.codigo, mod.nombre, modIdx);
-                            } else {
-                              abrirModalExamen(mod.codigo, mod.nombre, modIdx);
-                            }
-                          }
-                        }}
-                        className={`mt-2 p-3 rounded-xl border transition-all cursor-pointer select-none space-y-2.5 ${
-                        esExamenActivo
-                          ? (examenDesaprobadoMod
-                              ? 'bg-rose-600 text-white border-rose-600 shadow-md font-bold'
-                              : 'bg-amber-500 text-white border-amber-500 shadow-md font-bold')
-                          : esOscuro 
-                            ? 'bg-slate-800/60 border-slate-700/60 text-slate-200 hover:bg-slate-800 shadow-2xs' 
-                            : 'bg-slate-50 border-slate-200 text-slate-800 hover:bg-slate-100 shadow-2xs'
-                      }`}>
-                        {/* Fila Superior: Icono + Título + Subtítulo / Botón Rendir Examen */}
-                        <div className="flex items-center justify-between gap-2.5 min-w-0">
-                          <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                            <div className={`size-8 rounded-lg flex items-center justify-center shrink-0 transition-colors ${
-                              esExamenActivo
-                                ? 'bg-white/20 text-white'
-                                : examenDesaprobadoMod
-                                  ? 'bg-rose-500/15 text-rose-500'
-                                  : 'bg-amber-500/15 text-amber-500'
-                            }`}>
-                              <FileText className={`w-4 h-4 ${esExamenActivo ? 'text-white' : ''}`} />
-                            </div>
-                            <div className="min-w-0 flex-1">
-                              <span className={`text-xs font-bold block truncate uppercase ${
-                                esExamenActivo
-                                  ? 'text-white'
-                                  : esOscuro ? 'text-slate-100' : 'text-slate-800'
-                              }`}>
-                                {/^M[ÓO]DULO\s+\d+$/i.test(modKeyCfg)
-                                  ? `EXAMEN MODULAR ${(modIdx + 1).toString().padStart(2, '0')}`
-                                  : `EXAMEN ${modKeyCfg}`}
-                              </span>
-                              <span className={`text-[11px] block font-medium truncate ${
-                                esExamenActivo
-                                  ? 'text-white/80'
-                                  : examenDesaprobadoMod
-                                    ? 'text-rose-500 dark:text-rose-400'
-                                    : 'text-slate-400'
-                              }`}>
-                                {notasModulosMap[mod.codigo] !== undefined
-                                  ? `Nota: ${notasModulosMap[mod.codigo].toString().padStart(2, '0')}/20 · ${examenDesaprobadoMod ? 'Desaprobado' : 'Aprobado'}`
-                                  : `${intentosMod} ${intentosMod === 1 ? 'intento' : 'intentos'} · ${minutosMod} min`
-                                }
-                              </span>
-                            </div>
-                          </div>
-
-                          {notasModulosMap[mod.codigo] === undefined && (
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                abrirModalExamen(mod.codigo, mod.nombre, modIdx);
-                              }}
-                              className={`text-xs font-bold px-3 py-1.5 rounded-xl transition-all flex items-center justify-center shrink-0 cursor-pointer ${
-                                esExamenActivo
-                                  ? 'bg-white text-amber-600 hover:bg-amber-50 shadow-xs'
-                                  : 'bg-amber-500 hover:bg-amber-600 text-white shadow-amber-500/20 shadow-sm'
-                              }`}
-                            >
-                              <span>Rendir examen</span>
-                            </button>
-                          )}
-                        </div>
-
-                        {/* Fila Inferior: Botones de Acción (Cuando el examen ya fue rendido) */}
-                        {notasModulosMap[mod.codigo] !== undefined && (
-                          <div className={`pt-2 border-t flex items-center gap-2 ${
-                            esExamenActivo 
-                              ? 'border-white/20' 
-                              : esOscuro ? 'border-slate-700/60' : 'border-slate-200'
-                          }`}>
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                abrirVerIntento(mod.codigo, mod.nombre, modIdx);
-                              }}
-                              className={`flex-1 text-xs font-bold px-2.5 py-1.5 rounded-xl border transition-colors flex items-center justify-center gap-1.5 cursor-pointer truncate ${
-                                esExamenActivo
-                                  ? (examenDesaprobadoMod
-                                      ? 'bg-white text-rose-600 border-white hover:bg-rose-50 shadow-xs'
-                                      : 'bg-white text-amber-600 border-white hover:bg-amber-50 shadow-xs')
-                                  : esOscuro 
-                                    ? 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700' 
-                                    : 'bg-white border-slate-300 text-slate-700 hover:bg-slate-100 shadow-2xs'
-                              }`}
-                            >
-                              <Eye className="w-3.5 h-3.5 shrink-0" />
-                              <span className="truncate">Ver intento</span>
-                            </button>
-
-                            {!examenDesaprobadoMod ? (
-                              <Link
-                                href="/dashboard/certificados?tab=modulares"
-                                onClick={(e) => e.stopPropagation()}
-                                className={`flex-1 inline-flex items-center justify-center gap-1.5 font-bold text-xs px-2.5 py-1.5 rounded-xl border transition-colors shadow-2xs cursor-pointer truncate ${
-                                  esExamenActivo
-                                    ? 'bg-white text-amber-600 border-white hover:bg-amber-50 shadow-xs'
-                                    : 'bg-amber-500 hover:bg-amber-600 border-amber-500 text-white shadow-amber-500/20 shadow-sm'
-                                }`}
-                                title="Descargar certificado modular"
-                              >
-                                <Award className="w-3.5 h-3.5 shrink-0" />
-                                <span className="truncate">Ver certificado</span>
-                              </Link>
-                            ) : (
-                              <a
-                                href={`https://wa.me/51980694497?text=${encodeURIComponent(`Hola EDUMIN, desaprobé el Examen Modular ${(modIdx + 1).toString().padStart(2, '0')} en ${diplomadoActual.titulo}. Deseo solicitar el Examen Sustitutorio.`)}`}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                onClick={(e) => e.stopPropagation()}
-                                className={`flex-1 inline-flex items-center justify-center gap-1 font-bold text-xs px-2 py-1.5 rounded-xl border transition-colors shadow-2xs truncate ${
-                                  esExamenActivo
-                                    ? 'bg-white text-rose-600 border-white hover:bg-rose-50 shadow-xs'
-                                    : 'bg-rose-600 hover:bg-rose-700 border-rose-600 text-white shadow-rose-600/20 shadow-sm'
-                                }`}
-                                title="Pagar examen sustitutorio"
-                              >
-                                <span className="truncate">Pagar sustitutorio</span>
-                              </a>
-                            )}
-                          </div>
-                        )}
-                      </div>
-                    );
-                  })()}
-                </div>
-              );
-            })}
-          </div>
-        </aside>
+        </div>
 
       </div>
-    </div>
+
+      </main>
   );
 }
