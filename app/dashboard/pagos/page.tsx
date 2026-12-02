@@ -14,7 +14,6 @@ import {
   FileText,
   CreditCard,
   Check,
-  Send,
   ExternalLink
 } from 'lucide-react';
 import { useTheme } from '@/context/theme-context';
@@ -42,9 +41,6 @@ export default function PagosEstudiantePage() {
 
   // Estado para el modal de recibo imprimible
   const [reciboSeleccionado, setReciboSeleccionado] = useState<any>(null);
-
-  // Estado para el modal de "Ir a pagar"
-  const [cuotaParaPagar, setCuotaParaPagar] = useState<any>(null);
 
   useEffect(() => {
     function procesarPagosPayload(data: any) {
@@ -247,17 +243,12 @@ export default function PagosEstudiantePage() {
             }`}
           >
             <span>Crédito #{cred.num_credito}</span>
-            {cred.paquete && (
-              <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-                isSelected ? 'bg-white/20 text-white' : 'bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300'
-              }`}>
-                {cred.paquete}
-              </span>
-            )}
             <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-              cred.estado === 'Pagado'
-                ? (isSelected ? 'bg-emerald-400/25 text-white' : 'bg-emerald-100 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300')
-                : (isSelected ? 'bg-amber-400/25 text-white' : 'bg-amber-100 dark:bg-amber-950/80 text-amber-700 dark:text-amber-300')
+              isSelected
+                ? 'bg-white text-indigo-700'
+                : cred.estado === 'Pagado'
+                  ? 'bg-emerald-100 dark:bg-emerald-950/80 text-emerald-700 dark:text-emerald-300'
+                  : 'bg-amber-100 dark:bg-amber-950/80 text-amber-700 dark:text-amber-300'
             }`}>
               {cred.estado}
             </span>
@@ -276,11 +267,6 @@ export default function PagosEstudiantePage() {
           }`}
         >
           <span>Cargos extras</span>
-          <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
-            viendoCargosExtras ? 'bg-white/20 text-white' : 'bg-slate-200 dark:bg-slate-700 text-slate-700 dark:text-slate-200'
-          }`}>
-            {cargosExtrasItems.length}
-          </span>
         </button>
       )}
     </div>
@@ -475,20 +461,20 @@ export default function PagosEstudiantePage() {
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-medium">
                       {cargosExtrasItems.map((item: any) => (
                         <tr key={item.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition">
-                          <td className="py-4 px-4 font-bold text-slate-900 dark:text-white">{item.concepto}</td>
-                          <td className="py-4 px-4 tabular-nums font-bold text-slate-900 dark:text-white">S/ {Number(item.monto).toFixed(2)}</td>
-                          <td className="py-4 px-4 tabular-nums text-slate-600 dark:text-slate-400">{item.fecha_pago}</td>
-                          <td className="py-4 px-4">
-                            <span className="px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300">
+                          <td className="py-4 px-4 font-bold text-slate-900 dark:text-white min-w-[200px]">{item.concepto}</td>
+                          <td className="py-4 px-4 tabular-nums font-bold text-slate-900 dark:text-white whitespace-nowrap">S/ {Number(item.monto).toFixed(2)}</td>
+                          <td className="py-4 px-4 tabular-nums text-slate-600 dark:text-slate-400 whitespace-nowrap">{item.fecha_pago}</td>
+                          <td className="py-4 px-4 whitespace-nowrap">
+                            <span className="inline-block whitespace-nowrap px-2.5 py-1 rounded-full text-[10px] font-bold bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300">
                               Pagado
                             </span>
                           </td>
-                          <td className="py-4 px-4 text-right">
+                          <td className="py-4 px-4 text-right whitespace-nowrap">
                             <button
                               onClick={() => setReciboSeleccionado(item)}
-                              className="bg-slate-100 dark:bg-slate-800 hover:bg-indigo-600 hover:text-white text-indigo-600 dark:text-indigo-400 px-3 py-1.5 rounded-xl font-bold text-[11px] transition inline-flex items-center gap-1 cursor-pointer"
+                              className="bg-slate-100 dark:bg-slate-800 hover:bg-indigo-600 hover:text-white text-indigo-600 dark:text-indigo-400 px-3 py-1.5 rounded-xl font-bold text-[11px] transition inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
                             >
-                              <Eye className="size-3.5" /> Ver recibo
+                              <Eye className="size-3.5 shrink-0" /> Ver recibo
                             </button>
                           </td>
                         </tr>
@@ -502,7 +488,7 @@ export default function PagosEstudiantePage() {
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-50 dark:bg-slate-950/60 border border-slate-200/80 dark:border-slate-800 rounded-2xl p-4 text-xs">
                       <div className="col-span-2 sm:col-span-1">
                         <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 block">Programa / Pagaré</span>
-                        <strong className="text-slate-900 dark:text-white font-bold line-clamp-1">
+                        <strong className="text-slate-900 dark:text-white font-bold line-clamp-2">
                           {creditoActivo.programa || 'Programa asignado'}
                         </strong>
                         {creditoActivo.nro_pagare && (
@@ -548,12 +534,12 @@ export default function PagosEstudiantePage() {
                         {creditoActivo && creditoActivo.items.length > 0 ? (
                           creditoActivo.items.map((item: any) => (
                           <tr key={item.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition">
-                            <td className="py-4 px-4 font-bold text-slate-900 dark:text-white">{item.cuota}</td>
-                            <td className="py-4 px-4 text-slate-700 dark:text-slate-300">{item.concepto}</td>
-                            <td className="py-4 px-4 tabular-nums font-bold text-slate-900 dark:text-white">S/ {Number(item.monto).toFixed(2)}</td>
-                            <td className="py-4 px-4 tabular-nums font-semibold text-slate-700 dark:text-slate-300">{item.fecha_vencimiento}</td>
-                            <td className="py-4 px-4">
-                              <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold ${
+                            <td className="py-4 px-4 font-bold text-slate-900 dark:text-white whitespace-nowrap">{item.cuota}</td>
+                            <td className="py-4 px-4 text-slate-700 dark:text-slate-300 min-w-[200px]">{item.concepto}</td>
+                            <td className="py-4 px-4 tabular-nums font-bold text-slate-900 dark:text-white whitespace-nowrap">S/ {Number(item.monto).toFixed(2)}</td>
+                            <td className="py-4 px-4 tabular-nums font-semibold text-slate-700 dark:text-slate-300 whitespace-nowrap">{item.fecha_vencimiento}</td>
+                            <td className="py-4 px-4 whitespace-nowrap">
+                              <span className={`inline-block whitespace-nowrap px-2.5 py-1 rounded-full text-[10px] font-bold ${
                                 item.esPagada || item.estado === 'Pagado' || item.estado === 'APROBADO' || item.estado === 'Completado'
                                   ? 'bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300'
                                   : item.estado === 'Vencido'
@@ -563,21 +549,25 @@ export default function PagosEstudiantePage() {
                                 {item.esPagada ? 'Pagado' : item.estado}
                               </span>
                             </td>
-                            <td className="py-4 px-4 text-right">
+                            <td className="py-4 px-4 text-right whitespace-nowrap">
                               {item.esPagada ? (
                                 <button
                                   onClick={() => setReciboSeleccionado(item)}
-                                  className="bg-slate-100 dark:bg-slate-800 hover:bg-indigo-600 hover:text-white text-indigo-600 dark:text-indigo-400 px-3 py-1.5 rounded-xl font-bold text-[11px] transition inline-flex items-center gap-1 cursor-pointer"
+                                  className="bg-slate-100 dark:bg-slate-800 hover:bg-indigo-600 hover:text-white text-indigo-600 dark:text-indigo-400 px-3 py-1.5 rounded-xl font-bold text-[11px] transition inline-flex items-center gap-1 whitespace-nowrap cursor-pointer"
                                 >
-                                  <Eye className="size-3.5" /> Ver recibo
+                                  <Eye className="size-3.5 shrink-0" /> Ver recibo
                                 </button>
                               ) : (
-                                <button
-                                  onClick={() => setCuotaParaPagar(item)}
-                                  className="bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-1.5 rounded-xl font-bold text-[11px] transition inline-flex items-center gap-1.5 cursor-pointer shadow-sm hover:shadow"
+                                <a
+                                  href={`https://wa.me/51980694497?text=${encodeURIComponent(
+                                    `Hola EDUMIN, soy ${profile?.nombres || ''} ${profile?.apellidos || ''} (DNI: ${profile?.dni_ce || ''}). Deseo solicitar los números de cuenta oficiales para realizar el abono de la ${item.cuota} por el monto de S/ ${Number(item.monto).toFixed(2)} de mi programa ${item.programa || profile?.diplomado_actual || profile?.diplomados_json?.[0]?.titulo || profile?.diplomado_1 || 'EDUMIN'}.`
+                                  )}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-1.5 rounded-xl font-bold text-[11px] transition inline-flex items-center gap-1.5 whitespace-nowrap cursor-pointer shadow-sm hover:shadow"
                                 >
-                                  <CreditCard className="size-3.5" /> Ir a pagar
-                                </button>
+                                  <CreditCard className="size-3.5 shrink-0" /> Ir a pagar
+                                </a>
                               )}
                             </td>
                           </tr>
@@ -628,17 +618,17 @@ export default function PagosEstudiantePage() {
                   {comprobantesVisibles.length > 0 ? (
                     comprobantesVisibles.map((item: any) => (
                       <tr key={item.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition">
-                        <td className="py-4 px-4 tabular-nums font-bold text-indigo-600 dark:text-indigo-400">{item.comprobante}</td>
-                        <td className="py-4 px-4 text-slate-700 dark:text-slate-300">{item.concepto}</td>
-                        <td className="py-4 px-4 tabular-nums font-bold text-emerald-600 dark:text-emerald-400">S/ {Number(item.monto).toFixed(2)}</td>
-                        <td className="py-4 px-4 text-slate-600 dark:text-slate-400">{item.medio}</td>
-                        <td className="py-4 px-4 tabular-nums text-slate-600 dark:text-slate-400">{item.fecha_pago || item.fecha_vencimiento}</td>
-                        <td className="py-4 px-4 text-right">
+                        <td className="py-4 px-4 tabular-nums font-bold text-indigo-600 dark:text-indigo-400 whitespace-nowrap">{item.comprobante}</td>
+                        <td className="py-4 px-4 text-slate-700 dark:text-slate-300 min-w-[200px]">{item.concepto}</td>
+                        <td className="py-4 px-4 tabular-nums font-bold text-emerald-600 dark:text-emerald-400 whitespace-nowrap">S/ {Number(item.monto).toFixed(2)}</td>
+                        <td className="py-4 px-4 text-slate-600 dark:text-slate-400 whitespace-nowrap">{item.medio}</td>
+                        <td className="py-4 px-4 tabular-nums text-slate-600 dark:text-slate-400 whitespace-nowrap">{item.fecha_pago || item.fecha_vencimiento}</td>
+                        <td className="py-4 px-4 text-right whitespace-nowrap">
                           <button
                             onClick={() => setReciboSeleccionado(item)}
-                            className="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1.5 rounded-xl font-bold text-[11px] transition inline-flex items-center gap-1 cursor-pointer shadow-sm"
+                            className="bg-indigo-600 hover:bg-indigo-700 text-white px-3 py-1.5 rounded-xl font-bold text-[11px] transition inline-flex items-center gap-1 whitespace-nowrap cursor-pointer shadow-sm"
                           >
-                            <Printer className="size-3.5" /> Ver recibo
+                            <Printer className="size-3.5 shrink-0" /> Ver recibo
                           </button>
                         </td>
                       </tr>
@@ -657,101 +647,6 @@ export default function PagosEstudiantePage() {
         )}
 
       </div>
-
-      {/* MODAL IR A PAGAR (CANALES OFICIALES DE PAGO) */}
-      {cuotaParaPagar && (
-        <div 
-          onClick={(e) => { if (e.target === e.currentTarget) setCuotaParaPagar(null); }} 
-          className="fixed inset-0 bg-slate-950/80 backdrop-blur-md z-[10000] flex items-center justify-center p-3 sm:p-4 overflow-y-auto"
-        >
-          <div 
-            onClick={(e) => e.stopPropagation()} 
-            className="bg-white dark:bg-slate-900 w-full max-w-lg rounded-3xl shadow-2xl p-6 sm:p-7 space-y-5 border border-slate-200 dark:border-slate-800 text-slate-900 dark:text-white animate-in zoom-in-95 duration-150 my-auto"
-          >
-            {/* Header del modal */}
-            <div className="flex justify-between items-start border-b border-slate-100 dark:border-slate-800 pb-4">
-              <div>
-                <span className="bg-emerald-100 dark:bg-emerald-950/80 text-emerald-800 dark:text-emerald-300 font-bold text-[10px] px-2.5 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-800">
-                  Canales oficiales de pago
-                </span>
-                <h3 className="text-lg font-bold tracking-tight mt-1 text-slate-900 dark:text-white">
-                  Realizar pago de {cuotaParaPagar.cuota.toLowerCase()}
-                </h3>
-              </div>
-              <button 
-                type="button"
-                onClick={() => setCuotaParaPagar(null)} 
-                className="text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 transition"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* Resumen de la cuota */}
-            <div className="bg-slate-50 dark:bg-slate-800/50 p-4 rounded-2xl border border-slate-200 dark:border-slate-700/80 flex items-center justify-between gap-4">
-              <div className="space-y-0.5">
-                <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 block truncate">
-                  {cuotaParaPagar.concepto}
-                </span>
-                <span className="text-xs text-slate-600 dark:text-slate-300 font-medium block">
-                  Fecha de vencimiento: <strong className="text-slate-900 dark:text-white">{cuotaParaPagar.fecha_vencimiento}</strong>
-                </span>
-              </div>
-              <div className="text-right shrink-0">
-                <span className="text-[10px] text-slate-400 uppercase font-bold block">Monto a pagar</span>
-                <span className="text-xl font-black text-emerald-600 dark:text-emerald-400 tabular-nums">
-                  S/ {Number(cuotaParaPagar.monto).toFixed(2)}
-                </span>
-              </div>
-            </div>
-
-            {/* Coordinación y canales oficiales de recaudación */}
-            <div className="p-4 rounded-2xl border border-indigo-100 dark:border-indigo-900/50 bg-indigo-50/40 dark:bg-indigo-950/20 space-y-3">
-              <div className="flex items-start gap-3">
-                <div className="size-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0 font-bold text-xs shadow-xs">
-                  <CreditCard className="size-5" />
-                </div>
-                <div>
-                  <h4 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider">
-                    Canales oficiales de pago y tesorería
-                  </h4>
-                  <p className="mt-1 text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                    Para garantizar la seguridad de tu abono y proporcionarte los números de cuenta bancaria o código QR oficial vigentes, coordina directamente con el área de finanzas a través de nuestro canal institucional de WhatsApp.
-                  </p>
-                </div>
-              </div>
-            </div>
-
-            {/* Aviso y acción WhatsApp */}
-            <div className="pt-2 border-t border-slate-100 dark:border-slate-800 space-y-3">
-              <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                Una vez realizado el abono, notifícalo adjuntando tu constancia o comprobante para la emisión y validación de tu recibo oficial.
-              </p>
-              
-              <div className="flex flex-col sm:flex-row gap-2.5">
-                <button
-                  type="button"
-                  onClick={() => setCuotaParaPagar(null)}
-                  className="px-4 py-2.5 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 rounded-xl text-xs font-bold transition cursor-pointer text-center"
-                >
-                  Cerrar
-                </button>
-                <a
-                  href={`https://wa.me/51980694497?text=${encodeURIComponent(
-                    `Hola EDUMIN, soy ${profile?.nombres || ''} ${profile?.apellidos || ''} (DNI: ${profile?.dni_ce || ''}). Deseo solicitar los números de cuenta oficiales para realizar el abono de la ${cuotaParaPagar.cuota} por el monto de S/ ${Number(cuotaParaPagar.monto).toFixed(2)} de mi programa ${profile?.diplomado_actual || profile?.diplomados_json?.[0]?.titulo || profile?.diplomado_1 || 'EDUMIN'}.`
-                  )}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white px-5 py-2.5 rounded-xl text-xs font-bold shadow-md transition flex items-center justify-center gap-2 cursor-pointer"
-                >
-                  <Send className="size-4" />
-                  <span>Solicitar cuentas y coordinar pago por WhatsApp</span>
-                </a>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
 
       {/* MODAL RECIBO IMPRIMIBLE (IDÉNTICO AL PANEL DE ADMINISTRACIÓN) */}
       {reciboSeleccionado && (
