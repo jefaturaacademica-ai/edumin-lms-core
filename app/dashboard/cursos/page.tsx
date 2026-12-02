@@ -829,12 +829,12 @@ export default function CursosPage() {
                   </span>
                 )}
               </div>
-              <h3 className="text-xl font-bold">
+              <h3 className="text-xl font-bold text-balance">
                 {creditosCursosDisponibles > 0 
                   ? `Tienes ${creditosCursosDisponibles} ${creditosCursosDisponibles === 1 ? 'curso disponible' : 'cursos disponibles'} para canjear`
                   : '¿Deseas adquirir más cursos de alta especialización?'}
               </h3>
-              <p className="text-xs text-slate-300">
+              <p className="text-xs text-slate-300 text-balance">
                 {creditosCursosDisponibles > 0
                   ? 'Explora el catálogo oficial de cursos de alta especialización y elige tu próximo programa sin costo adicional.'
                   : 'Amplía tu paquete adquiriendo nuevos créditos de cursos de alta especialización para potenciar tu perfil profesional.'}

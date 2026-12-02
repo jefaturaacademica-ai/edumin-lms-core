@@ -15,8 +15,7 @@ import {
   Award,
   Lock,
   AlertCircle,
-  PhoneCall,
-  ShoppingBag
+  PhoneCall
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
@@ -550,11 +549,11 @@ export default async function DashboardPage() {
               </div>
 
               {/* Título del diplomado y módulo integrado */}
-              <div className="min-h-[4.5rem] flex flex-col justify-center mb-2">
+              <div className="min-h-[4.5rem] flex flex-col justify-start mb-2">
                 <h4 className="font-extrabold text-base sm:text-lg text-slate-900 dark:text-white leading-snug line-clamp-2 [text-wrap:balance]">
                   {diplomadoData.titulo}
                 </h4>
-                <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 line-clamp-1 mt-1">
+                <p className="text-xs font-semibold text-slate-500 dark:text-slate-400 line-clamp-2 mt-1 text-balance">
                   {diplomadoData.moduloTexto}
                 </p>
               </div>
@@ -591,7 +590,7 @@ export default async function DashboardPage() {
                   href={tieneDeudaVencida ? "/dashboard/pagos?bloqueado=deuda" : diplomadoData.link}
                   className="inline-flex items-center gap-2 text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-xl shadow-sm transition hover:shadow-blue-500/25 group cursor-pointer"
                 >
-                  <span>{diplomadoData.avance === 0 ? 'Comenzar diplomado' : 'Continuar diplomado'}</span>
+                  <span>{diplomadoData.avance === 0 ? 'Comenzar diplomado' : diplomadoData.avance === 100 ? 'Repasar diplomado' : 'Continuar diplomado'}</span>
                   <ArrowRight className="size-4 group-hover:translate-x-0.5 transition-transform" />
                 </Link>
               </div>
@@ -625,7 +624,7 @@ export default async function DashboardPage() {
               </div>
 
               {/* Título del curso limpio */}
-              <div className="min-h-[4.5rem] flex flex-col justify-center mb-2">
+              <div className="min-h-[4.5rem] flex flex-col justify-start mb-2">
                 <h4 className="font-extrabold text-base sm:text-lg text-slate-900 dark:text-white leading-snug line-clamp-2 [text-wrap:balance]">
                   {cursoData.titulo}
                 </h4>
@@ -663,7 +662,7 @@ export default async function DashboardPage() {
                   href={tieneDeudaVencida ? "/dashboard/pagos?bloqueado=deuda" : cursoData.link}
                   className="inline-flex items-center gap-2 text-xs font-bold bg-blue-600 hover:bg-blue-700 text-white px-5 py-2.5 rounded-xl shadow-sm transition hover:shadow-blue-500/25 group cursor-pointer"
                 >
-                  <span>{cursoData.avance === 0 ? 'Comenzar curso' : 'Continuar curso'}</span>
+                  <span>{cursoData.avance === 0 ? 'Comenzar curso' : cursoData.avance === 100 ? 'Repasar curso' : 'Continuar curso'}</span>
                   <ArrowRight className="size-4 group-hover:translate-x-0.5 transition-transform" />
                 </Link>
               </div>
@@ -696,13 +695,13 @@ export default async function DashboardPage() {
               <div className="flex justify-between border-b border-slate-100 dark:border-slate-800 pb-2">
                 <span>Diplomados pendientes:</span>
                 <strong className="font-bold text-slate-900 dark:text-white">
-                  {eduminCredits.diplomados.disponibles} cupo(s)
+                  {eduminCredits.diplomados.disponibles} {eduminCredits.diplomados.disponibles === 1 ? 'cupo' : 'cupos'}
                 </strong>
               </div>
               <div className="flex justify-between border-b border-slate-100 dark:border-slate-800 pb-2">
                 <span>Cursos libres pendientes:</span>
                 <strong className="font-bold text-slate-900 dark:text-white">
-                  {eduminCredits.cursos.disponibles} cupo(s)
+                  {eduminCredits.cursos.disponibles} {eduminCredits.cursos.disponibles === 1 ? 'cupo' : 'cupos'}
                 </strong>
               </div>
             </div>
@@ -710,32 +709,39 @@ export default async function DashboardPage() {
             <p className="mt-3 text-[11px] text-slate-400 dark:text-slate-500">
               {eduminCredits.total.liberados} liberados por pagos · {eduminCredits.total.consumidos} canjeados
             </p>
-
-            {eduminCredits.total.disponibles === 0 && (
-              <div className="mt-3.5 flex items-center gap-2 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800/40 p-2.5 text-[11px] text-amber-800 dark:text-amber-300 font-medium">
-                <Sparkles className="size-4 text-amber-600 dark:text-amber-400 shrink-0" />
-                <span>¡Has canjeado todos tus créditos! Adquiere más para seguir aprendiendo.</span>
-              </div>
-            )}
           </div>
 
-          {eduminCredits.total.disponibles > 0 ? (
-            <Link
-              href={tieneDeudaVencida ? "/dashboard/pagos?bloqueado=deuda" : "/dashboard/canjear"}
-              className="mt-6 inline-flex h-11 w-full justify-center items-center gap-2 rounded-2xl bg-amber-600 hover:bg-amber-700 text-white px-4 text-xs font-bold transition shadow-sm shadow-amber-600/20"
-            >
-              <Sparkles className="size-4" /> Canjear mis créditos
-            </Link>
-          ) : (
-            <a
-              href={whatsappComprarCreditosUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="mt-6 inline-flex h-11 w-full justify-center items-center gap-2 rounded-2xl bg-amber-600 hover:bg-amber-700 text-white px-4 text-xs font-bold transition shadow-sm shadow-amber-600/20 cursor-pointer"
-            >
-              <ShoppingBag className="size-4" /> Comprar más créditos
-            </a>
-          )}
+          <div className="mt-6 space-y-3">
+            {eduminCredits.total.disponibles > 0 ? (
+              <div className="flex items-center gap-2 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800/40 px-4 py-2.5 text-xs text-amber-800 dark:text-amber-300 font-medium">
+                <Sparkles className="size-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                <span>Tienes créditos disponibles para canjear</span>
+              </div>
+            ) : (
+              <div className="flex items-center gap-2 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-800/40 px-4 py-2.5 text-xs text-amber-800 dark:text-amber-300 font-medium">
+                <Sparkles className="size-4 text-amber-600 dark:text-amber-400 shrink-0" />
+                <span>Adquiere más créditos y sigue aprendiendo</span>
+              </div>
+            )}
+
+            {eduminCredits.total.disponibles > 0 ? (
+              <Link
+                href={tieneDeudaVencida ? "/dashboard/pagos?bloqueado=deuda" : "/dashboard/canjear"}
+                className="inline-flex h-11 w-full justify-center items-center gap-2 rounded-2xl bg-amber-600 hover:bg-amber-700 text-white px-4 text-xs font-bold transition shadow-sm shadow-amber-600/20"
+              >
+                Canjear mis créditos <ArrowUpRight className="size-4" />
+              </Link>
+            ) : (
+              <a
+                href={whatsappComprarCreditosUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex h-11 w-full justify-center items-center gap-2 rounded-2xl bg-amber-600 hover:bg-amber-700 text-white px-4 text-xs font-bold transition shadow-sm shadow-amber-600/20 cursor-pointer"
+              >
+                Comprar más créditos <ArrowUpRight className="size-4" />
+              </a>
+            )}
+          </div>
         </article>
 
         {/* Widget 2: Estado Financiero (Esmeralda) */}
@@ -765,7 +771,11 @@ export default async function DashboardPage() {
               </div>
               <div className="flex justify-between items-center">
                 <span className="text-xs text-slate-500 dark:text-slate-400">Saldo pendiente</span>
-                <span className="text-sm font-bold tabular-nums text-slate-900 dark:text-white">S/ {saldoPendiente}</span>
+                <span className={`text-sm font-bold tabular-nums ${
+                  saldoPendiente > 0
+                    ? (tieneDeudaVencida ? 'text-red-600 dark:text-red-400' : 'text-amber-600 dark:text-amber-400')
+                    : 'text-emerald-600 dark:text-emerald-400'
+                }`}>S/ {saldoPendiente}</span>
               </div>
             </div>
           </div>
@@ -777,18 +787,18 @@ export default async function DashboardPage() {
                 <span>Sin pagos ni cronogramas registrados</span>
               </div>
             ) : tieneDeudaVencida ? (
-              <div className="flex items-center gap-2 bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300 px-4 py-2.5 rounded-xl text-xs font-bold border border-red-200 dark:border-red-800/50">
+              <div className="flex items-center gap-2 bg-red-50 dark:bg-red-950/40 text-red-700 dark:text-red-300 px-4 py-2.5 rounded-xl text-xs font-medium border border-red-200 dark:border-red-800/50">
                 <AlertCircle className="size-4 shrink-0 text-red-600 dark:text-red-400" />
-                <span>Cuota vencida ({estadoDeuda.primeraFechaVencida ? formatearFechaVisual(estadoDeuda.primeraFechaVencida) : 'Pendiente'}) - Acceso bloqueado</span>
+                <span>Cuota vencida: <strong>{estadoDeuda.primeraFechaVencida ? formatearFechaVisual(estadoDeuda.primeraFechaVencida) : 'Pendiente'}</strong> · Acceso bloqueado</span>
               </div>
             ) : deudaSaldada ? (
-              <div className="flex items-center gap-2 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 px-4 py-2.5 rounded-xl text-xs font-semibold border border-emerald-200 dark:border-emerald-800/50">
+              <div className="flex items-center gap-2 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 px-4 py-2.5 rounded-xl text-xs font-medium border border-emerald-200 dark:border-emerald-800/50">
                 <CheckCircle2 className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
-                <span>Deuda 100% cancelada · ¡Programa pagado!</span>
+                <span>Deuda 100% cancelada · Programa pagado</span>
               </div>
             ) : (
-              <div className="flex items-center gap-2.5 bg-amber-50 dark:bg-amber-950/40 text-amber-800 dark:text-amber-300 px-4 py-2.5 rounded-xl text-xs font-medium border border-amber-200 dark:border-amber-800/50">
-                <CalendarDays className="size-4 shrink-0 text-amber-600 dark:text-amber-400" />
+              <div className="flex items-center gap-2 bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 px-4 py-2.5 rounded-xl text-xs font-medium border border-emerald-200 dark:border-emerald-800/50">
+                <CalendarDays className="size-4 shrink-0 text-emerald-600 dark:text-emerald-400" />
                 <span>Próximo pago: <strong>{stringFechaPago}</strong></span>
               </div>
             )}
@@ -817,7 +827,7 @@ export default async function DashboardPage() {
                 </h3>
               </div>
               <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                Descarga tus diplomas generales, certificados modulares y acreditaciones oficiales con QR.
+                Descarga tus diplomas generales, certificados modulares, certificados de cursos y certificaciones adicionales con QR.
               </p>
             </div>
             <Link

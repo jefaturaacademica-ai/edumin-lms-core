@@ -9,7 +9,6 @@ import {
   Eye, 
   Printer, 
   X,
-  Award,
   Calendar,
   FileText,
   CreditCard,
@@ -339,11 +338,16 @@ export default function PagosEstudiantePage() {
             <div className="absolute right-0 top-0 translate-x-8 -translate-y-8 size-40 bg-indigo-500/10 rounded-full blur-3xl pointer-events-none" />
             
             <div className="relative flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-              <div className="space-y-1.5 max-w-2xl">
-                <h2 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
+              <div className="space-y-1.5 flex-1 min-w-0 max-w-2xl">
+                <div className="flex items-center gap-2">
+                  <span className="bg-indigo-600 text-white text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full flex items-center gap-1">
+                    <CheckCircle2 className="size-3" /> Cuenta al día
+                  </span>
+                </div>
+                <h2 className="text-xl sm:text-2xl font-bold text-white tracking-tight text-balance">
                   ¡Tu cuenta se encuentra al día y en orden!
                 </h2>
-                <p className="text-xs sm:text-sm text-slate-200 leading-relaxed font-medium">
+                <p className="text-xs sm:text-sm text-slate-200 leading-relaxed font-medium text-balance">
                   {estadoDeudaEstudiante?.proximaFechaPorVencer
                     ? `Has completado tus cuotas programadas puntualmente. Tu próxima cuota vence el ${formatearFechaVisual(estadoDeudaEstudiante.proximaFechaPorVencer)}. Recuerda mantener tus pagos al día para garantizar el acceso ininterrumpido a tus clases y certificaciones.`
                     : 'Has completado tus cuotas programadas puntualmente. Recuerda mantener tus pagos al día para garantizar el acceso ininterrumpido a tus clases y certificaciones.'}
@@ -370,25 +374,28 @@ export default function PagosEstudiantePage() {
               : 'bg-gradient-to-r from-emerald-950 via-teal-950 to-slate-950 border-emerald-500/30'
           }`}>
             <div className="relative flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-              <div className="space-y-1.5 max-w-2xl">
+              <div className="space-y-1.5 flex-1 min-w-0 max-w-2xl">
                 <div className="flex items-center gap-2">
-                  <span className="bg-emerald-500 text-white text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full flex items-center gap-1">
+                  <span className="bg-emerald-600 text-white text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full flex items-center gap-1">
                     <CheckCircle2 className="size-3" /> Deuda 100% cancelada
                   </span>
                 </div>
-                <h2 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
+                <h2 className="text-xl sm:text-2xl font-bold text-white tracking-tight text-balance">
                   ¡Felicitaciones! Has cancelado el 100% de tu programa
                 </h2>
-                <p className="text-xs sm:text-sm text-slate-200 leading-relaxed font-medium">
+                <p className="text-xs sm:text-sm text-slate-200 leading-relaxed font-medium text-balance">
                   No registras saldos pendientes. Tu constancia de no adeudo financiero está activa para la emisión de tus certificaciones oficiales.
                 </p>
               </div>
 
-              <div className="flex items-center gap-2">
-                <span className="bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 text-xs font-bold px-4 py-2.5 rounded-xl flex items-center gap-1.5">
-                  <Award className="size-4" /> Constancia de no adeudo activa
-                </span>
-              </div>
+              <button
+                type="button"
+                onClick={() => setPestanaActiva('historial')}
+                className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs px-4 py-2.5 rounded-xl transition shadow-md flex items-center gap-1.5 shrink-0 cursor-pointer"
+              >
+                <FileText className="w-4 h-4" />
+                Ver mis comprobantes
+              </button>
             </div>
           </div>
         )}
@@ -400,19 +407,19 @@ export default function PagosEstudiantePage() {
               : 'bg-gradient-to-r from-red-950 via-rose-950 to-slate-950 border-red-500/40'
           }`}>
             <div className="relative flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-              <div className="space-y-1.5 max-w-2xl">
+              <div className="space-y-1.5 flex-1 min-w-0 max-w-2xl">
                 <div className="flex items-center gap-2">
                   <span className="bg-red-600 text-white text-[10px] font-black uppercase px-2.5 py-0.5 rounded-full flex items-center gap-1">
                     <AlertCircle className="size-3" /> Acceso restringido por cuota vencida
                   </span>
                 </div>
-                <h2 className="text-xl sm:text-2xl font-bold text-white tracking-tight">
-                  Atención: Regulariza tu cuota pendiente para reactivar tu campus
+                <h2 className="text-xl sm:text-2xl font-bold text-white tracking-tight text-balance">
+                  ¡Atención! Regulariza tu cuota pendiente para reactivar tu aula virtual
                 </h2>
-                <p className="text-xs sm:text-sm text-slate-200 leading-relaxed font-medium">
+                <p className="text-xs sm:text-sm text-slate-200 leading-relaxed font-medium text-balance">
                   {estadoDeudaEstudiante?.primeraFechaVencida
-                    ? `Registras una cuota vencida (fecha de vencimiento: ${formatearFechaVisual(estadoDeudaEstudiante.primeraFechaVencida)}). El acceso a tus programas, clases y certificaciones está restringido. Regulariza tu pago vía WhatsApp o solicita una prórroga para rehabilitar tus accesos.`
-                    : 'Registras una cuota vencida. Regulariza tu pago vía WhatsApp o solicita una prórroga de pago con tu asesor financiero para reactivar tus accesos.'}
+                    ? `Registras una cuota vencida, con fecha de vencimiento el ${formatearFechaVisual(estadoDeudaEstudiante.primeraFechaVencida)}, por lo que el acceso a tus programas, clases y certificaciones está restringido. Regulariza tu pago vía WhatsApp o solicita una prórroga para rehabilitar tus accesos.`
+                    : 'Registras una cuota vencida, por lo que el acceso a tus programas, clases y certificaciones está restringido. Regulariza tu pago vía WhatsApp o solicita una prórroga para rehabilitar tus accesos.'}
                 </p>
               </div>
 
@@ -420,7 +427,7 @@ export default function PagosEstudiantePage() {
                 href="https://wa.me/51980694497?text=Hola%20EDUMIN,%20deseo%20regularizar%20mi%20pago%20vencido"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs px-4 py-2.5 rounded-xl transition shadow-lg flex items-center gap-1.5 shrink-0"
+                className="bg-red-600 hover:bg-red-500 text-white font-bold text-xs px-4 py-2.5 rounded-xl transition shadow-lg flex items-center gap-1.5 shrink-0 whitespace-nowrap"
               >
                 <PhoneCall className="w-4 h-4" />
                 Regularizar pago vía WhatsApp

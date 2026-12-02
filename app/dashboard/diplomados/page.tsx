@@ -875,12 +875,12 @@ export default function DiplomadosPage() {
                   </span>
                 )}
               </div>
-              <h3 className="text-xl font-bold">
+              <h3 className="text-xl font-bold text-balance">
                 {creditosDipDisponibles > 0 
                   ? `Tienes ${creditosDipDisponibles} ${creditosDipDisponibles === 1 ? 'diplomado disponible' : 'diplomados disponibles'} para canjear`
                   : '¿Deseas adquirir más diplomados de alta especialización?'}
               </h3>
-              <p className="text-xs text-slate-300">
+              <p className="text-xs text-slate-300 text-balance">
                 {creditosDipDisponibles > 0
                   ? 'Explora el catálogo oficial de diplomados de alta especialización y elige tu próximo programa sin costo adicional.'
                   : 'Amplía tu paquete adquiriendo nuevos créditos de diplomados de alta especialización para potenciar tu perfil profesional.'}
