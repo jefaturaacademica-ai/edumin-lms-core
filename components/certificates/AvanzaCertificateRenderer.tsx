@@ -244,28 +244,26 @@ export function formatearNombreSegunEstilo(
     return limpio.toUpperCase();
   }
 
-  // Si no es mayúsculas, asegurar el estándar institucional: primera letra de cada palabra en mayúscula
-  const capitalizado = capitalizarPalabras(limpio);
-
+  // Si no es mayúsculas, respetar exactamente el case guardado en Supabase
   if (formato === 'nombres-apellidos') {
-    if (capitalizado.includes(',')) {
-      const [apellidos, nombres] = capitalizado.split(',').map(s => s.trim());
-      return nombres ? `${nombres} ${apellidos}` : capitalizado;
+    if (limpio.includes(',')) {
+      const [apellidos, nombres] = limpio.split(',').map(s => s.trim());
+      return nombres ? `${nombres} ${apellidos}` : limpio;
     }
-    return capitalizado;
+    return limpio;
   }
 
   // 'apellidos-nombres':
-  if (capitalizado.includes(',')) {
-    return capitalizado;
+  if (limpio.includes(',')) {
+    return limpio;
   }
-  const partes = capitalizado.split(/\s+/);
+  const partes = limpio.split(/\s+/);
   if (partes.length >= 3) {
     const apellidos = partes.slice(-2).join(' ');
     const nombres = partes.slice(0, -2).join(' ');
     return `${apellidos}, ${nombres}`;
   }
-  return capitalizado;
+  return limpio;
 }
 
 /**
