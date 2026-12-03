@@ -78,6 +78,15 @@ function ControlPasoNumero({
   const valorRef = useRef(valor);
   valorRef.current = valor;
 
+  const [textoInput, setTextoInput] = useState<string>(String(Number(valor.toFixed(precision))));
+  const [estaEditando, setEstaEditando] = useState(false);
+
+  useEffect(() => {
+    if (!estaEditando) {
+      setTextoInput(String(Number(valor.toFixed(precision))));
+    }
+  }, [valor, precision, estaEditando]);
+
   const timerRef = useRef<NodeJS.Timeout | null>(null);
   const intervalRef = useRef<NodeJS.Timeout | null>(null);
 
@@ -132,10 +141,27 @@ function ControlPasoNumero({
       <div className="flex items-center px-1">
         <input
           type="number"
-          value={Number(valor.toFixed(precision))}
+          value={estaEditando ? textoInput : Number(valor.toFixed(precision))}
           step={precision >= 2 ? 0.01 : paso}
           min={min}
           max={max}
+          onFocus={() => {
+            setEstaEditando(true);
+            setTextoInput(String(Number(valor.toFixed(precision))));
+          }}
+          onBlur={() => {
+            setEstaEditando(false);
+            const val = parseFloat(textoInput);
+            if (!isNaN(val)) {
+              let v = Number(val.toFixed(precision));
+              if (min !== undefined && v < min) v = min;
+              if (max !== undefined && v > max) v = max;
+              alCambiar(v);
+              setTextoInput(String(v));
+            } else {
+              setTextoInput(String(Number(valor.toFixed(precision))));
+            }
+          }}
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
               e.preventDefault();
@@ -143,12 +169,14 @@ function ControlPasoNumero({
             }
           }}
           onChange={(e) => {
-            const val = parseFloat(e.target.value);
+            const raw = e.target.value;
+            setTextoInput(raw);
+            const val = parseFloat(raw);
             if (!isNaN(val)) {
-              let v = Number(val.toFixed(precision));
-              if (min !== undefined && v < min) v = min;
-              if (max !== undefined && v > max) v = max;
-              alCambiar(v);
+              const v = Number(val.toFixed(precision));
+              if ((min === undefined || v >= min) && (max === undefined || v <= max)) {
+                alCambiar(v);
+              }
             }
           }}
           className={' ' + ancho + ' text-center text-xs font-bold bg-transparent border-0 focus:outline-none text-slate-900 dark:text-white [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none'}
@@ -237,6 +265,9 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
   const [solicitudSeleccionada, setSolicitudSeleccionada] = useState<any>(null);
   const [codigoQrGen, setCodigoQrGen] = useState('EDM-2026-CIP-9843');
   const [archivoPdf, setArchivoPdf] = useState<File | null>(null);
+  const [modoAprobacionCip, setModoAprobacionCip] = useState<'PLANTILLA' | 'PDF'>('PLANTILLA');
+  const [modeloAprobacionId, setModeloAprobacionId] = useState<string>('');
+  const [enviandoAprobacionCip, setEnviandoAprobacionCip] = useState(false);
 
   // Modal para registro directo de certificación externa (sin requerir solicitud de alumno)
   const [mostrarModalRegistroExterno, setMostrarModalRegistroExterno] = useState(false);
@@ -259,6 +290,7 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
   const [editorFirmas, setEditorFirmas] = useState<string[]>(['Director Académico', 'Coordinador General']);
   const [editorIncluyeQr, setEditorIncluyeQr] = useState(true);
   const [editorImagenFondo, setEditorImagenFondo] = useState<string | null>(null);
+  const [avisoFondo, setAvisoFondo] = useState<string | null>(null);
   const [editorAlcance, setEditorAlcance] = useState<'SUPERPLANTILLA_GLOBAL' | 'PRODUCTO_ESPECIFICO'>('SUPERPLANTILLA_GLOBAL');
   const [editorRecursoEspecifico, setEditorRecursoEspecifico] = useState<string>('');
   const [modeloSeleccionadoId, setModeloSeleccionadoId] = useState<string | null>(null);
@@ -273,6 +305,25 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
   const [programaSimuladoPrueba, setProgramaSimuladoPrueba] = useState('');
   const [moduloSimuladoPrueba, setModuloSimuladoPrueba] = useState('Módulo 01: Legislación Minera y Marco Legal del Sector');
   const [estadoSnapshotInicial, setEstadoSnapshotInicial] = useState<string>('');
+
+  // Sincronizar módulo de prueba en inglés cuando el editor está en modo MIAMI (y en español cuando está en MODULAR)
+  useEffect(() => {
+    if (editorTipo !== 'MIAMI' && editorTipo !== 'MODULAR') return;
+    if (!Array.isArray(catalogoDiplomados) || catalogoDiplomados.length === 0) return;
+    const dipPrueba = catalogoDiplomados.find((d: any) =>
+      (d.titulo || d.nombre) === (programaSimuladoPrueba || editorRecursoEspecifico)
+    ) || catalogoDiplomados[0];
+    const mods = Array.isArray(dipPrueba?.modulos) ? dipPrueba.modulos : [];
+    if (mods.length === 0) return;
+    const opcionesValidas = mods.map((m: any, idx: number) =>
+      editorTipo === 'MIAMI'
+        ? (m.nombre_en || m.nombre || m.titulo || `Module ${idx + 1}`)
+        : (m.nombre || m.titulo || `MÓDULO ${(idx + 1).toString().padStart(2, '0')}`)
+    );
+    if (!opcionesValidas.includes(moduloSimuladoPrueba)) {
+      setModuloSimuladoPrueba(opcionesValidas[0]);
+    }
+  }, [editorTipo, programaSimuladoPrueba, editorRecursoEspecifico, catalogoDiplomados, moduloSimuladoPrueba]);
 
   // Sistema de coordenadas y posicionamiento milimétrico A4
   const [editorDisenoCoordenadas, setEditorDisenoCoordenadas] = useState<DisenoCoordenadas>(DISENO_DEFAULT_HORIZONTAL);
@@ -1188,11 +1239,16 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
     }
     setProgramaSimuladoEnModal(progInicial);
 
-    if (modelo.tipo === 'MODULAR') {
+    if (modelo.tipo === 'MODULAR' || modelo.tipo === 'MIAMI') {
       const dip = catalogoDiplomados.find(d => (d.titulo || d.nombre) === progInicial) || catalogoDiplomados[0];
       const primerMod = dip?.modulos?.[0];
-      const modNombre = primerMod ? (primerMod.nombre || primerMod.titulo || 'MÓDULO 01: LEGISLACIÓN MINERA Y MARCO LEGAL DEL SECTOR') : 'MÓDULO 01: LEGISLACIÓN MINERA Y MARCO LEGAL DEL SECTOR';
-      setModuloSimuladoEnModal(modNombre.toUpperCase());
+      if (modelo.tipo === 'MIAMI') {
+        const modNombreEn = primerMod ? (primerMod.nombre_en || primerMod.nombre || primerMod.titulo || 'Mining Legislation and Sectoral Legal Framework') : 'Mining Legislation and Sectoral Legal Framework';
+        setModuloSimuladoEnModal(modNombreEn);
+      } else {
+        const modNombre = primerMod ? (primerMod.nombre || primerMod.titulo || 'MÓDULO 01: LEGISLACIÓN MINERA Y MARCO LEGAL DEL SECTOR') : 'MÓDULO 01: LEGISLACIÓN MINERA Y MARCO LEGAL DEL SECTOR';
+        setModuloSimuladoEnModal(modNombre.toUpperCase());
+      }
     }
   };
 
@@ -1408,8 +1464,8 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
     const previewUrl = URL.createObjectURL(file);
     setEditorImagenFondo(previewUrl);
     setArchivoFondoPendiente(file);
-    setMensajeExito('Fondo cargado en vista previa inmediata. Se optimizará y guardará en Supabase al guardar el modelo.');
-    setTimeout(() => setMensajeExito(null), 4500);
+    setAvisoFondo('Fondo cargado en vista previa. Se guardará al guardar el modelo.');
+    setTimeout(() => setAvisoFondo(null), 4500);
     e.target.value = '';
   };
 
@@ -1449,24 +1505,61 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
     e.preventDefault();
     if (!solicitudSeleccionada) return;
 
+    setEnviandoAprobacionCip(true);
     try {
-      await fetch('/api/admin/certificaciones', {
+      let archivoPdfUrl: string | null = null;
+      if (modoAprobacionCip === 'PDF') {
+        if (!archivoPdf) {
+          alert('Por favor adjunta el archivo PDF validado.');
+          setEnviandoAprobacionCip(false);
+          return;
+        }
+        const formData = new FormData();
+        formData.append('file', archivoPdf, archivoPdf.name);
+        formData.append('modeloId', `convenio_${solicitudSeleccionada.dni || 'doc'}`);
+        const upRes = await fetch('/api/admin/certificaciones/upload-fondo', {
+          method: 'POST',
+          body: formData
+        });
+        const upData = await upRes.json();
+        if (!upRes.ok || !upData.url) {
+          throw new Error(upData.error || 'Error al subir el PDF.');
+        }
+        archivoPdfUrl = upData.url;
+      }
+
+      const res = await fetch('/api/admin/certificaciones', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          accion: 'APROBAR_CONVENIO',
           id: solicitudSeleccionada.id,
           dni: solicitudSeleccionada.dni,
-          codigoQr: codigoQrGen
+          tipo: solicitudSeleccionada.tipoRaw,
+          programa: solicitudSeleccionada.programa,
+          codigoQr: codigoQrGen,
+          modo: modoAprobacionCip,
+          archivo_pdf_url: archivoPdfUrl,
+          modelo_id: modeloAprobacionId || undefined
         })
       });
-    } catch (err) {
-      console.error(err);
-    }
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.error || 'Error al emitir la certificación.');
+      }
 
-    setSolicitudesCip(prev => prev.map(s => s.id === solicitudSeleccionada.id ? { ...s, estado: 'Emitido' } : s));
-    setSolicitudSeleccionada(null);
-    setMensajeExito(`¡Certificación asignada exitosamente con código ${codigoQrGen}!`);
-    setTimeout(() => setMensajeExito(null), 4000);
+      setSolicitudesCip(prev => prev.map(s => s.id === solicitudSeleccionada.id ? { ...s, estado: 'Emitido', codigo: data.codigo || codigoQrGen } : s));
+      setSolicitudSeleccionada(null);
+      setArchivoPdf(null);
+      setMensajeExito(`¡Certificación asignada exitosamente con código ${data.codigo || codigoQrGen}!`);
+      setTimeout(() => setMensajeExito(null), 4000);
+      cargarDatosIniciales();
+    } catch (err: any) {
+      console.error(err);
+      alert(err.message || 'No se pudo aprobar la certificación.');
+    } finally {
+      setEnviandoAprobacionCip(false);
+    }
   };
 
   const copiarEnlaceVerificacion = (codigo: string) => {
@@ -1503,13 +1596,6 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
               </h1>
             </div>
           </div>
-
-          {mensajeExito && (
-            <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 px-5 py-3 rounded-2xl flex items-center gap-3 shadow-sm">
-              <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
-              <span className="text-xs font-bold">{mensajeExito}</span>
-            </div>
-          )}
 
           {/* Navegación por pestañas principales (Editor abre desde Modelos) */}
           {activeTab !== 'editor' && (
@@ -1973,7 +2059,18 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                                   ? (catalogoCursos[0]?.titulo || 'GESTIÓN DE SEGURIDAD MINERA')
                                   : (catalogoDiplomados[0]?.titulo || 'SEGURIDAD Y SALUD OCUPACIONAL EN MINERÍA'))
                           }
-                          modulo={modelo.tipo === 'MODULAR' ? 'Módulo 01: Legislación Minera y Marco Legal' : undefined}
+                          modulo={(() => {
+                            if (modelo.tipo !== 'MODULAR' && modelo.tipo !== 'MIAMI') return undefined;
+                            const progCard = modelo.recursoAsignadoNombre && modelo.asignacionAlcance === 'PRODUCTO_ESPECIFICO'
+                              ? modelo.recursoAsignadoNombre
+                              : (catalogoDiplomados[0]?.titulo || 'SEGURIDAD Y SALUD OCUPACIONAL EN MINERÍA');
+                            const dipCard = catalogoDiplomados.find(d => (d.titulo || d.nombre) === progCard) || catalogoDiplomados[0];
+                            const mod0 = dipCard?.modulos?.[0];
+                            if (modelo.tipo === 'MIAMI') {
+                              return mod0?.nombre_en || mod0?.nombre || 'Mining Legislation and Sectoral Legal Framework';
+                            }
+                            return mod0?.nombre || 'Módulo 01: Legislación Minera y Marco Legal';
+                          })()}
                           horas={modelo.horas || (modelo.tipo === 'MODULAR' ? '108 horas académicas' : '325 horas académicas y 13 créditos')}
                           codigo="EDM-2026-A4"
                           fecha="2026-10-20"
@@ -2105,27 +2202,6 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
           {/* TAB DE EDICIÓN VISUAL (CANVAS A4 CON FONDO, ORIENTACIÓN Y ASIGNACIÓN) */}
           {activeTab === 'editor' && (
             <div className="space-y-6">
-              
-              <div className="flex items-center justify-between gap-4 bg-white dark:bg-slate-900 px-5 py-3.5 rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm">
-                <div className="flex items-center gap-3 min-w-0">
-                  <button
-                    type="button"
-                    onClick={() => salirDelEditorConConfirmacion(() => setActiveTab('modelos'))}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 transition cursor-pointer shrink-0"
-                    title="Volver a la galería de modelos"
-                  >
-                    <ArrowLeft className="w-4 h-4" />
-                    <span>Volver</span>
-                  </button>
-
-                  <div className="h-4 w-px bg-slate-200 dark:bg-slate-700 hidden sm:block" />
-
-                  <h3 className="text-sm sm:text-base font-bold text-slate-900 dark:text-white truncate">
-                    {modeloSeleccionadoId ? `Editando: ${editorNombre}` : 'Diseñar nuevo modelo de certificado A4'}
-                  </h3>
-                </div>
-              </div>
-
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
                 
                 {/* Panel de Configuración Lateral (Scroll independiente) */}
@@ -2136,11 +2212,22 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                       e.preventDefault();
                     }
                   }}
-                  className="lg:col-span-5 space-y-4 bg-white dark:bg-slate-900 p-5 sm:p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm lg:max-h-[calc(100vh-9.5rem)] lg:overflow-y-auto"
+                  className="lg:col-span-5 space-y-4 bg-white dark:bg-slate-900 p-5 sm:p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm lg:max-h-[calc(100vh-8.5rem)] lg:overflow-y-auto"
                 >
-                  <h4 className="text-xs font-black uppercase tracking-wider text-slate-400 mb-2 flex items-center gap-1.5">
-                    <Settings className="w-3.5 h-3.5" /> Configuración y asignación
-                  </h4>
+                  <div className="flex items-center justify-between gap-2 mb-2">
+                    <h4 className="text-xs font-black uppercase tracking-wider text-slate-400 flex items-center gap-1.5">
+                      <Settings className="w-3.5 h-3.5" /> Configuración y asignación
+                    </h4>
+                    <button
+                      type="button"
+                      onClick={() => salirDelEditorConConfirmacion(() => setActiveTab('modelos'))}
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 transition cursor-pointer shrink-0"
+                      title="Volver a la galería de modelos"
+                    >
+                      <ArrowLeft className="w-3.5 h-3.5" />
+                      <span>Volver</span>
+                    </button>
+                  </div>
 
                   {/* Nombre del modelo */}
                   <div>
@@ -2175,7 +2262,7 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                             : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400'
                         }`}
                       >
-                        <span>A4 Horizontal (Landscape)</span>
+                        <span>A4 horizontal</span>
                       </button>
                       <button
                         type="button"
@@ -2189,7 +2276,7 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                             : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400'
                         }`}
                       >
-                        <span>A4 Vertical (Portrait)</span>
+                        <span>A4 vertical</span>
                       </button>
                     </div>
                   </div>
@@ -2311,6 +2398,7 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                           onClick={() => {
                             setEditorImagenFondo(null);
                             setArchivoFondoPendiente(null);
+                            setAvisoFondo(null);
                           }}
                           className="p-2 text-red-500 hover:bg-red-50 dark:hover:bg-red-950/50 rounded-xl transition text-xs font-bold border border-red-200 dark:border-red-900/60 cursor-pointer"
                           title="Volver a lienzo en blanco"
@@ -2319,6 +2407,11 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                         </button>
                       )}
                     </div>
+                    {avisoFondo && (
+                      <p className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+                        {avisoFondo}
+                      </p>
+                    )}
                   </div>
 
                   {/* Panel de Posicionamiento y formato de variables */}
@@ -2704,6 +2797,7 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                                   <option value="apellidos-nombres">Apellidos, Nombres (Ej: Quispe Ramos, Juan Carlos)</option>
                                   <option value="nombres-apellidos">Nombres y Apellidos (Ej: Juan Carlos Quispe Ramos)</option>
                                   <option value="mayusculas">MAYÚSCULAS COMPLETAS (Ej: QUISPE RAMOS, JUAN CARLOS)</option>
+                                  <option value="nombres-apellidos-mayusculas">Nombres y apellidos en mayúsculas (Ej: JUAN CARLOS QUISPE RAMOS)</option>
                                 </select>
                               </div>
 
@@ -2945,6 +3039,7 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                                   <option value="larga">Completa (Ej: 20 de octubre de 2026)</option>
                                   <option value="corta">Corta Numérica (Ej: 20/10/2026)</option>
                                   <option value="mes-ano">Solo Mes y Año (Ej: Octubre de 2026)</option>
+                                  <option value="mes-ano-en">Mes en inglés y año (Ej: December, 2026)</option>
                                 </select>
                               </div>
 
@@ -3027,37 +3122,39 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                     })()}
                   </div>
 
-                  <div className="pt-2 flex flex-wrap items-center justify-end gap-2">
+                  <div className="pt-2 flex items-center justify-between gap-2">
                     <button
                       type="button"
                       onClick={() => salirDelEditorConConfirmacion(() => setActiveTab('modelos'))}
-                      className="px-3.5 py-2.5 rounded-xl font-bold text-xs border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+                      className="px-3 py-2.5 rounded-xl font-bold text-xs border border-slate-300 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer whitespace-nowrap"
                     >
-                      Descartar cambios
+                      Descartar
                     </button>
-                    <button
-                      type="button"
-                      disabled={subiendoFondo || !editorNombre.trim()}
-                      onClick={() => guardarModeloEnGaleria(undefined, true)}
-                      className="px-4 py-2.5 rounded-xl font-bold text-xs border border-indigo-200 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 transition flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
-                      title="Guarda los cambios actuales sin salir del editor"
-                    >
-                      {subiendoFondo ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
-                      <span>Guardar progreso</span>
-                    </button>
-                    <button
-                      type="submit"
-                      disabled={subiendoFondo}
-                      className="bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2.5 rounded-xl font-bold text-xs shadow-md transition flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
-                    >
-                      {subiendoFondo ? <Loader2 className="w-4 h-4 animate-spin" /> : <BookmarkCheck className="w-4 h-4" />}
-                      <span>{subiendoFondo ? 'Optimizando y guardando...' : (modeloSeleccionadoId ? 'Guardar cambios' : 'Guardar en galería')}</span>
-                    </button>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        disabled={subiendoFondo || !editorNombre.trim()}
+                        onClick={() => guardarModeloEnGaleria(undefined, true)}
+                        className="px-3.5 py-2.5 rounded-xl font-bold text-xs border border-indigo-200 dark:border-indigo-800 bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100 dark:hover:bg-indigo-900/60 transition flex items-center gap-1.5 cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                        title="Guarda los cambios actuales sin salir del editor"
+                      >
+                        {subiendoFondo ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Save className="w-3.5 h-3.5" />}
+                        <span>Guardar progreso</span>
+                      </button>
+                      <button
+                        type="submit"
+                        disabled={subiendoFondo}
+                        className="bg-indigo-600 hover:bg-indigo-700 text-white px-4 py-2.5 rounded-xl font-bold text-xs shadow-md transition flex items-center gap-1.5 cursor-pointer disabled:opacity-60 whitespace-nowrap"
+                      >
+                        {subiendoFondo ? <Loader2 className="w-4 h-4 animate-spin" /> : <BookmarkCheck className="w-4 h-4" />}
+                        <span>{subiendoFondo ? 'Guardando...' : (modeloSeleccionadoId ? 'Guardar cambios' : 'Guardar en galería')}</span>
+                      </button>
+                    </div>
                   </div>
                 </form>
 
                 {/* Columna de Previsualización A4 Independiente (Scroll propio y máxima altura para el lienzo) */}
-                <div className="lg:col-span-7 lg:h-[calc(100vh-9.5rem)] flex flex-col">
+                <div className="lg:col-span-7 lg:h-[calc(100vh-8.5rem)] flex flex-col">
                   <div className="bg-slate-950 p-4 sm:p-5 rounded-3xl flex flex-col border border-slate-800 shadow-xl h-full overflow-hidden">
                     <div className="w-full flex flex-wrap items-center justify-between gap-2 mb-3 shrink-0">
                       <div>
@@ -3100,12 +3197,18 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                                   ? (catalogoTalleres[0]?.titulo || 'PRIMEROS AUXILIOS Y EMERGENCIAS MINERAS')
                                   : (catalogoDiplomados[0]?.titulo || 'SEGURIDAD Y SALUD OCUPACIONAL EN MINERÍA'))
                           );
+                          const dipParaPdf = catalogoDiplomados.find((d: any) => (d.titulo || d.nombre) === programaParaPdf) || catalogoDiplomados[0];
+                          const modulosEnPdf = editorTipo === 'MIAMI' && Array.isArray(dipParaPdf?.modulos)
+                            ? dipParaPdf.modulos.slice(0, 3).map((m: any) => m.nombre_en || m.nombre || m.titulo).filter(Boolean)
+                            : undefined;
+
                           await descargarCertificadoA4Pdf({
                             tipo: editorTipo,
                             orientacion: editorOrientacion,
                             estudiante: nombreSimuladoPrueba || 'Quispe Ramos, Juan Carlos',
                             programa: programaParaPdf,
-                            modulo: editorTipo === 'MODULAR' ? moduloSimuladoPrueba : undefined,
+                            modulo: (editorTipo === 'MODULAR' || editorTipo === 'MIAMI') ? moduloSimuladoPrueba : undefined,
+                            modulosEn: modulosEnPdf && modulosEnPdf.length > 0 ? modulosEnPdf : (editorTipo === 'MIAMI' ? [moduloSimuladoPrueba] : undefined),
                             horas: (() => {
                               const itm = catalogoDiplomados.find(d => (d.titulo || d.nombre) === programaParaPdf) ||
                                 catalogoCursos.find(c => c.titulo === programaParaPdf) ||
@@ -3267,8 +3370,8 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                       </select>
                     </div>
 
-                    {/* Si es modular, selector dinámico según el diplomado de prueba elegido */}
-                    {editorTipo === 'MODULAR' && (
+                    {/* Si es modular o Miami, selector dinámico según el diplomado de prueba elegido */}
+                    {(editorTipo === 'MODULAR' || editorTipo === 'MIAMI') && (
                       <div>
                         <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1">
                           Módulo de prueba del diplomado:
@@ -3288,7 +3391,9 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                                   className="w-full px-3 py-1.5 bg-slate-950 border border-indigo-500/50 rounded-xl text-xs font-bold text-white focus:ring-2 focus:ring-indigo-500 cursor-pointer"
                                 >
                                   {modsDip.map((m: any, mIdx: number) => {
-                                    const mNombre = m.nombre || m.titulo || `MÓDULO ${(mIdx + 1).toString().padStart(2, '0')}`;
+                                    const mNombre = (editorTipo === 'MIAMI' && m.nombre_en)
+                                      ? m.nombre_en
+                                      : (m.nombre || m.titulo || `MÓDULO ${(mIdx + 1).toString().padStart(2, '0')}`);
                                     return (
                                       <option key={mIdx} value={mNombre}>
                                         {mNombre}
@@ -3425,7 +3530,7 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                               orientacion={editorOrientacion}
                               estudiante={nombreSimuladoPrueba || 'Quispe Ramos, Juan Carlos'}
                               programa={programaParaLienzo}
-                              modulo={editorTipo === 'MODULAR' ? moduloSimuladoPrueba : undefined}
+                              modulo={(editorTipo === 'MODULAR' || editorTipo === 'MIAMI') ? moduloSimuladoPrueba : undefined}
                               horas={horasDin}
                               creditos={credsDin}
                               fecha={new Date().toISOString().split('T')[0]}
@@ -3616,6 +3721,25 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
       </main>
     </div>
 
+      {/* Toast flotante global (sin desplazar el título ni las pestañas) */}
+      {mensajeExito && (
+        <div
+          role="status"
+          className="fixed bottom-5 right-5 z-[9998] max-w-md bg-emerald-600 text-white px-4 py-3 rounded-2xl shadow-2xl border border-emerald-500/40 flex items-center gap-3 animate-fadeInUp"
+        >
+          <CheckCircle2 className="w-4 h-4 text-white shrink-0" />
+          <span className="text-xs font-bold leading-snug">{mensajeExito}</span>
+          <button
+            type="button"
+            onClick={() => setMensajeExito(null)}
+            aria-label="Cerrar aviso"
+            className="p-1 rounded-lg hover:bg-white/15 text-white transition cursor-pointer shrink-0 ml-1"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
       {/* MODAL: CAMBIAR MODELO DE CERTIFICADO ASIGNADO */}
       {certificadoParaCambiarModelo && (
         <div 
@@ -3757,14 +3881,9 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
             <div className="px-5 py-3.5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-slate-50 dark:bg-slate-800/50">
               <div className="flex items-center gap-2">
                 <LayoutTemplate className="w-5 h-5 text-indigo-600" />
-                <div>
-                  <h3 className="text-sm font-bold text-slate-900 dark:text-white">
-                    Previsualización dinámica del modelo ({modeloParaPrevisualizar.orientacion === 'vertical' ? 'A4 Vertical' : 'A4 Horizontal'})
-                  </h3>
-                  <p className="text-[11px] text-slate-500">
-                    {modeloParaPrevisualizar.nombre}
-                  </p>
-                </div>
+                <h3 className="text-sm font-bold text-slate-900 dark:text-white">
+                  Previsualización dinámica del modelo
+                </h3>
               </div>
               <button 
                 onClick={() => setModeloParaPrevisualizar(null)} 
@@ -3845,9 +3964,10 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                 </select>
               </div>
 
-              {modeloParaPrevisualizar.tipo === 'MODULAR' && (() => {
+              {(modeloParaPrevisualizar.tipo === 'MODULAR' || modeloParaPrevisualizar.tipo === 'MIAMI') && (() => {
                 const dipSel = catalogoDiplomados.find(d => (d.titulo || d.nombre) === programaSimuladoEnModal) || catalogoDiplomados[0];
                 const modsDip = dipSel?.modulos || [];
+                const esMiamiModal = modeloParaPrevisualizar.tipo === 'MIAMI';
                 return (
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <label className="text-xs font-bold text-indigo-900 dark:text-indigo-300 flex items-center gap-1.5 shrink-0">
@@ -3857,11 +3977,13 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                     <select
                       value={moduloSimuladoEnModal}
                       onChange={(e) => setModuloSimuladoEnModal(e.target.value)}
-                      className="px-3 py-1.5 bg-white dark:bg-slate-800 border border-indigo-200 dark:border-indigo-800 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-200 max-w-sm truncate uppercase"
+                      className="px-3 py-1.5 bg-white dark:bg-slate-800 border border-indigo-200 dark:border-indigo-800 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-200 max-w-sm truncate"
                     >
                       {modsDip.length > 0 ? (
                         modsDip.map((m: any, mIdx: number) => {
-                          const mNombre = String(m.nombre || m.titulo || `MÓDULO ${(mIdx + 1).toString().padStart(2, '0')}`).toUpperCase();
+                          const mNombre = esMiamiModal
+                            ? String(m.nombre_en || m.nombre || m.titulo || `Module ${mIdx + 1}`)
+                            : String(m.nombre || m.titulo || `MÓDULO ${(mIdx + 1).toString().padStart(2, '0')}`).toUpperCase();
                           return (
                             <option key={mIdx} value={mNombre}>
                               {mNombre}
@@ -3900,7 +4022,7 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                       orientacion={modeloParaPrevisualizar.orientacion || 'horizontal'}
                       estudiante="QUISPE RAMOS, JUAN CARLOS"
                       programa={programaSimuladoEnModal}
-                      modulo={modeloParaPrevisualizar.tipo === 'MODULAR' ? moduloSimuladoEnModal : undefined}
+                      modulo={(modeloParaPrevisualizar.tipo === 'MODULAR' || modeloParaPrevisualizar.tipo === 'MIAMI') ? moduloSimuladoEnModal : undefined}
                       horas={resolverHorasSimuladasModal(modeloParaPrevisualizar, programaSimuladoEnModal, moduloSimuladoEnModal)}
                       fecha={new Date().toISOString().split('T')[0]}
                       codigo="HNYNXT2"
@@ -3914,11 +4036,7 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
             </div>
 
             {/* Footer con Acciones */}
-            <div className="p-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 flex flex-wrap items-center justify-between gap-3">
-              <span className="text-xs text-slate-500 tabular-nums">
-                {modeloParaPrevisualizar.asignacionAlcance === 'SUPERPLANTILLA_GLOBAL' ? 'Superplantilla global' : 'Asignación específica'} • {modeloParaPrevisualizar.orientacion === 'vertical' ? 'A4 Vertical (Portrait)' : 'A4 Horizontal (Landscape)'}
-              </span>
-
+            <div className="p-4 border-t border-slate-100 dark:border-slate-800 bg-slate-50 dark:bg-slate-800/50 flex flex-wrap items-center justify-end gap-3">
               <div className="flex items-center gap-2">
                 <button
                   type="button"
@@ -3926,12 +4044,18 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                   onClick={async () => {
                     try {
                       setDescargandoPdf(true);
+                      const dipModalPdf = catalogoDiplomados.find(d => (d.titulo || d.nombre) === programaSimuladoEnModal) || catalogoDiplomados[0];
+                      const modulosEnModalPdf = modeloParaPrevisualizar.tipo === 'MIAMI' && Array.isArray(dipModalPdf?.modulos)
+                        ? dipModalPdf.modulos.slice(0, 3).map((m: any) => m.nombre_en || m.nombre || m.titulo).filter(Boolean)
+                        : undefined;
+
                       await descargarCertificadoA4Pdf({
                         tipo: modeloParaPrevisualizar.tipo,
                         orientacion: modeloParaPrevisualizar.orientacion || 'horizontal',
                         estudiante: 'QUISPE RAMOS, JUAN CARLOS',
                         programa: programaSimuladoEnModal,
-                        modulo: modeloParaPrevisualizar.tipo === 'MODULAR' ? moduloSimuladoEnModal : undefined,
+                        modulo: (modeloParaPrevisualizar.tipo === 'MODULAR' || modeloParaPrevisualizar.tipo === 'MIAMI') ? moduloSimuladoEnModal : undefined,
+                        modulosEn: modulosEnModalPdf && modulosEnModalPdf.length > 0 ? modulosEnModalPdf : (modeloParaPrevisualizar.tipo === 'MIAMI' ? [moduloSimuladoEnModal] : undefined),
                         horas: resolverHorasSimuladasModal(modeloParaPrevisualizar, programaSimuladoEnModal, moduloSimuladoEnModal),
                         fecha: new Date().toISOString().split('T')[0],
                         codigo: 'HNYNXT2',
@@ -4477,6 +4601,7 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                         estudiante: certificadoParaVer.estudiante,
                         programa: certificadoParaVer.programa,
                         modulo: certificadoParaVer.modulo,
+                        modulosEn: Array.isArray(snapshot.modulos_en) ? snapshot.modulos_en : undefined,
                         horas: certificadoParaVer.horas,
                         fecha: certificadoParaVer.fecha,
                         codigo: certificadoParaVer.codigo,
@@ -4560,30 +4685,87 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
 
               <div>
                 <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5">
-                  Adjuntar archivo PDF validado
+                  Modo de emisión
                 </label>
-                <input 
-                  type="file" 
-                  accept=".pdf"
-                  required
-                  onChange={(e) => e.target.files && setArchivoPdf(e.target.files[0])}
-                  className="w-full text-xs text-slate-500 border border-slate-200 dark:border-slate-700 rounded-xl p-2 bg-slate-50 dark:bg-slate-800"
-                />
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setModoAprobacionCip('PLANTILLA')}
+                    className={`py-2 px-3 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                      modoAprobacionCip === 'PLANTILLA'
+                        ? 'bg-indigo-50 dark:bg-indigo-950/60 border-indigo-600 text-indigo-700 dark:text-indigo-300'
+                        : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400'
+                    }`}
+                  >
+                    Plantilla del LMS
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setModoAprobacionCip('PDF')}
+                    className={`py-2 px-3 rounded-xl text-xs font-bold border transition cursor-pointer ${
+                      modoAprobacionCip === 'PDF'
+                        ? 'bg-indigo-50 dark:bg-indigo-950/60 border-indigo-600 text-indigo-700 dark:text-indigo-300'
+                        : 'bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-400'
+                    }`}
+                  >
+                    Subir archivo PDF
+                  </button>
+                </div>
               </div>
+
+              {modoAprobacionCip === 'PLANTILLA' ? (
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5">
+                    Plantilla a utilizar
+                  </label>
+                  <select
+                    value={modeloAprobacionId}
+                    onChange={(e) => setModeloAprobacionId(e.target.value)}
+                    className="w-full px-3.5 py-2.5 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold bg-slate-50 dark:bg-slate-800 focus:ring-2 focus:ring-indigo-600"
+                  >
+                    <option value="">Plantilla predeterminada ({solicitudSeleccionada.tipoRaw || 'CIP/MIAMI'})</option>
+                    {modelosCertificados
+                      .filter(m => !solicitudSeleccionada.tipoRaw || String(m.tipo).toUpperCase() === solicitudSeleccionada.tipoRaw)
+                      .map(m => (
+                        <option key={m.id} value={m.id}>{m.nombre}</option>
+                      ))}
+                  </select>
+                  <p className="text-[11px] text-slate-500 mt-1.5">
+                    {solicitudSeleccionada.tipoRaw === 'MIAMI'
+                      ? 'Se emitirá automáticamente un PDF de 3 hojas con los primeros 3 módulos en inglés (CEU - ...).'
+                      : 'Se emitirá un PDF de 1 hoja usando la plantilla institucional configurada.'}
+                  </p>
+                </div>
+              ) : (
+                <div>
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5">
+                    Adjuntar archivo PDF validado
+                  </label>
+                  <input 
+                    type="file" 
+                    accept=".pdf"
+                    required={modoAprobacionCip === 'PDF'}
+                    onChange={(e) => e.target.files && setArchivoPdf(e.target.files[0])}
+                    className="w-full text-xs text-slate-500 border border-slate-200 dark:border-slate-700 rounded-xl p-2 bg-slate-50 dark:bg-slate-800"
+                  />
+                </div>
+              )}
 
               <div className="pt-4 flex justify-end gap-3 border-t border-slate-100 dark:border-slate-800">
                 <button 
                   type="button" 
                   onClick={() => setSolicitudSeleccionada(null)}
+                  disabled={enviandoAprobacionCip}
                   className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 hover:bg-slate-100 transition cursor-pointer"
                 >
                   Cancelar
                 </button>
                 <button 
                   type="submit"
-                  className="bg-indigo-600 text-white px-5 py-2 rounded-xl text-xs font-bold hover:bg-indigo-700 transition shadow-md cursor-pointer"
+                  disabled={enviandoAprobacionCip}
+                  className="bg-indigo-600 text-white px-5 py-2 rounded-xl text-xs font-bold hover:bg-indigo-700 transition shadow-md cursor-pointer disabled:opacity-50"
                 >
-                  Emitir y notificar al alumno
+                  {enviandoAprobacionCip ? 'Emitiendo...' : 'Emitir y notificar al alumno'}
                 </button>
               </div>
             </form>

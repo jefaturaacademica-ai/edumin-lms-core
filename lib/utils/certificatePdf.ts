@@ -30,6 +30,7 @@ export interface CertificadoPdfData {
   estudiante: string;
   programa: string;
   modulo?: string | null;
+  modulosEn?: string[];
   horas?: string;
   fecha?: string;
   codigo: string;
@@ -46,89 +47,91 @@ export interface CertificadoPdfData {
  * - Horizontal (Landscape): 841.89 pt ancho x 595.28 pt alto
  * - Vertical (Portrait): 595.28 pt ancho x 841.89 pt alto
  */
+export interface PdfPageJpeg {
+  jpegBytes: Uint8Array;
+  orientacion?: 'horizontal' | 'vertical';
+  width?: number;
+  height?: number;
+}
+
+/**
+ * Empaqueta uno o varios buffers JPEG en una estructura binaria PDF 1.4 A4 multipágina válida.
+ */
+export function empaquetarJpegsEnPdfA4(pages: PdfPageJpeg[]): Uint8Array {
+  const encoder = new TextEncoder();
+  const validPages = pages.length > 0 ? pages : [];
+  const totalPages = validPages.length;
+
+  const chunks: Uint8Array[] = [];
+  const offsets: string[] = ['0000000000 65535 f \n'];
+  let currentOffset = 0;
+
+  const pushChunk = (bytes: Uint8Array) => {
+    chunks.push(bytes);
+    currentOffset += bytes.length;
+  };
+  const pushStr = (str: string) => pushChunk(encoder.encode(str));
+
+  pushStr('%PDF-1.4\n');
+
+  // Obj 1: Catalog
+  offsets.push(String(currentOffset).padStart(10, '0') + ' 00000 n \n');
+  pushStr('1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n');
+
+  // Obj 2: Pages (cada página ocupa 3 objetos: Page, Image, Contents -> ids 3, 6, 9, ...)
+  const kidsRefs = validPages.map((_, i) => `${3 + i * 3} 0 R`).join(' ');
+  offsets.push(String(currentOffset).padStart(10, '0') + ' 00000 n \n');
+  pushStr(`2 0 obj\n<< /Type /Pages /Kids [${kidsRefs}] /Count ${totalPages} >>\nendobj\n`);
+
+  validPages.forEach((p, i) => {
+    const orientacion = p.orientacion || 'horizontal';
+    const isLandscape = orientacion === 'horizontal';
+    const pageW = isLandscape ? 841.89 : 595.28;
+    const pageH = isLandscape ? 595.28 : 841.89;
+    const imgW = p.width || (isLandscape ? 2338 : 1653);
+    const imgH = p.height || (isLandscape ? 1653 : 2338);
+
+    const pageObjId = 3 + i * 3;
+    const imgObjId = pageObjId + 1;
+    const contentObjId = pageObjId + 2;
+    const imName = `Im${i + 1}`;
+
+    // Page object
+    offsets.push(String(currentOffset).padStart(10, '0') + ' 00000 n \n');
+    pushStr(`${pageObjId} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageW} ${pageH}] /Resources << /XObject << /${imName} ${imgObjId} 0 R >> >> /Contents ${contentObjId} 0 R >>\nendobj\n`);
+
+    // Image XObject
+    offsets.push(String(currentOffset).padStart(10, '0') + ' 00000 n \n');
+    pushStr(`${imgObjId} 0 obj\n<< /Type /XObject /Subtype /Image /Width ${imgW} /Height ${imgH} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${p.jpegBytes.length} >>\nstream\n`);
+    pushChunk(p.jpegBytes);
+    pushStr('\nendstream\nendobj\n');
+
+    // Contents stream
+    const contentStream = `q\n${pageW} 0 0 ${pageH} 0 0 cm\n/${imName} Do\nQ`;
+    offsets.push(String(currentOffset).padStart(10, '0') + ' 00000 n \n');
+    pushStr(`${contentObjId} 0 obj\n<< /Length ${encoder.encode(contentStream).length} >>\nstream\n${contentStream}\nendstream\nendobj\n`);
+  });
+
+  const xrefOffset = currentOffset;
+  const totalObjects = 1 + 2 + totalPages * 3;
+  pushStr(`xref\n0 ${totalObjects}\n${offsets.join('')}trailer\n<< /Size ${totalObjects} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`);
+
+  const pdf = new Uint8Array(currentOffset);
+  let pos = 0;
+  for (const c of chunks) {
+    pdf.set(c, pos);
+    pos += c.length;
+  }
+  return pdf;
+}
+
 export function empaquetarJpegEnPdfA4(
   jpegBytes: Uint8Array,
   orientacion: 'horizontal' | 'vertical' = 'horizontal',
   imgWidthPx: number = 2480,
   imgHeightPx: number = 1754
 ): Uint8Array {
-  const isLandscape = orientacion === 'horizontal';
-  const pageW = isLandscape ? 841.89 : 595.28;
-  const pageH = isLandscape ? 595.28 : 841.89;
-
-  const encoder = new TextEncoder();
-
-  const header = '%PDF-1.4\n';
-  const obj1 = '1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n';
-  const obj2 = '2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n';
-  const obj3 = `3 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${pageW} ${pageH}] /Resources << /XObject << /Im1 4 0 R >> >> /Contents 5 0 R >>\nendobj\n`;
-
-  const imgHeader = `4 0 obj\n<< /Type /XObject /Subtype /Image /Width ${imgWidthPx} /Height ${imgHeightPx} /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpegBytes.length} >>\nstream\n`;
-  const imgFooter = '\nendstream\nendobj\n';
-
-  const contentStream = `q\n${pageW} 0 0 ${pageH} 0 0 cm\n/Im1 Do\nQ`;
-  const obj5 = `5 0 obj\n<< /Length ${encoder.encode(contentStream).length} >>\nstream\n${contentStream}\nendstream\nendobj\n`;
-
-  const partHeader = encoder.encode(header);
-  const partObj1 = encoder.encode(obj1);
-  const partObj2 = encoder.encode(obj2);
-  const partObj3 = encoder.encode(obj3);
-  const partImgHeader = encoder.encode(imgHeader);
-  const partImgFooter = encoder.encode(imgFooter);
-  const partObj5 = encoder.encode(obj5);
-
-  // Calcular offsets para la tabla xref
-  let currentOffset = partHeader.length;
-  const offsets: string[] = ['0000000000 65535 f \n'];
-
-  offsets.push(String(currentOffset).padStart(10, '0') + ' 00000 n \n');
-  currentOffset += partObj1.length;
-
-  offsets.push(String(currentOffset).padStart(10, '0') + ' 00000 n \n');
-  currentOffset += partObj2.length;
-
-  offsets.push(String(currentOffset).padStart(10, '0') + ' 00000 n \n');
-  currentOffset += partObj3.length;
-
-  offsets.push(String(currentOffset).padStart(10, '0') + ' 00000 n \n');
-  currentOffset += partImgHeader.length + jpegBytes.length + partImgFooter.length;
-
-  offsets.push(String(currentOffset).padStart(10, '0') + ' 00000 n \n');
-  const xrefOffset = currentOffset + partObj5.length;
-
-  const xref = `xref\n0 6\n${offsets.join('')}trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF`;
-  const partXref = encoder.encode(xref);
-
-  const totalLength = 
-    partHeader.length +
-    partObj1.length +
-    partObj2.length +
-    partObj3.length +
-    partImgHeader.length +
-    jpegBytes.length +
-    partImgFooter.length +
-    partObj5.length +
-    partXref.length;
-
-  const pdf = new Uint8Array(totalLength);
-  let pos = 0;
-
-  const pushPart = (chunk: Uint8Array) => {
-    pdf.set(chunk, pos);
-    pos += chunk.length;
-  };
-
-  pushPart(partHeader);
-  pushPart(partObj1);
-  pushPart(partObj2);
-  pushPart(partObj3);
-  pushPart(partImgHeader);
-  pushPart(jpegBytes);
-  pushPart(partImgFooter);
-  pushPart(partObj5);
-  pushPart(partXref);
-
-  return pdf;
+  return empaquetarJpegsEnPdfA4([{ jpegBytes, orientacion, width: imgWidthPx, height: imgHeightPx }]);
 }
 
 function buildCanvasFont(
@@ -206,9 +209,15 @@ function drawStyledText(
 }
 
 /**
- * Renderiza el certificado con máxima resolución sobre un canvas A4 y genera el PDF descargable
+ * Renderiza una hoja del certificado sobre un canvas A4 y devuelve su JPEG
  */
-export async function descargarCertificadoA4Pdf(data: CertificadoPdfData, nombreArchivo?: string): Promise<void> {
+async function renderizarCertificadoAJpeg(data: CertificadoPdfData): Promise<{
+  jpegBytes: Uint8Array;
+  orientacion: 'horizontal' | 'vertical';
+  canvasW: number;
+  canvasH: number;
+  codigoCert: string;
+}> {
   const orientacion = data.orientacion || 'horizontal';
   const isLandscape = orientacion === 'horizontal';
 
@@ -278,6 +287,9 @@ export async function descargarCertificadoA4Pdf(data: CertificadoPdfData, nombre
         document.fonts.load('bold 36px "Open Sauce Sans"'),
         document.fonts.load('normal 24px "Open Sauce Sans"'),
         document.fonts.load('italic bold 36px "Open Sauce Sans"'),
+        document.fonts.load('normal 36px "Edwardian Script ITC"'),
+        document.fonts.load('bold 36px "Edwardian Script ITC"'),
+        document.fonts.load('500 24px "Ariata Text"'),
         document.fonts.load('italic normal 24px "Open Sauce Sans"'),
         document.fonts.load('bold 36px "Poppins"'),
         document.fonts.load('normal 24px "Poppins"'),
@@ -378,8 +390,14 @@ export async function descargarCertificadoA4Pdf(data: CertificadoPdfData, nombre
     .trim();
   const rawModulo = modClean || data.modulo || 'LEGISLACIÓN MINERA Y MARCO LEGAL DEL SECTOR';
 
-  const esModular = String(data.tipo).toUpperCase() === 'MODULAR' && Boolean(data.modulo);
-  const textoProgramaBase = (esModular ? rawModulo : rawPrograma).toUpperCase();
+  const tipoUpper = String(data.tipo).toUpperCase();
+  const esModular = (tipoUpper === 'MODULAR' || tipoUpper === 'MIAMI') && Boolean(data.modulo);
+  const rawModuloConPrefijo = tipoUpper === 'MIAMI' && rawModulo && !/^CEU\s*-\s*/i.test(rawModulo)
+    ? `CEU - ${rawModulo}`
+    : rawModulo;
+  const textoProgramaBase = tipoUpper === 'MIAMI'
+    ? (esModular ? rawModuloConPrefijo : rawPrograma)
+    : (esModular ? rawModuloConPrefijo : rawPrograma).toUpperCase();
   const textoProgramaFinal = ajustarConectorSinHuerfana(textoProgramaBase);
 
   // Redacción oficial de horas y créditos (horas y créditos, solo horas, solo créditos o personalizada)
@@ -483,7 +501,8 @@ export async function descargarCertificadoA4Pdf(data: CertificadoPdfData, nombre
       cfg.programa.fuente,
       esNegritaProg,
       esCursivaProg,
-      cfg.programa.letterSpacing || 0
+      cfg.programa.letterSpacing || 0,
+      tipoUpper === 'MIAMI' ? 1 : undefined
     );
 
     const progFontSize = calcularTamanoPxCanvas(progSizePt, orientacion, canvasW);
@@ -693,14 +712,50 @@ export async function descargarCertificadoA4Pdf(data: CertificadoPdfData, nombre
   const jpegArrayBuffer = await jpegBlob.arrayBuffer();
   const jpegBytes = new Uint8Array(jpegArrayBuffer);
 
-  // Empaquetar en PDF A4 nativo
-  const pdfBytes = empaquetarJpegEnPdfA4(jpegBytes, orientacion, canvasW, canvasH);
+  return { jpegBytes, orientacion, canvasW, canvasH, codigoCert };
+}
+
+/**
+ * Renderiza el certificado con máxima resolución sobre un canvas A4 y genera el PDF descargable
+ * (incluye soporte multipágina de 3 hojas para certificados MIAMI)
+ */
+export async function descargarCertificadoA4Pdf(data: CertificadoPdfData, nombreArchivo?: string): Promise<void> {
+  const tipoUpper = String(data.tipo).toUpperCase();
+  const modulosMiami = tipoUpper === 'MIAMI' && Array.isArray(data.modulosEn) && data.modulosEn.length > 0
+    ? data.modulosEn.slice(0, 3)
+    : null;
+
+  let pdfBytes: Uint8Array;
+  let codigoCertFinal = data.codigo || 'HNYNXT2';
+
+  if (modulosMiami && modulosMiami.length > 0) {
+    const pages: PdfPageJpeg[] = [];
+    for (const modNombreEn of modulosMiami) {
+      const rendered = await renderizarCertificadoAJpeg({
+        ...data,
+        modulo: modNombreEn
+      });
+      codigoCertFinal = rendered.codigoCert;
+      pages.push({
+        jpegBytes: rendered.jpegBytes,
+        orientacion: rendered.orientacion,
+        width: rendered.canvasW,
+        height: rendered.canvasH
+      });
+    }
+    pdfBytes = empaquetarJpegsEnPdfA4(pages);
+  } else {
+    const rendered = await renderizarCertificadoAJpeg(data);
+    codigoCertFinal = rendered.codigoCert;
+    pdfBytes = empaquetarJpegEnPdfA4(rendered.jpegBytes, rendered.orientacion, rendered.canvasW, rendered.canvasH);
+  }
+
   const pdfBlob = new Blob([pdfBytes as any], { type: 'application/pdf' });
 
   // Disparar descarga directa en el navegador
   const docIdentificador = (data.dni || '').trim();
   const sufijoDoc = docIdentificador ? `_${docIdentificador}` : '';
-  const fileNameFinal = nombreArchivo || `Certificado_${codigoCert}${sufijoDoc}.pdf`;
+  const fileNameFinal = nombreArchivo || `Certificado_${codigoCertFinal}${sufijoDoc}.pdf`;
   const url = URL.createObjectURL(pdfBlob);
   const a = document.createElement('a');
   a.href = url;

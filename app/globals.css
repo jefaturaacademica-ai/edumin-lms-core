@@ -57,6 +57,27 @@
   font-style: normal;
   font-display: swap;
 }
+@font-face {
+  font-family: 'Edwardian Script ITC';
+  src: url('/fonts/EdwardianScriptITC-Regular.ttf') format('truetype');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Edwardian Script ITC';
+  src: url('/fonts/EdwardianScriptITC-Bold.otf') format('opentype');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+@font-face {
+  font-family: 'Ariata Text';
+  src: url('/fonts/AriataText-Medium.otf') format('opentype');
+  font-weight: 500;
+  font-style: normal;
+  font-display: swap;
+}
 
 @custom-variant dark (&:where([data-theme="oscuro"], [data-theme="oscuro"] *, .dark, .dark *));
 

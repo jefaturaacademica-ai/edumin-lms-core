@@ -22,15 +22,19 @@ export type TipoFuenteCertificado =
   | 'sans-open-sauce'     // Open Sauce Sans, sans-serif (Moderna Geométrica)
   | 'sans-roboto'         // Roboto, sans-serif
   | 'sans-outfit'         // Outfit, sans-serif (Geométrica Moderna Vanguardista)
-  | 'sans-poppins';       // Poppins, sans-serif (Geométrica Limpia)
+  | 'sans-poppins'        // Poppins, sans-serif (Geométrica Limpia)
+  | 'sans-arial'          // Arial, Helvetica, sans-serif (Clásica Institucional)
+  | 'serif-ariata'        // Ariata Text Medium, serif
+  | 'script-edwardian';   // Edwardian Script ITC, cursive (Caligráfica Formal)
 
 export type FormatoFechaCertificado = 
   | 'larga'          // 20 de octubre de 2026
   | 'corta'          // 20/10/2026
   | 'mes-ano'        // Octubre de 2026
+  | 'mes-ano-en'     // December, 2026
   | 'completa-texto'; // 20 de octubre de 2026
 
-export type FormatoNombreEstudiante = 'apellidos-nombres' | 'nombres-apellidos' | 'mayusculas';
+export type FormatoNombreEstudiante = 'apellidos-nombres' | 'nombres-apellidos' | 'mayusculas' | 'nombres-apellidos-mayusculas';
 
 export type ModoHorasCreditos = 'horas-y-creditos' | 'solo-horas' | 'solo-creditos' | 'personalizado';
 
@@ -49,7 +53,10 @@ export const FUENTES_CERTIFICADO = [
   { id: 'sans-open-sans', nombre: 'Open Sans', fontFamily: '"Open Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif', soportaCursiva: true },
   { id: 'sans-open-sauce', nombre: 'Open Sauce Sans', fontFamily: '"Open Sauce Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif', soportaCursiva: true },
   { id: 'sans-roboto', nombre: 'Roboto', fontFamily: '"Roboto", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif', soportaCursiva: true },
-  { id: 'sans-poppins', nombre: 'Poppins', fontFamily: '"Poppins", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif', soportaCursiva: true }
+  { id: 'sans-poppins', nombre: 'Poppins', fontFamily: '"Poppins", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif', soportaCursiva: true },
+  { id: 'sans-arial', nombre: 'Arial', fontFamily: 'Arial, "Helvetica Neue", Helvetica, sans-serif', soportaCursiva: true },
+  { id: 'serif-ariata', nombre: 'Ariata Text Medium', fontFamily: '"Ariata Text", Georgia, serif', soportaCursiva: false },
+  { id: 'script-edwardian', nombre: 'Edwardian Script ITC', fontFamily: '"Edwardian Script ITC", "Playfair Display", cursive', soportaCursiva: false }
 ] as const;
 
 export function fuenteSoportaCursiva(fuenteId?: TipoFuenteCertificado): boolean {
@@ -185,11 +192,15 @@ export function formatearFechaSegunEstilo(
   const dStr = dia.toString().padStart(2, '0');
   const mStr = (mIndex + 1).toString().padStart(2, '0');
 
+  const mesesEn = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+
   switch (formato) {
     case 'corta':
       return `${dStr}/${mStr}/${anio}`;
     case 'mes-ano':
       return `${mesNombre.charAt(0).toUpperCase() + mesNombre.slice(1)} de ${anio}`;
+    case 'mes-ano-en':
+      return `${mesesEn[mIndex] || 'January'}, ${anio}`;
     case 'completa-texto':
     case 'larga':
     default:
@@ -223,6 +234,13 @@ export function formatearNombreSegunEstilo(
   if (!nombre) return '';
   const limpio = nombre.trim();
   if (formato === 'mayusculas') {
+    return limpio.toUpperCase();
+  }
+  if (formato === 'nombres-apellidos-mayusculas') {
+    if (limpio.includes(',')) {
+      const [apellidos, nombres] = limpio.split(',').map(s => s.trim());
+      return (nombres ? `${nombres} ${apellidos}` : limpio).toUpperCase();
+    }
     return limpio.toUpperCase();
   }
 
@@ -470,19 +488,20 @@ export function dividirTextoProgramaEnLineas(
   fuente?: TipoFuenteCertificado,
   esNegrita: boolean = true,
   esCursiva: boolean = false,
-  letterSpacingEm: number = 0
+  letterSpacingEm: number = 0,
+  maxLineas?: number
 ): { lineas: string[]; tamanoFuentePt: number } {
   if (!texto) return { lineas: [''], tamanoFuentePt: tamanoBasePt };
 
   const palabras = texto.split(' ');
   const esVertical = orientacion === 'vertical';
 
-  // 1. Probar si entra en 1 sola línea
+  // 1. Probar si entra en 1 sola línea (o si maxLineas === 1, forzar 1 línea con auto-escala)
   const ancho1LineaPt = medirAnchoTextoPt(texto, tamanoBasePt, fuente, esNegrita, esCursiva, letterSpacingEm);
-  if (ancho1LineaPt <= anchoMaxPt || palabras.length <= 1) {
+  if (maxLineas === 1 || ancho1LineaPt <= anchoMaxPt || palabras.length <= 1) {
     let tam = tamanoBasePt;
     if (ancho1LineaPt > anchoMaxPt && anchoMaxPt > 0) {
-      tam = Math.max(10, Number((tamanoBasePt * (anchoMaxPt / ancho1LineaPt)).toFixed(1)));
+      tam = Math.max(8, Number((tamanoBasePt * (anchoMaxPt / ancho1LineaPt)).toFixed(1)));
     }
     return { lineas: [texto], tamanoFuentePt: tam };
   }
@@ -789,8 +808,14 @@ export default function AvanzaCertificateRenderer({
   }
 
   // 2. AJUSTE EXACTO DE LÍNEAS Y TAMAÑO PARA PROGRAMA (Máx. 2 líneas en Horizontal / Máx. 3 líneas en Vertical)
-  const esModular = String(tipo).toUpperCase() === 'MODULAR' && Boolean(modulo);
-  const textoProgFinal = (esModular ? tituloModuloLimpio : tituloProgramaLimpio).toUpperCase();
+  const tipoUpper = String(tipo).toUpperCase();
+  const esModular = (tipoUpper === 'MODULAR' || tipoUpper === 'MIAMI') && Boolean(modulo);
+  const textoModuloConPrefijo = tipoUpper === 'MIAMI' && tituloModuloLimpio && !/^CEU\s*-\s*/i.test(tituloModuloLimpio)
+    ? `CEU - ${tituloModuloLimpio}`
+    : tituloModuloLimpio;
+  const textoProgFinal = tipoUpper === 'MIAMI'
+    ? (esModular ? textoModuloConPrefijo : tituloProgramaLimpio)
+    : (esModular ? textoModuloConPrefijo : tituloProgramaLimpio).toUpperCase();
   const tamanoBaseProgPt = cfg.programa.tamanoFuente || (esVertical ? 18 : 22);
   const anchoProgCm = cfg.programa.anchoMaximoCm || (esVertical ? 18.5 : 25.5);
   const maxProgPt = (anchoProgCm / anchoA4Cm) * anchoA4Pt;
@@ -803,7 +828,8 @@ export default function AvanzaCertificateRenderer({
     cfg.programa.fuente,
     !!cfg.programa.negrita,
     !!cfg.programa.cursiva,
-    cfg.programa.letterSpacing || 0
+    cfg.programa.letterSpacing || 0,
+    tipoUpper === 'MIAMI' ? 1 : undefined
   );
 
   // 3. AJUSTE DE ANCHO Y ESCALA PARA HORAS
@@ -1067,7 +1093,7 @@ export default function AvanzaCertificateRenderer({
           }}
         >
           <h3 
-            className="uppercase font-black w-full"
+            className={`${tipoUpper === 'MIAMI' ? '' : 'uppercase '}font-black w-full`}
             style={{
               fontFamily: obtenerFontFamily(cfg.programa.fuente, '"Montserrat", "Segoe UI", Arial, sans-serif'),
               fontSize: calcularTamanoCqw(tamanoProgPt, orientacion),

@@ -289,15 +289,16 @@ export function obtenerRecursosConLinks(row: LeccionRow, numClase: number) {
 // Convierte las filas planas de la tabla lecciones en la estructura de módulos que usa el LMS
 export function convertirFilasAListaModulos(
   filas: LeccionRow[],
-  modulosCatalogo?: Array<{ codigo?: string; nombre?: string; docente?: string }>
+  modulosCatalogo?: Array<{ codigo?: string; nombre?: string; nombre_en?: string; docente?: string }>
 ) {
-  const catalogoMap = new Map<string, { nombre?: string; docente?: string }>();
+  const catalogoMap = new Map<string, { nombre?: string; nombre_en?: string; docente?: string }>();
   if (Array.isArray(modulosCatalogo)) {
     modulosCatalogo.forEach((mc, idx) => {
       if (!mc) return;
       const key = formatearCodigoModulo(mc.codigo, idx).trim().toUpperCase();
       catalogoMap.set(key, {
         nombre: mc.nombre ? String(mc.nombre).trim().toUpperCase() : undefined,
+        nombre_en: mc.nombre_en ? String(mc.nombre_en).trim() : undefined,
         docente: mc.docente ? String(mc.docente).trim() : undefined
       });
     });
@@ -306,6 +307,7 @@ export function convertirFilasAListaModulos(
   const modulosMap = new Map<string, {
     codigo: string;
     nombre: string;
+    nombre_en?: string;
     docente: string;
     temasMap: Map<string, any[]>;
     clasesAdicionales: any[];
@@ -322,6 +324,7 @@ export function convertirFilasAListaModulos(
       modulosMap.set(modKey, {
         codigo: modKey,
         nombre: (catMeta?.nombre || r.NombreModulo || modKey).trim().toUpperCase(),
+        nombre_en: catMeta?.nombre_en,
         docente: catMeta?.docente || r.Docente || '',
         temasMap: new Map(),
         clasesAdicionales: []
@@ -373,6 +376,7 @@ export function convertirFilasAListaModulos(
     return {
       codigo: m.codigo,
       nombre: m.nombre,
+      nombre_en: m.nombre_en,
       docente: m.docente,
       temas,
       clasesAdicionales: m.clasesAdicionales,

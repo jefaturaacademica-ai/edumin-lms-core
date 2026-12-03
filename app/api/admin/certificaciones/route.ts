@@ -4,6 +4,27 @@ import { parseDiplomadosFromProfile, parseCursosFromProfile } from '@/lib/utils/
 import { generarCodigoUnicoCertificado, formatearNombreCertificado, normalizarCodigoCertificado, capitalizarPalabras, formatearHorasModulo } from '@/lib/utils/certificateUtils';
 import { obtenerModelosCertificados } from '@/lib/utils/modelosCertificados';
 
+async function obtenerModulosEnDiplomado(admin: any, programaTitulo?: string | null): Promise<string[]> {
+  if (!programaTitulo) return [];
+  try {
+    const { data: dips } = await admin
+      .from('diplomados_y_cursos')
+      .select('titulo, modulos')
+      .eq('tipo', 'diplomado');
+    if (!Array.isArray(dips) || dips.length === 0) return [];
+    const target = programaTitulo.trim().toUpperCase();
+    const match = dips.find((d: any) => String(d.titulo || '').trim().toUpperCase() === target) ||
+      dips.find((d: any) => target.includes(String(d.titulo || '').trim().toUpperCase()) || String(d.titulo || '').trim().toUpperCase().includes(target));
+    const mods = Array.isArray(match?.modulos) ? match.modulos : [];
+    return mods
+      .slice(0, 3)
+      .map((m: any) => String(m?.nombre_en || m?.nombre || '').trim())
+      .filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
 export async function GET(request?: Request) {
   try {
     const admin = createAdminClient();
@@ -42,17 +63,21 @@ export async function GET(request?: Request) {
       if (cData && cData.length > 0) {
         cData.forEach(c => {
           const tipoUpper = String(c.tipo || '').toUpperCase();
+          const snapshot = c.plantilla_snapshot || {};
           if (tipoUpper === 'CIP' || tipoUpper === 'MIAMI' || tipoUpper === 'EXTERNA') {
+            const esPendiente = snapshot.estado_tramite === 'PENDIENTE' || c.estado === 'PENDIENTE';
             solicitudes.push({
               id: c.id,
-              estudiante: c.nombre_estudiante || 'Estudiante',
+              estudiante: c.estudiante_nombre || c.nombre_estudiante || 'Estudiante',
               dni: c.numero_documento || c.dni_ce,
               email: c.email || '',
               programa: c.programa_titulo || '',
               tipo: tipoUpper === 'CIP' ? 'CIP (Nacional)' : (tipoUpper === 'MIAMI' ? 'MIAMI (Internacional)' : 'Externa'),
+              tipoRaw: tipoUpper,
               fecha: c.fecha_emision || (c.created_at ? String(c.created_at).split('T')[0] : ''),
-              estado: c.estado === 'PENDIENTE' ? 'Pendiente' : 'Emitido',
-              codigo: c.codigo_verificacion
+              estado: esPendiente ? 'Pendiente' : 'Emitido',
+              codigo: c.codigo_verificacion,
+              archivo_pdf_url: snapshot.archivo_pdf_url || null
             });
           }
 
@@ -60,7 +85,6 @@ export async function GET(request?: Request) {
           codigosExistentes.add(cod);
           codigosExistentes.add(`${c.numero_documento || c.dni_ce}-${c.tipo}-${c.programa_titulo}-${c.modulo_titulo || 'GENERAL'}`);
 
-          const snapshot = c.plantilla_snapshot || {};
           const defaultModeloId = c.tipo === 'MODULAR' ? 'mod-avanza-mod' : (c.tipo === 'DIPLOMA' ? 'mod-avanza-dip' : 'mod-03');
 
           realEmitidos.push({
@@ -445,6 +469,11 @@ export async function POST(request: Request) {
 
         const docTipoManual = profDoc?.tipo_documento || (dni.length === 8 && /^\d+$/.test(dni) ? 'DNI' : 'OTRO');
 
+        let modulosEnFinal = Array.isArray(snapshotFinal.modulos_en) ? snapshotFinal.modulos_en : undefined;
+        if (String(tipo || '').toUpperCase() === 'MIAMI' && (!modulosEnFinal || modulosEnFinal.length === 0)) {
+          modulosEnFinal = await obtenerModulosEnDiplomado(admin, programa);
+        }
+
         const { data: certInsertado, error: errInsert } = await admin
           .from('certificaciones')
           .insert({
@@ -454,15 +483,17 @@ export async function POST(request: Request) {
             tipo_documento: docTipoManual,
             tipo: tipo || 'DIPLOMA',
             programa_titulo: programa,
-            modulo_titulo: modulo || null,
+            modulo_titulo: modulo || (modulosEnFinal?.[0] ?? null),
             horas_lectivas: horasLectivas,
             nota_final: notaFinal,
             fecha_emision: fechaEmision,
             estado_financiero_al_dia: estadoHabilitado,
             plantilla_snapshot: {
               ...snapshotFinal,
+              ...(modulosEnFinal && modulosEnFinal.length > 0 ? { modulos_en: modulosEnFinal } : {}),
               modelo_id: modelo_id || snapshotFinal.modelo_id || 'mod-avanza-dip',
-              horas: horasLectivas
+              horas: horasLectivas,
+              estado_tramite: 'EMITIDO'
             }
           })
           .select()
@@ -584,7 +615,119 @@ export async function POST(request: Request) {
       });
     }
 
-    const { id, dni, codigoQr } = body;
+    // Aprobar solicitud pendiente de CIP / MIAMI (asignando PDF subido o plantilla del LMS)
+    if (body.accion === 'APROBAR_CONVENIO') {
+      const { id, dni, codigoQr, modo, archivo_pdf_url, modelo_id } = body;
+      const codigoFinal = normalizarCodigoCertificado(codigoQr || generarCodigoUnicoCertificado());
+      const fechaHoy = new Date().toISOString().split('T')[0];
+
+      const { data: rowActual } = await admin
+        .from('certificaciones')
+        .select('*')
+        .eq('id', id)
+        .maybeSingle();
+
+      const tipoCert = String(rowActual?.tipo || body.tipo || 'CIP').toUpperCase();
+      const programaTitulo = rowActual?.programa_titulo || body.programa || 'DIPLOMADO';
+      let snapshotNuevo: any = {
+        ...(rowActual?.plantilla_snapshot || {}),
+        estado_tramite: 'EMITIDO',
+        modo_emision: modo === 'PDF' ? 'PDF' : 'PLANTILLA'
+      };
+
+      let moduloTituloFinal = rowActual?.modulo_titulo || null;
+
+      if (modo === 'PDF' && archivo_pdf_url) {
+        snapshotNuevo.archivo_pdf_url = archivo_pdf_url;
+      } else {
+        const { modelos } = await obtenerModelosCertificados();
+        const mMatch = (modelo_id ? modelos.find((m: any) => m.id === modelo_id) : null) ||
+          modelos.find((m: any) => String(m.tipo).toUpperCase() === tipoCert && (m.asignacionAlcance === 'SUPERPLANTILLA_GLOBAL' || m.esPredeterminado)) ||
+          modelos.find((m: any) => String(m.tipo).toUpperCase() === tipoCert);
+
+        if (mMatch) {
+          snapshotNuevo = {
+            ...snapshotNuevo,
+            modelo_id: mMatch.id,
+            nombrePlantilla: mMatch.nombre,
+            orientacion: mMatch.orientacion || 'horizontal',
+            imagenFondoUrl: mMatch.imagenFondoUrl,
+            disenoCoordenadas: mMatch.disenoCoordenadas,
+            incluyeQr: mMatch.incluyeQr !== false,
+            fechaEmision: fechaHoy
+          };
+        }
+
+        if (tipoCert === 'MIAMI') {
+          const modulosEn = await obtenerModulosEnDiplomado(admin, programaTitulo);
+          if (modulosEn.length > 0) {
+            snapshotNuevo.modulos_en = modulosEn;
+            moduloTituloFinal = modulosEn[0];
+          }
+        }
+      }
+
+      await admin
+        .from('certificaciones')
+        .update({
+          codigo_verificacion: codigoFinal,
+          fecha_emision: fechaHoy,
+          modulo_titulo: moduloTituloFinal,
+          plantilla_snapshot: snapshotNuevo
+        })
+        .eq('id', id);
+
+      return NextResponse.json({
+        success: true,
+        codigo: codigoFinal,
+        message: `Certificación ${tipoCert} emitida y habilitada exitosamente.`
+      });
+    }
+
+    // Solicitud de certificación CIP / MIAMI desde la vista del estudiante
+    const { id, dni, codigoQr, tipo: tipoSolicitado, programa: programaSolicitado } = body;
+
+    if (tipoSolicitado === 'CIP' || tipoSolicitado === 'MIAMI') {
+      const { data: prof } = await admin
+        .from('profiles')
+        .select('id, nombres, apellidos, tipo_documento, numero_documento')
+        .eq('numero_documento', dni)
+        .limit(1)
+        .maybeSingle();
+
+      const nombreEst = prof
+        ? capitalizarPalabras(`${prof.apellidos || ''}, ${prof.nombres || ''}`.replace(/^,\s*|,\s*$/g, ''))
+        : 'Estudiante EDUMIN';
+
+      const { data: yaExiste } = await admin
+        .from('certificaciones')
+        .select('id')
+        .eq('numero_documento', dni)
+        .eq('tipo', tipoSolicitado)
+        .limit(1)
+        .maybeSingle();
+
+      if (!yaExiste) {
+        const codigoTemp = generarCodigoUnicoCertificado();
+        await admin.from('certificaciones').insert({
+          codigo_verificacion: codigoTemp,
+          profile_id: prof?.id || null,
+          estudiante_nombre: nombreEst,
+          tipo_documento: prof?.tipo_documento || 'DNI',
+          numero_documento: dni,
+          tipo: tipoSolicitado,
+          programa_titulo: programaSolicitado || 'DIPLOMADO',
+          modulo_titulo: null,
+          horas_lectivas: tipoSolicitado === 'MIAMI' ? '108 horas académicas' : '325 horas académicas',
+          fecha_emision: new Date().toISOString().split('T')[0],
+          estado_financiero_al_dia: true,
+          plantilla_snapshot: {
+            estado_tramite: 'PENDIENTE',
+            tipo_convenio: tipoSolicitado
+          }
+        });
+      }
+    }
 
     // Registrar en auditoría
     try {
@@ -594,6 +737,8 @@ export async function POST(request: Request) {
         detalles: {
           solicitudId: id,
           dni_ce: dni,
+          tipo: tipoSolicitado || 'CIP',
+          programa: programaSolicitado || null,
           codigoQr: codigoQr || `EDM-CIP-2026-${Math.floor(1000 + Math.random() * 9000)}`
         }
       });
@@ -601,7 +746,7 @@ export async function POST(request: Request) {
       console.error(e);
     }
 
-    return NextResponse.json({ success: true, message: 'Certificado CIP emitido y notificado.' });
+    return NextResponse.json({ success: true, message: 'Solicitud registrada exitosamente.' });
   } catch (err: any) {
     return NextResponse.json({ error: err.message || 'Error al emitir certificado' }, { status: 500 });
   }

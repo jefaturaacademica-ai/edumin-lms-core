@@ -38,15 +38,20 @@ export async function POST(request: Request) {
         return NextResponse.json({ error: 'No se envió ningún archivo de imagen.' }, { status: 400 });
       }
 
-      // Validar tamaño máximo (8MB)
-      if (file.size > 8 * 1024 * 1024) {
-        return NextResponse.json({ error: 'La imagen excede el límite máximo de 8MB.' }, { status: 400 });
+      // Validar tamaño máximo (15MB para PDF, 8MB para imágenes)
+      const esPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+      const maxBytes = esPdf ? 15 * 1024 * 1024 : 8 * 1024 * 1024;
+      if (file.size > maxBytes) {
+        return NextResponse.json({ error: `El archivo excede el límite máximo de ${esPdf ? '15MB' : '8MB'}.` }, { status: 400 });
       }
 
       const arrayBuffer = await file.arrayBuffer();
       buffer = Buffer.from(arrayBuffer);
 
-      if (file.type.includes('png')) {
+      if (esPdf) {
+        fileExt = 'pdf';
+        mimeType = 'application/pdf';
+      } else if (file.type.includes('png')) {
         fileExt = 'png';
         mimeType = 'image/png';
       } else if (file.type.includes('jpeg') || file.type.includes('jpg')) {
@@ -56,7 +61,7 @@ export async function POST(request: Request) {
         fileExt = 'webp';
         mimeType = 'image/webp';
       } else {
-        return NextResponse.json({ error: 'Formato no permitido. Solo se aceptan PNG, JPG o WEBP.' }, { status: 400 });
+        return NextResponse.json({ error: 'Formato no permitido. Solo se aceptan PNG, JPG, WEBP o PDF.' }, { status: 400 });
       }
     } else {
       // JSON payload con base64
@@ -90,11 +95,20 @@ export async function POST(request: Request) {
     // ¡IMPORTANTE!: Las imágenes nunca se reemplazan ni sobrescriben.
     // Esto asegura que certificados ya emitidos en el pasado conserven para siempre el fondo exacto
     // con el que fueron otorgados, incluso si el administrador cambia la plantilla del modelo después.
+    const targetBucket = mimeType === 'application/pdf' ? 'certificados-pdf' : 'certificados';
+    if (targetBucket === 'certificados-pdf' && !buckets?.some((b) => b.name === 'certificados-pdf')) {
+      await admin.storage.createBucket('certificados-pdf', {
+        public: true,
+        fileSizeLimit: 15728640, // 15MB
+        allowedMimeTypes: ['application/pdf']
+      });
+    }
+
     const uniqueSuffix = `${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
-    const fileName = `fondos/${modeloId}_${uniqueSuffix}.${fileExt}`;
+    const fileName = `${mimeType === 'application/pdf' ? 'pdfs' : 'fondos'}/${modeloId}_${uniqueSuffix}.${fileExt}`;
 
     const { error: uploadError } = await admin.storage
-      .from('certificados')
+      .from(targetBucket)
       .upload(fileName, buffer, {
         contentType: mimeType,
         upsert: false // No sobrescribir, garantizar inmutabilidad histórica
@@ -107,7 +121,7 @@ export async function POST(request: Request) {
 
     // 3. Obtener la URL pública permanente
     const { data: publicData } = admin.storage
-      .from('certificados')
+      .from(targetBucket)
       .getPublicUrl(fileName);
 
     return NextResponse.json({
