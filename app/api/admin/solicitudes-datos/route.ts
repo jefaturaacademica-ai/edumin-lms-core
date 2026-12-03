@@ -155,7 +155,6 @@ export async function PATCH(request: Request) {
         const certUpdates: Record<string, any> = {};
         if (nombreCompletoFinal) certUpdates.estudiante_nombre = nombreCompletoFinal;
         if (dniFinal) {
-          certUpdates.dni_ce = dniFinal;
           certUpdates.numero_documento = dniFinal;
         }
         if (Object.keys(certUpdates).length > 0) {
@@ -163,7 +162,7 @@ export async function PATCH(request: Request) {
             await admin
               .from('certificaciones')
               .update(certUpdates)
-              .or(`numero_documento.eq.${oldDni},dni_ce.eq.${oldDni}`);
+              .eq('numero_documento', oldDni);
           } catch (certErr) {
             console.warn('No se pudieron actualizar certificados previos:', certErr);
           }

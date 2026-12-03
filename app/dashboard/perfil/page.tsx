@@ -816,6 +816,7 @@ export default function PerfilEstudiante() {
                       </label>
                       <input 
                         type="text"
+                        required
                         placeholder="Ej. Corrección de tildes, error en número de documento"
                         value={formSolicitud.motivo}
                         onChange={(e) => setFormSolicitud({ ...formSolicitud, motivo: e.target.value })}

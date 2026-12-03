@@ -2330,7 +2330,7 @@ function CertificadosContent() {
                           const cod = modalVistaPrevia.codigo || 'EDUMIN';
                           await descargarCertificadoA4Pdf({
                             tipo: modalVistaPrevia.tipo === 'Diplomado' ? 'DIPLOMA' : (modalVistaPrevia.tipo === 'Modular' ? 'MODULAR' : (modalVistaPrevia.tipo === 'CIP' ? 'CIP' : (modalVistaPrevia.tipo === 'MIAMI' ? 'MIAMI' : (modalVistaPrevia.tipo === 'Taller' ? 'TALLER' : 'CURSO')))),
-                            estudiante: modeloActivo?.estudiante_nombre || nombreEstudianteCompleto || 'ESTUDIANTE EDUMIN',
+                            estudiante: nombreEstudianteCompleto || modeloActivo?.estudiante_nombre || 'ESTUDIANTE EDUMIN',
                             programa: modalVistaPrevia.tipo === 'Modular' ? (modalVistaPrevia.subtitulo || modalVistaPrevia.titulo) : (modeloActivo?.programa_titulo || modalVistaPrevia.titulo),
                             modulo: modalVistaPrevia.tipo === 'Modular' ? modalVistaPrevia.titulo : (modalVistaPrevia.tipo === 'MIAMI' ? (modalVistaPrevia.modulosEn?.[0] || modalVistaPrevia.subtitulo) : undefined),
                             modulosEn: modalVistaPrevia.modulosEn,
@@ -2382,7 +2382,7 @@ function CertificadosContent() {
                     <AvanzaCertificateRenderer
                       tipo={modalVistaPrevia.tipo === 'Diplomado' ? 'DIPLOMA' : (modalVistaPrevia.tipo === 'Modular' ? 'MODULAR' : (modalVistaPrevia.tipo === 'CIP' ? 'CIP' : (modalVistaPrevia.tipo === 'MIAMI' ? 'MIAMI' : (modalVistaPrevia.tipo === 'Taller' ? 'TALLER' : 'CURSO'))))}
                       orientacion={orientacionFinal}
-                      estudiante={modeloActivo?.estudiante_nombre || nombreEstudianteCompleto || 'ESTUDIANTE EDUMIN'}
+                      estudiante={nombreEstudianteCompleto || modeloActivo?.estudiante_nombre || 'ESTUDIANTE EDUMIN'}
                       programa={modalVistaPrevia.tipo === 'Modular' ? (modalVistaPrevia.subtitulo || modalVistaPrevia.titulo) : (modeloActivo?.programa_titulo || modalVistaPrevia.titulo)}
                       modulo={modalVistaPrevia.tipo === 'Modular' ? modalVistaPrevia.titulo : (modalVistaPrevia.tipo === 'MIAMI' ? (modalVistaPrevia.modulosEn?.[0] || modalVistaPrevia.subtitulo) : undefined)}
                       horas={modalVistaPrevia.horas || (modalVistaPrevia.tipo === 'Diplomado' ? '325 horas académicas y 13 créditos académicos' : (modalVistaPrevia.tipo === 'Modular' ? '108 horas académicas' : '24 horas académicas'))}

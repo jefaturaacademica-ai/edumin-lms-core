@@ -254,7 +254,6 @@ export async function GET(request?: Request) {
                     const nuevoCert = {
                       codigo_verificacion: cod,
                       profile_id: p.id,
-                      dni_ce: dni,
                       numero_documento: dni,
                       tipo_documento: docTipo,
                       estudiante_nombre: estudianteNombre,
@@ -325,7 +324,6 @@ export async function GET(request?: Request) {
                   const nuevoCert = {
                     codigo_verificacion: cod,
                     profile_id: p.id,
-                    dni_ce: dni,
                     numero_documento: dni,
                     tipo_documento: docTipo,
                     estudiante_nombre: estudianteNombre,
