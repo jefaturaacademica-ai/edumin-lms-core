@@ -2,6 +2,7 @@
 
 import { useState, useEffect, useMemo, useRef, Suspense } from 'react';
 import { useSearchParams } from 'next/navigation';
+import Link from 'next/link';
 import { 
   Award, 
   FileText, 
@@ -2453,50 +2454,79 @@ function CertificadosContent() {
                 </div>
               ) : (
                 <>
-                  <div className="flex items-center gap-3 mb-4">
-                    <div className="size-10 rounded-xl bg-amber-500/10 text-amber-500 border border-amber-500/20 grid place-items-center shrink-0">
-                      <AlertTriangle className="size-5" />
+                  <div className="flex items-start gap-3.5 mb-4 pr-6">
+                    <div className="size-11 rounded-2xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 grid place-items-center shrink-0">
+                      <ShieldCheck className="size-5" />
                     </div>
-                    <div>
-                      <h3 className={`text-xl font-bold ${esOscuro ? 'text-white' : 'text-slate-900'}`}>Reclamar {tipoCertificacion === 'CIP' ? 'Certificación CIP' : 'Certificación MIAMI'}</h3>
-                      <p className="text-xs text-amber-500 font-semibold">Verifica tu información antes de enviar el formato.</p>
+                    <div className="space-y-0.5">
+                      <h3 className={`text-lg sm:text-xl font-bold leading-snug ${esOscuro ? 'text-white' : 'text-slate-900'}`}>
+                        {tipoCertificacion === 'CIP' ? 'Solicitar Certificado CIP' : 'Solicitar Triple Certificación Internacional'}
+                      </h3>
+                      <p className={`text-xs font-medium leading-relaxed ${esOscuro ? 'text-slate-400' : 'text-slate-600'}`}>
+                        Verifica tus datos antes de enviar la solicitud. Una vez emitida, no se podrán realizar cambios.
+                      </p>
                     </div>
                   </div>
 
                   <form onSubmit={enviarSolicitud} className="space-y-4 mt-4">
-                    <div>
-                      <label className={`block text-xs font-bold uppercase mb-1 ${esOscuro ? 'text-slate-300' : 'text-slate-700'}`}>Nombres y Apellidos</label>
-                      <input 
-                        type="text" 
-                        readOnly 
-                        value={nombreEstudianteCompleto} 
-                        className={`w-full border rounded-xl px-4 py-2.5 text-sm cursor-not-allowed ${esOscuro ? 'bg-slate-950 border-slate-800 text-slate-400' : 'bg-slate-100 border-slate-200 text-slate-600'}`}
-                      />
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className={`block text-xs font-bold mb-1 ${esOscuro ? 'text-slate-300' : 'text-slate-700'}`}>Nombres</label>
+                        <input 
+                          type="text" 
+                          readOnly 
+                          tabIndex={-1}
+                          value={perfilEstudiante?.nombres || ''} 
+                          className={`w-full border rounded-xl px-4 py-2.5 text-sm cursor-default focus:outline-none select-text ${esOscuro ? 'bg-slate-950 border-slate-800 text-slate-300' : 'bg-slate-100 border-slate-200 text-slate-700'}`}
+                        />
+                      </div>
+                      <div>
+                        <label className={`block text-xs font-bold mb-1 ${esOscuro ? 'text-slate-300' : 'text-slate-700'}`}>Apellidos</label>
+                        <input 
+                          type="text" 
+                          readOnly 
+                          tabIndex={-1}
+                          value={perfilEstudiante?.apellidos || ''} 
+                          className={`w-full border rounded-xl px-4 py-2.5 text-sm cursor-default focus:outline-none select-text ${esOscuro ? 'bg-slate-950 border-slate-800 text-slate-300' : 'bg-slate-100 border-slate-200 text-slate-700'}`}
+                        />
+                      </div>
+                    </div>
+
+                    <div className={`rounded-xl px-3.5 py-2.5 border text-xs flex flex-wrap items-center justify-between gap-2 ${esOscuro ? 'bg-indigo-950/30 border-indigo-800/50 text-indigo-200' : 'bg-indigo-50/70 border-indigo-200/70 text-indigo-900'}`}>
+                      <span>¿Alguno de tus nombres o apellidos es incorrecto?</span>
+                      <Link
+                        href="/dashboard/perfil"
+                        className="font-bold underline underline-offset-2 text-indigo-600 dark:text-indigo-400 hover:text-indigo-500 whitespace-nowrap"
+                      >
+                        Solicitar rectificación en Mi perfil
+                      </Link>
                     </div>
 
                     <div className="grid grid-cols-2 gap-3">
                       <div>
-                        <label className={`block text-xs font-bold uppercase mb-1 ${esOscuro ? 'text-slate-300' : 'text-slate-700'}`}>Teléfono</label>
+                        <label className={`block text-xs font-bold mb-1 ${esOscuro ? 'text-slate-300' : 'text-slate-700'}`}>Teléfono</label>
                         <input 
                           type="text" 
                           readOnly 
-                          value={perfilEstudiante?.telefono || '987654321'} 
-                          className={`w-full border rounded-xl px-4 py-2.5 text-sm cursor-not-allowed ${esOscuro ? 'bg-slate-950 border-slate-800 text-slate-400' : 'bg-slate-100 border-slate-200 text-slate-600'}`}
+                          tabIndex={-1}
+                          value={perfilEstudiante?.telefono || 'No registrado'} 
+                          className={`w-full border rounded-xl px-4 py-2.5 text-sm cursor-default focus:outline-none select-text ${esOscuro ? 'bg-slate-950 border-slate-800 text-slate-300' : 'bg-slate-100 border-slate-200 text-slate-700'}`}
                         />
                       </div>
                       <div>
-                        <label className={`block text-xs font-bold uppercase mb-1 ${esOscuro ? 'text-slate-300' : 'text-slate-700'}`}>Correo Electrónico</label>
+                        <label className={`block text-xs font-bold mb-1 ${esOscuro ? 'text-slate-300' : 'text-slate-700'}`}>Correo electrónico</label>
                         <input 
                           type="text" 
                           readOnly 
+                          tabIndex={-1}
                           value={perfilEstudiante?.email || 'estudiante@edumin.pe'} 
-                          className={`w-full border rounded-xl px-4 py-2.5 text-sm cursor-not-allowed ${esOscuro ? 'bg-slate-950 border-slate-800 text-slate-400' : 'bg-slate-100 border-slate-200 text-slate-600'}`}
+                          className={`w-full border rounded-xl px-4 py-2.5 text-sm cursor-default focus:outline-none select-text ${esOscuro ? 'bg-slate-950 border-slate-800 text-slate-300' : 'bg-slate-100 border-slate-200 text-slate-700'}`}
                         />
                       </div>
                     </div>
 
                     <div>
-                      <label className={`block text-xs font-bold uppercase mb-1 ${esOscuro ? 'text-slate-300' : 'text-slate-700'}`}>Diplomado Aplicado</label>
+                      <label className={`block text-xs font-bold mb-1 ${esOscuro ? 'text-slate-300' : 'text-slate-700'}`}>Diplomado aplicado</label>
                       {paqueteUsuario === 'ILIMITADO' || diplomadosProgreso.length > 1 ? (
                         <select
                           value={diplomadoSeleccionado}
@@ -2511,8 +2541,9 @@ function CertificadosContent() {
                         <input 
                           type="text" 
                           readOnly 
+                          tabIndex={-1}
                           value={diplomadosProgreso[0]?.titulo || 'GEOMETALURGIA'} 
-                          className={`w-full border rounded-xl px-4 py-2.5 text-sm cursor-not-allowed ${esOscuro ? 'bg-slate-950 border-slate-800 text-slate-400' : 'bg-slate-100 border-slate-200 text-slate-600'}`}
+                          className={`w-full border rounded-xl px-4 py-2.5 text-sm cursor-default focus:outline-none select-text ${esOscuro ? 'bg-slate-950 border-slate-800 text-slate-300' : 'bg-slate-100 border-slate-200 text-slate-700'}`}
                         />
                       )}
                     </div>

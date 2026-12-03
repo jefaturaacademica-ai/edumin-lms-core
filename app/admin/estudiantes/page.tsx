@@ -1,7 +1,7 @@
 import { resolverTabInicial } from '@/lib/utils/tabSlug';
 import AdminEstudiantesPage from './EstudiantesClient';
 
-const ALLOWED_TABS = ['directorio', 'nuevo', 'masivo'] as const;
+const ALLOWED_TABS = ['directorio', 'nuevo', 'masivo', 'solicitudes'] as const;
 
 export default async function EstudiantesPage({
   searchParams,

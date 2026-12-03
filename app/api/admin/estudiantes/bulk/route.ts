@@ -5,6 +5,7 @@ import { calcularFechasVencimientoPorDefecto } from '@/lib/utils/fechasCuotas';
 import { getDiplomadoByTitleOrSlug } from '@/lib/data/diplomadosData';
 import { obtenerTallerParaDiplomado } from '@/lib/utils/tallerAsignado';
 import { invalidateEstudiantesCache } from '@/app/api/admin/estudiantes/route';
+import { tieneCodigoPaisCelular } from '@/lib/utils/paisesYRegiones';
 
 interface EstudianteBulkItem {
   dni_ce?: string;
@@ -102,6 +103,18 @@ export async function POST(request: Request) {
           nombre: nombreCompleto,
           estado: 'error',
           mensaje: 'Faltan campos obligatorios (DNI, nombres, apellidos o correo).'
+        });
+        continue;
+      }
+
+      const telefonoTrim = item.telefono ? String(item.telefono).trim() : '';
+      if (telefonoTrim && !tieneCodigoPaisCelular(telefonoTrim)) {
+        resultados.errores++;
+        resultados.detalles.push({
+          dni_ce: normalizedDni,
+          nombre: nombreCompleto,
+          estado: 'error',
+          mensaje: 'El número de celular debe incluir el código de país (ej. +51 987654321).'
         });
         continue;
       }

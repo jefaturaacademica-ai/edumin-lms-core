@@ -5,134 +5,59 @@ export async function GET() {
   try {
     const admin = createAdminClient();
 
-    // 1. Obtener perfiles de estudiantes de la base de datos
-    const { data: profiles, error: profileErr } = await admin
+    // Leer solicitudes directamente desde la columna profiles.solicitud_rectificacion
+    const { data: profilesConSolicitud, error: solErr } = await admin
       .from('profiles')
-      .select('id, numero_documento, nombres, apellidos, email, telefono, paquete_adquirido, created_at')
-      .order('nombres', { ascending: true })
-      .limit(100);
+      .select('id, numero_documento, tipo_documento, nombres, apellidos, email, solicitud_rectificacion')
+      .not('solicitud_rectificacion', 'is', null);
 
-    const listaEstudiantes = (profiles && profiles.length > 0) ? profiles.map(p => ({
-      id: p.id,
-      dni_ce: p.numero_documento || '74589210',
-      nombres: p.nombres || 'Estudiante',
-      apellidos: p.apellidos || 'EDUMIN',
-      email: p.email || 'alumno@edumin.pe',
-      telefono: p.telefono || '+51 987 654 321',
-      programa: 'Diplomado en seguridad y salud ocupacional en minería',
-      paquete: p.paquete_adquirido || 'PRO',
-      fechaIngreso: p.created_at ? new Date(p.created_at).toISOString().split('T')[0] : '2026-08-15',
-      estado: 'Activo'
-    })) : [
-      {
-        id: 'est-01',
-        dni_ce: '76543210',
-        nombres: 'Lucero',
-        apellidos: 'Martinez Quispe',
-        email: 'lucero.martinez@gmail.com',
-        telefono: '+51 998 123 456',
-        programa: 'Derecho minero y gestión de tierras',
-        paquete: 'PRO',
-        fechaIngreso: '2026-08-10',
-        estado: 'Activo'
-      },
-      {
-        id: 'est-02',
-        dni_ce: '71234568',
-        nombres: 'Marcos Alexander',
-        apellidos: 'Quispe Choque',
-        email: 'marcos.q@hotmail.com',
-        telefono: '+51 987 654 321',
-        programa: 'Geología minera, yacimientos y exploración',
-        paquete: 'PREMIUM',
-        fechaIngreso: '2026-08-12',
-        estado: 'Activo'
-      }
-    ];
-
-    // 2. Obtener solicitudes reales de cambio de datos desde Supabase
-    const { data: dbSolicitudes, error: solErr } = await admin
-      .from('solicitudes_cambio_datos')
-      .select('*')
-      .order('created_at', { ascending: false });
-
-    let solicitudesFormateadas: any[] = [];
-
-    if (!solErr && dbSolicitudes && dbSolicitudes.length > 0) {
-      solicitudesFormateadas = dbSolicitudes.map((s: any) => {
-        const student = listaEstudiantes.find(e => e.id === s.profile_id || e.dni_ce === s.dni_actual);
-        return {
-          id: s.id,
-          solicitudId: s.id,
-          estudianteId: s.profile_id || student?.id,
-          nombreActual: s.nombres_actuales && s.apellidos_actuales 
-            ? `${s.nombres_actuales} ${s.apellidos_actuales}` 
-            : (student ? `${student.nombres} ${student.apellidos}` : 'Estudiante EDUMIN'),
-          dniActual: s.dni_actual || student?.dni_ce || '70000000',
-          email: student?.email || 'alumno@edumin.pe',
-          nombresSolicitados: s.nombres_solicitados,
-          apellidosSolicitados: s.apellidos_solicitados,
-          dniSolicitado: s.dni_solicitado,
-          motivo: s.motivo || 'Rectificación de Datos de Certificación',
-          declaracionJurada: Boolean(s.declaracion_jurada),
-          fecha: s.created_at ? new Date(s.created_at).toISOString().split('T')[0] : new Date().toISOString().split('T')[0],
-          sustentoUrl: s.sustento_url || '/assets/docs/dni_sustento.pdf',
-          estado: s.estado || 'Pendiente'
-        };
-      });
-    } else {
-      // Solicitudes por defecto si aún no hay registros
-      const est1 = listaEstudiantes[0];
-      const est2 = listaEstudiantes[1];
-      solicitudesFormateadas = [
-        {
-          id: 'sol-dat-01',
-          solicitudId: 'sol-dat-01',
-          estudianteId: est1?.id || 'est-01',
-          nombreActual: est1 ? `${est1.nombres} ${est1.apellidos}` : 'Sofia Mendoza Ugarte',
-          dniActual: est1?.dni_ce || '73412098',
-          email: est1?.email || 'sofia.mendoza@gmail.com',
-          nombresSolicitados: 'Sofía Beatriz',
-          apellidosSolicitados: 'Mendoza de Ugarte',
-          dniSolicitado: est1?.dni_ce || '73412098',
-          motivo: 'Rectificación de apellidos según DNI',
-          declaracionJurada: true,
-          fecha: '2026-09-22',
-          sustentoUrl: '/assets/docs/dni_sustento.pdf',
-          estado: 'Pendiente'
-        },
-        {
-          id: 'sol-dat-02',
-          solicitudId: 'sol-dat-02',
-          estudianteId: est2?.id || 'est-02',
-          nombreActual: est2 ? `${est2.nombres} ${est2.apellidos}` : 'Marcos Quispe',
-          dniActual: est2?.dni_ce || '71234568',
-          email: est2?.email || 'marcos.q@hotmail.com',
-          nombresSolicitados: 'Marcos Alexander',
-          apellidosSolicitados: 'Quispe Choque',
-          dniSolicitado: est2?.dni_ce || '71234568',
-          motivo: 'Inclusión de segundo nombre para certificado CIP',
-          declaracionJurada: true,
-          fecha: '2026-09-20',
-          sustentoUrl: '/assets/docs/dni_sustento.pdf',
-          estado: 'Pendiente'
-        }
-      ];
+    if (solErr) {
+      return NextResponse.json({ error: solErr.message }, { status: 500 });
     }
 
-    return NextResponse.json({ 
-      estudiantes: listaEstudiantes,
-      solicitudes: solicitudesFormateadas 
+    const solicitudesFormateadas = (profilesConSolicitud || [])
+      .map((p: any) => {
+        const det = (p.solicitud_rectificacion || {}) as Record<string, any>;
+        const fechaRaw = det.fecha_solicitud || det.fecha_resolucion || new Date().toISOString();
+        return {
+          id: p.id,
+          solicitudId: p.id,
+          estudianteId: p.id,
+          nombreActual: det.nombres_actuales && det.apellidos_actuales
+            ? `${det.nombres_actuales} ${det.apellidos_actuales}`
+            : `${p.nombres || ''} ${p.apellidos || ''}`.trim() || 'Estudiante EDUMIN',
+          nombresActuales: det.nombres_actuales || p.nombres || '',
+          apellidosActuales: det.apellidos_actuales || p.apellidos || '',
+          tipoDocumentoActual: det.tipo_documento_actual || p.tipo_documento || 'DNI',
+          dniActual: det.dni_actual || p.numero_documento || '',
+          email: det.email_actual || p.email || '',
+          nombresSolicitados: det.nombres_solicitados || p.nombres || '',
+          apellidosSolicitados: det.apellidos_solicitados || p.apellidos || '',
+          dniSolicitado: det.dni_solicitado || p.numero_documento || '',
+          emailSolicitado: det.email_solicitado || p.email || '',
+          tipoDocumentoSolicitado: det.tipo_documento_solicitado || p.tipo_documento || 'DNI',
+          motivo: det.motivo || 'Rectificación de datos de certificación',
+          declaracionJurada: Boolean(det.declaracion_jurada),
+          fecha: String(fechaRaw).split('T')[0],
+          _sortDate: fechaRaw,
+          estado: det.estado || 'Pendiente'
+        };
+      })
+      .sort((a: any, b: any) => String(b._sortDate).localeCompare(String(a._sortDate)))
+      .map(({ _sortDate, ...rest }: any) => rest);
+
+    return NextResponse.json({
+      solicitudes: solicitudesFormateadas
     });
   } catch (err: any) {
-    return NextResponse.json({ error: err.message || 'Error al obtener solicitudes y directorio' }, { status: 500 });
+    return NextResponse.json({ error: err.message || 'Error al obtener solicitudes de rectificación' }, { status: 500 });
   }
 }
 
 export async function PATCH(request: Request) {
   try {
     const body = await request.json();
-    const { studentId, solicitudId, nombres, apellidos, dni_ce, accion } = body;
+    const { studentId, solicitudId, nombres, apellidos, dni_ce, tipo_documento, email, accion } = body;
 
     const admin = createAdminClient();
 
@@ -141,42 +66,124 @@ export async function PATCH(request: Request) {
         return NextResponse.json({ error: 'Identificador de estudiante es requerido' }, { status: 400 });
       }
 
-      let query = admin.from('profiles').update({
-        nombres: nombres ? nombres.trim() : undefined,
-        apellidos: apellidos ? apellidos.trim() : undefined,
-        numero_documento: dni_ce ? dni_ce.trim() : undefined
-      });
-
+      // 1. Obtener perfil actual antes de actualizar para conocer DNI/correo previos y contraseña
+      let currentQuery = admin
+        .from('profiles')
+        .select('id, numero_documento, dni_ce, tipo_documento, email, nombres, apellidos, contrasena, solicitud_rectificacion');
       if (studentId) {
-        query = query.eq('id', studentId);
+        currentQuery = currentQuery.eq('id', studentId);
       } else {
-        query = query.eq('numero_documento', dni_ce);
+        currentQuery = currentQuery.eq('numero_documento', dni_ce);
+      }
+      const { data: currentProfile } = await currentQuery.maybeSingle();
+
+      const targetId = currentProfile?.id || studentId;
+      const oldDni = String(currentProfile?.numero_documento || currentProfile?.dni_ce || '').trim();
+      const oldEmail = String(currentProfile?.email || '').trim().toLowerCase();
+
+      const nombresFinal = nombres ? String(nombres).trim() : (currentProfile?.nombres || '');
+      const apellidosFinal = apellidos ? String(apellidos).trim() : (currentProfile?.apellidos || '');
+      const dniFinal = dni_ce ? String(dni_ce).trim() : oldDni;
+      const emailFinal = email ? String(email).trim().toLowerCase() : oldEmail;
+
+      const updateFields: Record<string, any> = {};
+      if (nombresFinal) updateFields.nombres = nombresFinal;
+      if (apellidosFinal) updateFields.apellidos = apellidosFinal;
+      if (dniFinal) {
+        updateFields.numero_documento = dniFinal;
+        updateFields.dni_ce = dniFinal;
+      }
+      if (tipo_documento && ['DNI', 'CE', 'PASAPORTE', 'OTRO'].includes(String(tipo_documento).toUpperCase().trim())) {
+        updateFields.tipo_documento = String(tipo_documento).toUpperCase().trim();
+      }
+      if (emailFinal) {
+        updateFields.email = emailFinal;
       }
 
-      const { data: updated, error } = await query.select().maybeSingle();
+      // Si el estudiante mantenía su contraseña inicial igual al DNI anterior, actualizarla al nuevo DNI
+      const mantienePasswordInicial =
+        !currentProfile?.contrasena ||
+        String(currentProfile.contrasena).trim() === '' ||
+        (oldDni && String(currentProfile.contrasena).trim() === oldDni);
+      if (dniFinal && oldDni && dniFinal !== oldDni && currentProfile?.contrasena && String(currentProfile.contrasena).trim() === oldDni) {
+        updateFields.contrasena = dniFinal;
+      }
+
+      if (currentProfile?.solicitud_rectificacion) {
+        updateFields.solicitud_rectificacion = {
+          ...(currentProfile.solicitud_rectificacion as Record<string, any>),
+          estado: 'Aprobada',
+          fecha_resolucion: new Date().toISOString()
+        };
+      }
+
+      const { data: updated, error } = await admin
+        .from('profiles')
+        .update(updateFields)
+        .eq('id', targetId)
+        .select()
+        .maybeSingle();
 
       if (error) {
         return NextResponse.json({ error: `Error al actualizar datos en Supabase: ${error.message}` }, { status: 500 });
       }
 
-      // Actualizar estado en solicitudes_cambio_datos si existe solicitudId o studentId
-      if (solicitudId) {
-        await admin.from('solicitudes_cambio_datos').update({ estado: 'Aprobada' }).eq('id', solicitudId);
-      } else if (studentId) {
-        await admin.from('solicitudes_cambio_datos').update({ estado: 'Aprobada' }).eq('profile_id', studentId).eq('estado', 'Pendiente');
+      // 2. Sincronizar Supabase Auth (email, metadata de documento y contraseña inicial si aplica)
+      if (targetId && (emailFinal !== oldEmail || (dniFinal && dniFinal !== oldDni))) {
+        try {
+          const authUpdates: Record<string, any> = {};
+          if (emailFinal && emailFinal !== oldEmail) {
+            authUpdates.email = emailFinal;
+            authUpdates.email_confirm = true;
+          }
+          if (dniFinal && dniFinal !== oldDni) {
+            authUpdates.user_metadata = { numero_documento: dniFinal };
+            if (mantienePasswordInicial) {
+              authUpdates.password = dniFinal;
+            }
+          }
+          if (Object.keys(authUpdates).length > 0) {
+            await admin.auth.admin.updateUserById(targetId, authUpdates);
+          }
+        } catch (authErr) {
+          console.warn('No se pudo sincronizar auth.users al aprobar rectificación:', authErr);
+        }
       }
 
-      // Audit Log
+      // 3. Actualizar certificados ya emitidos para que reflejen los datos rectificados
+      if (oldDni && (nombresFinal || apellidosFinal || dniFinal)) {
+        const nombreCompletoFinal = `${nombresFinal} ${apellidosFinal}`.trim();
+        const certUpdates: Record<string, any> = {};
+        if (nombreCompletoFinal) certUpdates.estudiante_nombre = nombreCompletoFinal;
+        if (dniFinal) {
+          certUpdates.dni_ce = dniFinal;
+          certUpdates.numero_documento = dniFinal;
+        }
+        if (Object.keys(certUpdates).length > 0) {
+          try {
+            await admin
+              .from('certificaciones')
+              .update(certUpdates)
+              .or(`numero_documento.eq.${oldDni},dni_ce.eq.${oldDni}`);
+          } catch (certErr) {
+            console.warn('No se pudieron actualizar certificados previos:', certErr);
+          }
+        }
+      }
+
+      // 4. Audit Log (solo historial)
       try {
         await admin.from('audit_logs').insert({
-          usuario_email: 'admin@edumin.pe',
+          usuario_id: targetId || null,
+          usuario_email: emailFinal || 'admin@edumin.pe',
           accion: 'APROBAR_ACTUALIZACION_DATOS',
           detalles: {
             solicitudId,
-            studentId: updated?.id || studentId,
-            nuevosNombres: updated?.nombres || nombres,
-            nuevosApellidos: updated?.apellidos || apellidos,
-            nuevoDni: updated?.dni_ce || dni_ce
+            studentId: targetId,
+            nuevosNombres: updated?.nombres || nombresFinal,
+            nuevosApellidos: updated?.apellidos || apellidosFinal,
+            nuevoDni: updated?.numero_documento || dniFinal,
+            nuevoEmail: updated?.email || emailFinal
           }
         });
       } catch (e: any) {
@@ -187,10 +194,26 @@ export async function PATCH(request: Request) {
     }
 
     if (accion === 'rechazar') {
-      if (solicitudId) {
-        await admin.from('solicitudes_cambio_datos').update({ estado: 'Rechazada' }).eq('id', solicitudId);
-      } else if (studentId) {
-        await admin.from('solicitudes_cambio_datos').update({ estado: 'Rechazada' }).eq('profile_id', studentId).eq('estado', 'Pendiente');
+      const targetId = studentId || solicitudId;
+      if (targetId) {
+        const { data: prof } = await admin
+          .from('profiles')
+          .select('solicitud_rectificacion')
+          .eq('id', targetId)
+          .maybeSingle();
+
+        if (prof?.solicitud_rectificacion) {
+          await admin
+            .from('profiles')
+            .update({
+              solicitud_rectificacion: {
+                ...(prof.solicitud_rectificacion as Record<string, any>),
+                estado: 'Rechazada',
+                fecha_resolucion: new Date().toISOString()
+              }
+            })
+            .eq('id', targetId);
+        }
       }
 
       try {

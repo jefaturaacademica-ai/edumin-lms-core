@@ -71,11 +71,13 @@ export default function PerfilEstudiante() {
   const [solicitudEnviada, setSolicitudEnviada] = useState(false);
   const [enviandoSolicitud, setEnviandoSolicitud] = useState(false);
   const [declaracionJurada, setDeclaracionJurada] = useState(false);
+  const [solicitudPendiente, setSolicitudPendiente] = useState<any>(null);
   const [formSolicitud, setFormSolicitud] = useState({
     nombres: '',
     apellidos: '',
     tipo_documento: 'DNI',
     dni_ce: '',
+    email: '',
     motivo: ''
   });
 
@@ -127,6 +129,11 @@ export default function PerfilEstudiante() {
               actualizarFotoPerfil(fotoValida);
             }
           }
+        }
+        const solRes = await fetch('/api/dashboard/perfil');
+        if (solRes.ok) {
+          const solData = await solRes.json();
+          setSolicitudPendiente(solData.solicitudPendiente || null);
         }
       } catch (err) {
         console.error('Error cargando perfil:', err);
@@ -229,17 +236,29 @@ export default function PerfilEstudiante() {
     }
   };
 
-  // Abrir Modal 1: Solicitud de cambio de datos institucionales
+  // Abrir Modal 1: Solicitud de cambio de datos institucionales (máximo 1 pendiente, editable)
   const abrirModalSolicitud = () => {
     setSolicitudEnviada(false);
     setDeclaracionJurada(false);
-    setFormSolicitud({
-      nombres: perfil?.nombres || nombres || '',
-      apellidos: perfil?.apellidos || apellidos || '',
-      tipo_documento: perfil?.tipo_documento || 'DNI',
-      dni_ce: perfil?.numero_documento || perfil?.dni_ce || perfil?.dni || '',
-      motivo: ''
-    });
+    if (solicitudPendiente) {
+      setFormSolicitud({
+        nombres: solicitudPendiente.nombres_solicitados || perfil?.nombres || nombres || '',
+        apellidos: solicitudPendiente.apellidos_solicitados || perfil?.apellidos || apellidos || '',
+        tipo_documento: solicitudPendiente.tipo_documento_solicitado || perfil?.tipo_documento || 'DNI',
+        dni_ce: solicitudPendiente.dni_solicitado || perfil?.numero_documento || perfil?.dni_ce || perfil?.dni || '',
+        email: solicitudPendiente.email_solicitado || perfil?.email || '',
+        motivo: solicitudPendiente.motivo || ''
+      });
+    } else {
+      setFormSolicitud({
+        nombres: perfil?.nombres || nombres || '',
+        apellidos: perfil?.apellidos || apellidos || '',
+        tipo_documento: perfil?.tipo_documento || 'DNI',
+        dni_ce: perfil?.numero_documento || perfil?.dni_ce || perfil?.dni || '',
+        email: perfil?.email || '',
+        motivo: ''
+      });
+    }
     setModalSolicitudAbierto(true);
   };
 
@@ -259,11 +278,26 @@ export default function PerfilEstudiante() {
           apellidosSolicitados: formSolicitud.apellidos,
           dniSolicitado: formSolicitud.dni_ce,
           tipoDocumentoSolicitado: formSolicitud.tipo_documento,
-          motivo: formSolicitud.motivo || 'Rectificación de Datos de Certificación',
+          emailSolicitado: formSolicitud.email,
+          motivo: formSolicitud.motivo || 'Rectificación de datos de certificación',
           declaracionJurada: true
         })
       });
       if (res.ok) {
+        const resJson = await res.json().catch(() => ({}));
+        if (resJson?.solicitud) {
+          const det = resJson.solicitud.detalles || resJson.solicitud;
+          setSolicitudPendiente({ id: resJson.solicitud.id, ...det });
+        } else {
+          setSolicitudPendiente({
+            nombres_solicitados: formSolicitud.nombres,
+            apellidos_solicitados: formSolicitud.apellidos,
+            tipo_documento_solicitado: formSolicitud.tipo_documento,
+            dni_solicitado: formSolicitud.dni_ce,
+            email_solicitado: formSolicitud.email,
+            motivo: formSolicitud.motivo
+          });
+        }
         setSolicitudEnviada(true);
         setTimeout(() => {
           setModalSolicitudAbierto(false);
@@ -281,7 +315,7 @@ export default function PerfilEstudiante() {
   const abrirModalContacto = () => {
     setContactoExito(false);
     const parsedCel = parsearCelular(perfil?.telefono || perfil?.celular);
-    setCodigoPaisCelular(parsedCel.dialCode);
+    setCodigoPaisCelular(parsedCel.dialCode || '+51');
     setNumeroCelular(parsedCel.numero);
 
     const parsedRes = parsearResidencia(perfil?.residencia);
@@ -298,7 +332,9 @@ export default function PerfilEstudiante() {
     e.preventDefault();
     setGuardandoContacto(true);
 
-    const celularFinal = formatearCelularGuardar(codigoPaisCelular, numeroCelular);
+    const celularFinal = numeroCelular.trim()
+      ? formatearCelularGuardar(codigoPaisCelular || '+51', numeroCelular)
+      : '';
     const residenciaFinal = formatearResidenciaGuardar(resPais, resDepartamento, resCiudad);
 
     try {
@@ -555,14 +591,16 @@ export default function PerfilEstudiante() {
             <div className="flex items-center gap-3 flex-1 min-w-0">
               <ShieldAlert className="w-5 h-5 text-amber-500 shrink-0" />
               <p className={`text-sm leading-relaxed ${esOscuro ? 'text-slate-400' : 'text-slate-500'}`}>
-                Tus datos son utilizados para la emisión oficial de tus certificados y diplomas digitales. La modificación pasará a validación de administración.
+                {solicitudPendiente
+                  ? 'Tienes una solicitud pendiente de validación administrativa. Puedes editarla si necesitas corregir algún dato antes de su aprobación.'
+                  : 'Tus datos son utilizados para la emisión oficial de tus certificados y diplomas digitales. La modificación pasará a validación de administración.'}
               </p>
             </div>
             <button 
               onClick={abrirModalSolicitud}
               className="bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2.5 rounded-xl font-bold transition-all shadow-md flex items-center gap-2 shrink-0 cursor-pointer text-xs sm:text-sm"
             >
-              <FileText className="w-4 h-4" /> Solicitar rectificación
+              <FileText className="w-4 h-4" /> {solicitudPendiente ? 'Editar solicitud pendiente' : 'Solicitar rectificación'}
             </button>
           </div>
         </div>
@@ -696,8 +734,8 @@ export default function PerfilEstudiante() {
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       {/* Nombres */}
                       <div>
-                        <label className={`block text-xs font-bold uppercase tracking-wider mb-1.5 ${esOscuro ? 'text-slate-300' : 'text-slate-700'}`}>
-                          Nombres oficiales
+                        <label className={`block text-sm font-semibold mb-1.5 ${esOscuro ? 'text-slate-300' : 'text-slate-700'}`}>
+                          Nombres
                         </label>
                         <input 
                           type="text" 
@@ -710,8 +748,8 @@ export default function PerfilEstudiante() {
 
                       {/* Apellidos */}
                       <div>
-                        <label className={`block text-xs font-bold uppercase tracking-wider mb-1.5 ${esOscuro ? 'text-slate-300' : 'text-slate-700'}`}>
-                          Apellidos oficiales
+                        <label className={`block text-sm font-semibold mb-1.5 ${esOscuro ? 'text-slate-300' : 'text-slate-700'}`}>
+                          Apellidos
                         </label>
                         <input 
                           type="text" 
@@ -726,7 +764,7 @@ export default function PerfilEstudiante() {
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       {/* Tipo de documento */}
                       <div>
-                        <label className={`block text-xs font-bold uppercase tracking-wider mb-1.5 ${esOscuro ? 'text-slate-300' : 'text-slate-700'}`}>
+                        <label className={`block text-sm font-semibold mb-1.5 ${esOscuro ? 'text-slate-300' : 'text-slate-700'}`}>
                           Tipo de documento
                         </label>
                         <select 
@@ -743,7 +781,7 @@ export default function PerfilEstudiante() {
 
                       {/* Número de documento */}
                       <div>
-                        <label className={`block text-xs font-bold uppercase tracking-wider mb-1.5 ${esOscuro ? 'text-slate-300' : 'text-slate-700'}`}>
+                        <label className={`block text-sm font-semibold mb-1.5 ${esOscuro ? 'text-slate-300' : 'text-slate-700'}`}>
                           Número de documento
                         </label>
                         <input 
@@ -756,9 +794,24 @@ export default function PerfilEstudiante() {
                       </div>
                     </div>
 
+                    {/* Correo electrónico */}
+                    <div>
+                      <label className={`block text-sm font-semibold mb-1.5 ${esOscuro ? 'text-slate-300' : 'text-slate-700'}`}>
+                        Correo electrónico
+                      </label>
+                      <input 
+                        type="email" 
+                        required
+                        value={formSolicitud.email}
+                        onChange={(e) => setFormSolicitud({ ...formSolicitud, email: e.target.value })}
+                        placeholder="ejemplo@correo.com"
+                        className={`w-full border rounded-xl px-4 py-2.5 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-600 ${esOscuro ? 'bg-slate-950 border-slate-800 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-800'}`}
+                      />
+                    </div>
+
                     {/* Motivo de rectificación */}
                     <div>
-                      <label className={`block text-xs font-bold uppercase tracking-wider mb-1.5 ${esOscuro ? 'text-slate-300' : 'text-slate-700'}`}>
+                      <label className={`block text-sm font-semibold mb-1.5 ${esOscuro ? 'text-slate-300' : 'text-slate-700'}`}>
                         Motivo de la rectificación
                       </label>
                       <input 
@@ -843,7 +896,7 @@ export default function PerfilEstudiante() {
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       {/* Celular con selector de país */}
                       <div>
-                        <label className={`block text-xs font-bold uppercase tracking-wider mb-1.5 ${esOscuro ? 'text-slate-300' : 'text-slate-700'}`}>
+                        <label className={`block text-sm font-semibold mb-1.5 ${esOscuro ? 'text-slate-300' : 'text-slate-700'}`}>
                           Número de celular
                         </label>
                         <div className="flex gap-2">
@@ -871,7 +924,7 @@ export default function PerfilEstudiante() {
 
                       {/* Fecha de nacimiento */}
                       <div>
-                        <label className={`block text-xs font-bold uppercase tracking-wider mb-1.5 ${esOscuro ? 'text-slate-300' : 'text-slate-700'}`}>
+                        <label className={`block text-sm font-semibold mb-1.5 ${esOscuro ? 'text-slate-300' : 'text-slate-700'}`}>
                           Fecha de nacimiento
                         </label>
                         <input 
@@ -885,12 +938,12 @@ export default function PerfilEstudiante() {
 
                     {/* Lugar de residencia en 3 niveles (País, Departamento/Región, Ciudad) */}
                     <div className="border-t pt-4 border-slate-200 dark:border-slate-800">
-                      <label className={`block text-xs font-bold uppercase tracking-wider mb-2.5 ${esOscuro ? 'text-slate-300' : 'text-slate-700'}`}>
-                        Lugar de residencia
+                      <label className={`block text-sm font-semibold mb-2.5 ${esOscuro ? 'text-slate-300' : 'text-slate-700'}`}>
+                        Residencia
                       </label>
                       <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                         <div>
-                          <label className="block text-[11px] font-semibold text-slate-500 mb-1">País</label>
+                          <label className="block text-xs font-semibold text-slate-500 mb-1">País de residencia</label>
                           <select
                             value={resPais}
                             onChange={(e) => {

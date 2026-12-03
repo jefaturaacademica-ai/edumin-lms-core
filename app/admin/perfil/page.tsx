@@ -241,7 +241,7 @@ export default function AdminPerfilPage() {
 
   const abrirModalEdicion = () => {
     const parsedCel = parsearCelular(celular);
-    setCodigoPaisCelular(parsedCel.dialCode);
+    setCodigoPaisCelular(parsedCel.dialCode || '+51');
     setNumeroCelular(parsedCel.numero);
 
     const parsedRes = parsearResidencia(residencia);
@@ -260,7 +260,9 @@ export default function AdminPerfilPage() {
     setMensajeExito(null);
     setMensajeError(null);
 
-    const celularFinal = formatearCelularGuardar(codigoPaisCelular, numeroCelular);
+    const celularFinal = numeroCelular.trim()
+      ? formatearCelularGuardar(codigoPaisCelular || '+51', numeroCelular)
+      : '';
     const residenciaFinal = formatearResidenciaGuardar(resPais, resDepartamento, resCiudad);
 
     try {

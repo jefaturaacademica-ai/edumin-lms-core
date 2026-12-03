@@ -16,6 +16,7 @@ import {
 } from '@/lib/utils/profileParser';
 import { getDiplomadoByTitleOrSlug } from '@/lib/data/diplomadosData';
 import { obtenerTallerParaDiplomado, TALLER_SOFT_SKILLS, TALLER_SEGURIDAD_BASADA } from '@/lib/utils/tallerAsignado';
+import { tieneCodigoPaisCelular } from '@/lib/utils/paisesYRegiones';
 import fs from 'fs';
 import path from 'path';
 
@@ -680,7 +681,16 @@ export async function PATCH(request: Request) {
         }
       }
       if (email !== undefined) updateData.email = String(email).trim().toLowerCase();
-      if (telefono !== undefined) updateData.telefono = String(telefono).trim();
+      if (telefono !== undefined) {
+        const telTrim = String(telefono).trim();
+        if (telTrim && !tieneCodigoPaisCelular(telTrim)) {
+          return NextResponse.json(
+            { error: 'El número de celular debe incluir el código de país (ej. +51 987654321).' },
+            { status: 400 }
+          );
+        }
+        updateData.telefono = telTrim;
+      }
       if (fecha_nacimiento !== undefined) updateData.fecha_nacimiento = fecha_nacimiento ? String(fecha_nacimiento).trim() : null;
       if (residencia !== undefined) updateData.residencia = residencia ? String(residencia).trim() : null;
       if (paquete_adquirido !== undefined) {
@@ -1358,6 +1368,14 @@ export async function POST(request: Request) {
     if (!docNumero || !nombres || !apellidos || !email) {
       return NextResponse.json(
         { error: 'El número de documento, nombres, apellidos y correo electrónico son obligatorios.' }, 
+        { status: 400 }
+      );
+    }
+
+    const telefonoTrim = telefono ? String(telefono).trim() : '';
+    if (telefonoTrim && !tieneCodigoPaisCelular(telefonoTrim)) {
+      return NextResponse.json(
+        { error: 'El número de celular debe incluir el código de país (ej. +51 987654321).' },
         { status: 400 }
       );
     }

@@ -55,7 +55,6 @@ export default function AdminSidebar() {
       '/admin/auditoria': 'Auditoría y Webhooks',
       '/admin/configuracion': 'Configuración y Roles',
       '/admin/desarrolladores': 'APIs y Desarrolladores',
-      '/admin/solicitudes-datos': 'Solicitudes de Datos',
       '/admin/perfil': 'Mi perfil',
     };
 

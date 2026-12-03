@@ -69,27 +69,54 @@ export function parsearCelular(rawCelular?: string | null): { dialCode: string; 
 }
 
 /**
- * Concatena el prefijo de país con el número de celular local (si se eligió prefijo).
+ * Concatena el prefijo de país con el número de celular local en el formato oficial único:
+ * "+{codigo} {soloDigitos}" (ej. "+51 987654321").
  */
 export function formatearCelularGuardar(dialCode: string, numero: string): string {
-  const numLimpio = numero.trim();
-  if (!numLimpio) return '';
-  const prefijo = dialCode.trim();
-  return prefijo ? `${prefijo} ${numLimpio}`.trim() : numLimpio;
+  const soloDigitos = String(numero || '').replace(/\D/g, '');
+  if (!soloDigitos) return '';
+  const prefijoRaw = String(dialCode || '').replace(/[^\d+]/g, '');
+  const prefijo = prefijoRaw ? (prefijoRaw.startsWith('+') ? prefijoRaw : `+${prefijoRaw}`) : '+51';
+  return `${prefijo} ${soloDigitos}`;
 }
 
 /**
- * Formatea un número telefónico para visualización en la UI.
- * Muestra el valor tal cual está guardado en Supabase (sin inventar prefijos si no tiene '+').
+ * Normaliza un número telefónico completo al formato oficial único "+{codigo} {soloDigitos}".
+ */
+export function normalizarCelularEstandar(rawCelular?: string | null): string {
+  if (!rawCelular) return '';
+  const str = String(rawCelular).replace(/[\u200e\u200f\u202a-\u202e\u00a0]/g, '').trim();
+  if (!str) return '';
+  const { dialCode, numero } = parsearCelular(str);
+  const soloDigitos = numero.replace(/\D/g, '');
+  if (!soloDigitos) return '';
+  const prefijo = dialCode || '+51';
+  return `${prefijo} ${soloDigitos}`;
+}
+
+/**
+ * Formatea un número telefónico para visualización en la UI usando el formato oficial único.
  */
 export function formatearCelularVisual(rawCelular?: string | null): string {
   if (!rawCelular) return 'No registrado';
-  const str = String(rawCelular).trim();
+  const str = String(rawCelular).replace(/[\u200e\u200f\u202a-\u202e\u00a0]/g, '').trim();
   if (!str || str === '-' || str === 'Sin teléfono') return 'No registrado';
   if (!str.startsWith('+')) return str;
   const { dialCode, numero } = parsearCelular(str);
-  if (!numero) return str;
-  return `${dialCode} ${numero}`;
+  const soloDigitos = numero.replace(/\D/g, '');
+  if (!soloDigitos) return str;
+  return `${dialCode} ${soloDigitos}`;
+}
+
+/**
+ * Valida que un número de celular incluya código de país obligatorio (ej. +51 987654321).
+ */
+export function tieneCodigoPaisCelular(rawCelular?: string | null): boolean {
+  if (!rawCelular) return false;
+  const str = String(rawCelular).trim();
+  if (!str.startsWith('+')) return false;
+  const soloDigitosYMas = str.replace(/[\s\-()]/g, '');
+  return /^\+\d{7,16}$/.test(soloDigitosYMas);
 }
 
 /**

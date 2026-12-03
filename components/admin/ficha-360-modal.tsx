@@ -10,6 +10,7 @@ import {
   parsearResidencia,
   formatearResidenciaGuardar,
   formatearCelularVisual,
+  tieneCodigoPaisCelular,
 } from '@/lib/utils/paisesYRegiones';
 import { 
   X, Calendar, Plus, Settings, CreditCard, CheckCircle2, RefreshCw, 
@@ -347,6 +348,14 @@ export default function Ficha360Modal({
     e.preventDefault();
     if (!editNombres.trim() || !editApellidos.trim() || !editDni.trim()) {
       setMensajePerfil({ texto: 'Por favor complete nombres, apellidos y DNI / CE.', tipo: 'error' });
+      return;
+    }
+
+    if (editTelefono.trim() && !tieneCodigoPaisCelular(editTelefono.trim())) {
+      setMensajePerfil({
+        texto: 'El número de celular debe incluir el código de país (ej. +51 987654321).',
+        tipo: 'error',
+      });
       return;
     }
 

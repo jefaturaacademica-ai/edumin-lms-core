@@ -18,7 +18,7 @@ import Ficha360Modal from '@/components/admin/ficha-360-modal';
 import { EstudianteCompleto } from '@/lib/types/estudiante';
 import { PaqueteDefinicion } from '@/lib/types/paquetes';
 import { getClientCachedData, fetchWithClientCache } from '@/lib/utils/clientCache';
-import { LISTA_PAISES, formatearCelularGuardar } from '@/lib/utils/paisesYRegiones';
+import { LISTA_PAISES, formatearCelularGuardar, tieneCodigoPaisCelular } from '@/lib/utils/paisesYRegiones';
 
 const DIPLOMADOS_EDUMIN = [
   "DERECHO MINERO",
@@ -45,10 +45,14 @@ const DIPLOMADOS_EDUMIN = [
   "SUPPLY CHAIN MANAGEMENT EN INDUSTRIA Y MINERÍA"
 ];
 
-export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'directorio' | 'nuevo' | 'masivo' }) {
-  const [activeTab, setActiveTab] = useTabSlug<'directorio' | 'nuevo' | 'masivo'>('directorio', ['directorio', 'nuevo', 'masivo'] as const, 'tab', initialTab);
+export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'directorio' | 'nuevo' | 'masivo' | 'solicitudes' }) {
+  const [activeTab, setActiveTab] = useTabSlug<'directorio' | 'nuevo' | 'masivo' | 'solicitudes'>('directorio', ['directorio', 'nuevo', 'masivo', 'solicitudes'] as const, 'tab', initialTab);
   const [estudiantes, setEstudiantes] = useState<EstudianteCompleto[]>([]);
   const [cargando, setCargando] = useState(true);
+  const [solicitudesDatos, setSolicitudesDatos] = useState<any[]>([]);
+  const [cargandoSolicitudes, setCargandoSolicitudes] = useState(false);
+  const [busquedaSolicitudes, setBusquedaSolicitudes] = useState('');
+  const [mensajeSolicitudAdmin, setMensajeSolicitudAdmin] = useState<{ texto: string; tipo: 'exito' | 'error' } | null>(null);
   
   // Filtros
   const [busqueda, setBusqueda] = useState('');
@@ -250,6 +254,9 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
         } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
           estadoFila = 'error';
           motivo = 'Formato de correo electrónico inválido';
+        } else if (telefono && !tieneCodigoPaisCelular(telefono)) {
+          estadoFila = 'error';
+          motivo = 'El número de celular debe incluir el código de país (ej. +51 987654321)';
         } else if (setDnisExistentes.has(dni_ce.toLowerCase()) || setEmailsExistentes.has(email)) {
           estadoFila = 'duplicado';
           motivo = 'Ya registrado previamente en el sistema (se omitirá)';
@@ -493,6 +500,81 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
     }
   };
 
+  const cargarSolicitudesDatos = async () => {
+    setCargandoSolicitudes(true);
+    try {
+      const res = await fetch('/api/admin/solicitudes-datos');
+      if (res.ok) {
+        const data = await res.json();
+        if (Array.isArray(data.solicitudes)) {
+          setSolicitudesDatos(data.solicitudes);
+        }
+      }
+    } catch (e) {
+      console.error('Error cargando solicitudes de rectificación:', e);
+    } finally {
+      setCargandoSolicitudes(false);
+    }
+  };
+
+  useEffect(() => {
+    cargarSolicitudesDatos();
+  }, []);
+
+  const aprobarSolicitudDatos = async (sol: any) => {
+    try {
+      const res = await fetch('/api/admin/solicitudes-datos', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          studentId: sol.estudianteId,
+          solicitudId: sol.id,
+          nombres: sol.nombresSolicitados,
+          apellidos: sol.apellidosSolicitados,
+          dni_ce: sol.dniSolicitado,
+          tipo_documento: sol.tipoDocumentoSolicitado,
+          email: sol.emailSolicitado,
+          accion: 'aprobar'
+        })
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        setMensajeSolicitudAdmin({ texto: err.error || 'No se pudo aprobar la solicitud.', tipo: 'error' });
+        return;
+      }
+      setSolicitudesDatos(prev => prev.map(s => s.id === sol.id ? { ...s, estado: 'Aprobada' } : s));
+      setMensajeSolicitudAdmin({
+        texto: `Solicitud aprobada. Los datos de ${sol.nombresSolicitados} ${sol.apellidosSolicitados} se actualizaron en perfil, acceso y certificados.`,
+        tipo: 'exito'
+      });
+      await cargarEstudiantes(true);
+      setTimeout(() => setMensajeSolicitudAdmin(null), 5000);
+    } catch (err) {
+      console.error(err);
+      setMensajeSolicitudAdmin({ texto: 'Error de conexión al aprobar la solicitud.', tipo: 'error' });
+    }
+  };
+
+  const rechazarSolicitudDatos = async (sol: any) => {
+    try {
+      await fetch('/api/admin/solicitudes-datos', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          solicitudId: sol.id,
+          studentId: sol.estudianteId,
+          accion: 'rechazar'
+        })
+      });
+      setSolicitudesDatos(prev => prev.map(s => s.id === sol.id ? { ...s, estado: 'Rechazada' } : s));
+      setMensajeSolicitudAdmin({ texto: 'Solicitud rechazada correctamente.', tipo: 'exito' });
+      setTimeout(() => setMensajeSolicitudAdmin(null), 3500);
+    } catch (err) {
+      console.error(err);
+      setMensajeSolicitudAdmin({ texto: 'Error de conexión al rechazar la solicitud.', tipo: 'error' });
+    }
+  };
+
   const handleCrearEstudianteSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!nuevoDni.trim() || !nuevoNombres.trim() || !nuevoApellidos.trim() || !nuevoEmail.trim()) {
@@ -520,7 +602,7 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
           nombres: nuevoNombres.trim(),
           apellidos: nuevoApellidos.trim(),
           email: nuevoEmail.trim(),
-          telefono: nuevoTelefono.trim() ? formatearCelularGuardar(nuevoCodigoPais, nuevoTelefono) : '',
+          telefono: nuevoTelefono.trim() ? formatearCelularGuardar(nuevoCodigoPais || '+51', nuevoTelefono) : '',
           fecha_nacimiento: nuevoFechaNacimiento ? nuevoFechaNacimiento.trim() : null,
           paquete_adquirido: nuevoPaquete,
           tipo_pago: nuevoTipoPago,
@@ -843,6 +925,24 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
             >
               <FileSpreadsheet className="w-4 h-4 text-emerald-600" /> 
               Carga masiva (Excel)
+            </button>
+
+            {/* Pestaña 4: Buzón de solicitudes de rectificación */}
+            <button
+              onClick={() => setActiveTab('solicitudes')}
+              className={`pb-3 px-5 font-bold text-xs sm:text-sm transition border-b-2 cursor-pointer flex items-center gap-2 whitespace-nowrap ${
+                activeTab === 'solicitudes' 
+                  ? 'border-sky-600 text-sky-600 dark:text-sky-400' 
+                  : 'border-transparent text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
+              }`}
+            >
+              <FileText className="w-4 h-4 text-sky-600" /> 
+              Solicitudes de rectificación
+              {solicitudesDatos.filter(s => s.estado === 'Pendiente').length > 0 && (
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300">
+                  {solicitudesDatos.filter(s => s.estado === 'Pendiente').length}
+                </span>
+              )}
             </button>
           </div>
 
@@ -1757,6 +1857,200 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
                   </div>
                 </div>
               )}
+            </div>
+          )}
+
+          {/* CONTENIDO PESTAÑA 4: BUZÓN DE SOLICITUDES DE RECTIFICACIÓN */}
+          {activeTab === 'solicitudes' && (
+            <div className="bg-white dark:bg-slate-900 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 p-6 space-y-6">
+              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-slate-100 dark:border-slate-800 pb-5">
+                <div>
+                  <h3 className="text-lg font-bold text-slate-900 dark:text-white">Solicitudes de rectificación de datos</h3>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    Revisa el mensaje y compara los datos actuales con los solicitados por el estudiante antes de aprobar.
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-2 w-full sm:w-auto">
+                  <div className="relative flex-1 sm:w-72">
+                    <Search className="w-4 h-4 absolute left-3 top-2.5 text-slate-400" />
+                    <input
+                      type="text"
+                      placeholder="Buscar por documento, nombre o correo..."
+                      value={busquedaSolicitudes}
+                      onChange={(e) => setBusquedaSolicitudes(e.target.value)}
+                      className="w-full pl-9 pr-4 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-600 text-slate-800 dark:text-slate-200"
+                    />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={cargarSolicitudesDatos}
+                    className="p-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 transition cursor-pointer"
+                    title="Actualizar solicitudes"
+                  >
+                    <RefreshCw className={`w-4 h-4 ${cargandoSolicitudes ? 'animate-spin' : ''}`} />
+                  </button>
+                </div>
+              </div>
+
+              {mensajeSolicitudAdmin && (
+                <div
+                  className={`p-3.5 rounded-2xl text-xs font-semibold border flex items-center gap-2 ${
+                    mensajeSolicitudAdmin.tipo === 'exito'
+                      ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-800 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800'
+                      : 'bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-300 border-rose-200 dark:border-rose-800'
+                  }`}
+                >
+                  {mensajeSolicitudAdmin.tipo === 'exito' ? (
+                    <CheckCircle2 className="w-4 h-4 shrink-0" />
+                  ) : (
+                    <AlertTriangle className="w-4 h-4 shrink-0" />
+                  )}
+                  <span>{mensajeSolicitudAdmin.texto}</span>
+                </div>
+              )}
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-slate-100 dark:border-slate-800 text-slate-400 text-[10px] uppercase tracking-wider font-bold">
+                      <th className="pb-3 px-4">Estudiante</th>
+                      <th className="pb-3 px-4">Cambios solicitados</th>
+                      <th className="pb-3 px-4">Motivo</th>
+                      <th className="pb-3 px-4">Estado</th>
+                      <th className="pb-3 px-4 text-right">Acción</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-xs">
+                    {(() => {
+                      const q = busquedaSolicitudes.trim().toLowerCase();
+                      const filtradas = solicitudesDatos.filter(s =>
+                        !q ||
+                        String(s.dniActual || '').toLowerCase().includes(q) ||
+                        String(s.dniSolicitado || '').toLowerCase().includes(q) ||
+                        String(s.nombreActual || '').toLowerCase().includes(q) ||
+                        String(s.nombresSolicitados || '').toLowerCase().includes(q) ||
+                        String(s.apellidosSolicitados || '').toLowerCase().includes(q) ||
+                        String(s.email || '').toLowerCase().includes(q) ||
+                        String(s.emailSolicitado || '').toLowerCase().includes(q)
+                      );
+                      if (filtradas.length === 0) {
+                        return (
+                          <tr>
+                            <td colSpan={5} className="text-center py-10 text-slate-400 font-medium">
+                              {cargandoSolicitudes ? 'Cargando solicitudes de rectificación...' : 'No hay solicitudes de rectificación.'}
+                            </td>
+                          </tr>
+                        );
+                      }
+                      return filtradas.map((s) => {
+                        const cambios: Array<{ campo: string; antes: string; despues: string }> = [];
+                        const nomAct = String(s.nombresActuales || '').trim();
+                        const nomSol = String(s.nombresSolicitados || '').trim();
+                        if (nomSol && nomSol !== nomAct) {
+                          cambios.push({ campo: 'Nombres', antes: nomAct || '—', despues: nomSol });
+                        }
+                        const apeAct = String(s.apellidosActuales || '').trim();
+                        const apeSol = String(s.apellidosSolicitados || '').trim();
+                        if (apeSol && apeSol !== apeAct) {
+                          cambios.push({ campo: 'Apellidos', antes: apeAct || '—', despues: apeSol });
+                        }
+                        const tdocAct = String(s.tipoDocumentoActual || 'DNI').trim().toUpperCase();
+                        const tdocSol = String(s.tipoDocumentoSolicitado || 'DNI').trim().toUpperCase();
+                        if (tdocSol && tdocSol !== tdocAct) {
+                          cambios.push({ campo: 'Tipo de documento', antes: tdocAct, despues: tdocSol });
+                        }
+                        const dniAct = String(s.dniActual || '').trim();
+                        const dniSol = String(s.dniSolicitado || '').trim();
+                        if (dniSol && dniSol !== dniAct) {
+                          cambios.push({ campo: 'Número de documento', antes: dniAct || '—', despues: dniSol });
+                        }
+                        const mailAct = String(s.email || '').trim().toLowerCase();
+                        const mailSol = String(s.emailSolicitado || '').trim().toLowerCase();
+                        if (mailSol && mailSol !== mailAct) {
+                          cambios.push({ campo: 'Correo electrónico', antes: mailAct || '—', despues: mailSol });
+                        }
+
+                        return (
+                        <tr key={s.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors align-top">
+                          <td className="py-4 px-4">
+                            <div className="font-bold text-slate-800 dark:text-slate-200">{s.nombreActual}</div>
+                            <div className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 tabular-nums mt-0.5">
+                              {s.tipoDocumentoActual || 'DNI'}: {s.dniActual}
+                            </div>
+                            <div className="text-[10px] text-slate-400">{s.email}</div>
+                          </td>
+                          <td className="py-4 px-4">
+                            {cambios.length > 0 ? (
+                              <div className="space-y-1.5">
+                                {cambios.map((c) => (
+                                  <div
+                                    key={c.campo}
+                                    className="flex flex-wrap items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200/70 dark:border-emerald-800/60"
+                                  >
+                                    <span className="px-1.5 py-0.5 rounded-md bg-emerald-600 text-white text-[10px] font-bold">
+                                      {c.campo}
+                                    </span>
+                                    <span className="text-slate-400 line-through text-[11px]">{c.antes}</span>
+                                    <ArrowRight className="w-3 h-3 text-emerald-600 dark:text-emerald-400 shrink-0" />
+                                    <span className="font-bold text-emerald-800 dark:text-emerald-200 text-[11px]">{c.despues}</span>
+                                  </div>
+                                ))}
+                              </div>
+                            ) : (
+                              <span className="text-[11px] text-slate-400 italic">
+                                Sin cambios en los valores
+                              </span>
+                            )}
+                          </td>
+                          <td className="py-4 px-4 max-w-xs text-slate-600 dark:text-slate-300">
+                            <p className="line-clamp-2 font-medium">{s.motivo || 'Sin motivo especificado'}</p>
+                            <span className="text-[10px] text-slate-400">{s.fecha}</span>
+                          </td>
+                          <td className="py-4 px-4">
+                            <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold ${
+                              s.estado === 'Aprobada'
+                                ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                                : s.estado === 'Rechazada'
+                                ? 'bg-red-100 text-red-800 dark:bg-red-950/60 dark:text-red-300'
+                                : 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
+                            }`}>
+                              {s.estado}
+                            </span>
+                          </td>
+                          <td className="py-4 px-4 text-right space-x-2 whitespace-nowrap">
+                            {s.estado === 'Pendiente' ? (
+                              <>
+                                <button
+                                  type="button"
+                                  onClick={() => aprobarSolicitudDatos(s)}
+                                  className="bg-emerald-600 hover:bg-emerald-700 text-white px-3 py-1.5 rounded-xl font-bold text-xs transition inline-flex items-center gap-1 cursor-pointer shadow-sm"
+                                >
+                                  <CheckCircle2 className="w-3.5 h-3.5" />
+                                  <span>Aprobar y actualizar</span>
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => rechazarSolicitudDatos(s)}
+                                  className="bg-red-50 dark:bg-red-950/50 text-red-600 hover:bg-red-600 hover:text-white px-3 py-1.5 rounded-xl font-bold text-xs transition inline-flex items-center gap-1 cursor-pointer"
+                                >
+                                  <XCircle className="w-3.5 h-3.5" />
+                                  <span>Rechazar</span>
+                                </button>
+                              </>
+                            ) : (
+                              <span className="text-[10px] text-emerald-600 font-bold">
+                                Auditoría completada
+                              </span>
+                            )}
+                          </td>
+                        </tr>
+                        );
+                      });
+                    })()}
+                  </tbody>
+                </table>
+              </div>
             </div>
           )}
 

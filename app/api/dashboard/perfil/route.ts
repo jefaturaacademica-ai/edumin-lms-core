@@ -1,6 +1,36 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { tieneCodigoPaisCelular } from '@/lib/utils/paisesYRegiones';
+
+async function obtenerSolicitudPendiente(admin: any, profileId: string) {
+  const { data } = await admin
+    .from('profiles')
+    .select('solicitud_rectificacion')
+    .eq('id', profileId)
+    .maybeSingle();
+
+  const sol = data?.solicitud_rectificacion;
+  if (sol && sol.estado === 'Pendiente') {
+    return { id: profileId, ...sol };
+  }
+  return null;
+}
+
+export async function GET() {
+  try {
+    const supabase = await createClient();
+    const { data: { user }, error: authError } = await supabase.auth.getUser();
+    if (authError || !user) {
+      return NextResponse.json({ error: 'No autorizado' }, { status: 401 });
+    }
+    const admin = createAdminClient();
+    const solicitudPendiente = await obtenerSolicitudPendiente(admin, user.id);
+    return NextResponse.json({ solicitudPendiente });
+  } catch (err: any) {
+    return NextResponse.json({ error: err.message || 'Error al consultar solicitud' }, { status: 500 });
+  }
+}
 
 export async function POST(request: Request) {
   try {
@@ -21,6 +51,8 @@ export async function POST(request: Request) {
       nombresSolicitados, 
       apellidosSolicitados, 
       dniSolicitado, 
+      tipoDocumentoSolicitado,
+      emailSolicitado,
       motivo, 
       declaracionJurada 
     } = body;
@@ -102,7 +134,14 @@ export async function POST(request: Request) {
       profileUpdates.foto_perfil = finalFotoUrl;
     }
     if (celular !== undefined && celular !== null) {
-      profileUpdates.telefono = celular;
+      const celTrim = String(celular).trim();
+      if (celTrim && !tieneCodigoPaisCelular(celTrim)) {
+        return NextResponse.json(
+          { error: 'El número de celular debe incluir el código de país (ej. +51 987654321).' },
+          { status: 400 }
+        );
+      }
+      profileUpdates.telefono = celTrim;
     }
     if (residencia !== undefined && residencia !== null) {
       profileUpdates.residencia = residencia;
@@ -135,37 +174,50 @@ export async function POST(request: Request) {
       });
     }
 
-    // 4. Si es solicitud de cambio de datos personales (nombres / DNI)
+    // 4. Si es solicitud de cambio de datos personales (nombres / DNI / correo)
     let solicitudCreada = null;
-    if (action === 'solicitud_cambio_datos' || nombresSolicitados || dniSolicitado) {
+    if (action === 'solicitud_cambio_datos' || nombresSolicitados || dniSolicitado || emailSolicitado) {
+      const dniActual = profile.numero_documento || profile.dni_ce || '';
+      const emailActual = (profile.email || user.email || '').trim().toLowerCase();
+      const emailNuevo = emailSolicitado ? String(emailSolicitado).trim().toLowerCase() : emailActual;
+      const tipoDocActual = profile.tipo_documento || 'DNI';
+      const tipoDocNuevo = tipoDocumentoSolicitado ? String(tipoDocumentoSolicitado).trim().toUpperCase() : tipoDocActual;
+
       const nuevaSolicitud = {
         profile_id: profile.id,
-        dni_actual: profile.dni_ce,
+        dni_actual: dniActual,
+        tipo_documento_actual: tipoDocActual,
         nombres_actuales: profile.nombres,
         apellidos_actuales: profile.apellidos,
-        dni_solicitado: dniSolicitado || profile.dni_ce,
-        nombres_solicitados: nombresSolicitados || profile.nombres,
-        apellidos_solicitados: apellidosSolicitados || profile.apellidos,
-        motivo: motivo || 'Rectificación de Datos de Certificación',
+        email_actual: emailActual,
+        dni_solicitado: dniSolicitado ? String(dniSolicitado).trim() : dniActual,
+        tipo_documento_solicitado: tipoDocNuevo,
+        nombres_solicitados: nombresSolicitados ? String(nombresSolicitados).trim() : profile.nombres,
+        apellidos_solicitados: apellidosSolicitados ? String(apellidosSolicitados).trim() : profile.apellidos,
+        email_solicitado: emailNuevo,
+        motivo: motivo || 'Rectificación de datos de certificación',
         declaracion_jurada: Boolean(declaracionJurada),
-        estado: 'Pendiente'
+        estado: 'Pendiente',
+        fecha_solicitud: new Date().toISOString()
       };
 
-      const { data: insertedSolicitud, error: solError } = await admin
-        .from('solicitudes_cambio_datos')
-        .insert(nuevaSolicitud)
-        .select();
+      // Guardar directamente en la columna profiles.solicitud_rectificacion (1 solicitud pendiente editable por usuario)
+      const { error: solUpdateErr } = await admin
+        .from('profiles')
+        .update({ solicitud_rectificacion: nuevaSolicitud })
+        .eq('id', profile.id);
 
-      if (solError) {
-        console.warn('Advertencia al insertar en solicitudes_cambio_datos:', solError.message);
-      } else if (insertedSolicitud) {
-        solicitudCreada = insertedSolicitud[0];
+      if (solUpdateErr) {
+        return NextResponse.json({ error: `No se pudo guardar la solicitud: ${solUpdateErr.message}` }, { status: 500 });
       }
 
-      // Audit Log
+      solicitudCreada = { id: profile.id, ...nuevaSolicitud };
+
+      // Registro informativo en audit_logs
       try {
         await admin.from('audit_logs').insert({
-          usuario_email: profile.email || user.email || 'alumno@edumin.pe',
+          usuario_id: profile.id,
+          usuario_email: emailActual || 'alumno@edumin.pe',
           accion: 'SOLICITUD_CAMBIO_DATOS_ENVIADA',
           detalles: nuevaSolicitud
         });
