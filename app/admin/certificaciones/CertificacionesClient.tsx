@@ -3898,7 +3898,13 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                 <label className="text-xs font-bold text-indigo-900 dark:text-indigo-300 flex items-center gap-1.5 shrink-0">
                   <Sparkles className="w-4 h-4 text-amber-500" />
-                  <span>Simular con este programa:</span>
+                  <span>
+                    {modeloParaPrevisualizar.tipo === 'CURSO'
+                      ? 'Simular con este curso:'
+                      : modeloParaPrevisualizar.tipo === 'TALLER'
+                        ? 'Simular con este taller:'
+                        : 'Simular con este diplomado:'}
+                  </span>
                 </label>
 
                 <select
@@ -3906,11 +3912,15 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                   onChange={(e) => {
                     const nuevoProg = e.target.value;
                     setProgramaSimuladoEnModal(nuevoProg);
-                    if (modeloParaPrevisualizar.tipo === 'MODULAR') {
+                    if (modeloParaPrevisualizar.tipo === 'MODULAR' || modeloParaPrevisualizar.tipo === 'MIAMI') {
                       const dipSel = catalogoDiplomados.find(d => (d.titulo || d.nombre) === nuevoProg);
                       const primerMod = dipSel?.modulos?.[0];
                       if (primerMod) {
-                        setModuloSimuladoEnModal((primerMod.nombre || primerMod.titulo || 'MÓDULO 01').toUpperCase());
+                        if (modeloParaPrevisualizar.tipo === 'MIAMI') {
+                          setModuloSimuladoEnModal(primerMod.nombre_en || primerMod.nombre || primerMod.titulo || 'Module 01');
+                        } else {
+                          setModuloSimuladoEnModal((primerMod.nombre || primerMod.titulo || 'MÓDULO 01').toUpperCase());
+                        }
                       }
                     }
                   }}

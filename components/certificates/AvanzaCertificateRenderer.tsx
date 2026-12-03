@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useRef, useState, useEffect } from 'react';
-import { FileImage } from 'lucide-react';
+import { FileImage, Loader2 } from 'lucide-react';
 import QRCode from 'qrcode';
 import { generarUrlQRValidacion } from '@/lib/utils/certificateUtils';
 
@@ -701,6 +701,30 @@ export default function AvanzaCertificateRenderer({
   const altoA4Cm = esVertical ? 29.7 : 21.0;
 
   const bgImg: string | null = imagenFondoUrl || null;
+  const [fondoCargado, setFondoCargado] = useState<boolean>(!bgImg);
+
+  useEffect(() => {
+    if (!bgImg) {
+      setFondoCargado(true);
+      return;
+    }
+    setFondoCargado(false);
+    let cancelado = false;
+    const img = new window.Image();
+    img.onload = () => {
+      if (!cancelado) setFondoCargado(true);
+    };
+    img.onerror = () => {
+      if (!cancelado) setFondoCargado(true);
+    };
+    img.src = bgImg;
+    if (img.complete) {
+      setFondoCargado(true);
+    }
+    return () => {
+      cancelado = true;
+    };
+  }, [bgImg]);
 
   const progClean = (programa || '')
     .replace(/^Diplomado de Alta Especialización en\s*/i, '')
@@ -997,6 +1021,13 @@ export default function AvanzaCertificateRenderer({
         backgroundRepeat: 'no-repeat'
       }}
     >
+      {/* Loader solo sobre el área de la portada mientras descarga la imagen de fondo */}
+      {bgImg && !fondoCargado && (
+        <div className="absolute inset-0 z-30 bg-slate-200/95 dark:bg-slate-800/95 animate-pulse flex items-center justify-center pointer-events-none">
+          <Loader2 className="w-6 h-6 animate-spin text-indigo-600 dark:text-indigo-400" />
+        </div>
+      )}
+
       {/* Guía si no tiene fondo */}
       {!bgImg && (
         <div className="absolute inset-0 flex flex-col items-center justify-between p-6 pointer-events-none bg-radial from-slate-50 via-white to-slate-100/60 border-2 border-dashed border-slate-300 rounded-xl m-2">
