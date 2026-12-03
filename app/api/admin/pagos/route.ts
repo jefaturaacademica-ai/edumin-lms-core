@@ -21,7 +21,7 @@ function parseCreditoRow(pag: any, auditLogs: any[]) {
     return {
       id: pag.id,
       profile_id: pag.profile_id,
-      dni_ce: pag.dni_ce,
+      numero_documento: pag.numero_documento,
       is_cargo_extra: true,
       concepto,
       nro_cuota: `Cargo extra (${concepto})`,
@@ -110,7 +110,7 @@ function parseCreditoRow(pag: any, auditLogs: any[]) {
 
   // Reconciliación forense desde audit_logs para cuotas pagadas sin recibo asignado
   const studentAudits = (auditLogs || [])
-    .filter((a: any) => (a.detalles?.pago_id === pag.id || a.detalles?.dni_ce === pag.dni_ce) && a.accion === 'CUOTA_VALIDADA_MANUAL')
+    .filter((a: any) => (a.detalles?.pago_id === pag.id || a.detalles?.numero_documento === pag.numero_documento) && a.accion === 'CUOTA_VALIDADA_MANUAL')
     .sort((a: any, b: any) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
 
   cuotas.forEach((val, idx) => {
@@ -157,7 +157,7 @@ function parseCreditoRow(pag: any, auditLogs: any[]) {
   return {
     id: pag.id,
     profile_id: pag.profile_id,
-    dni_ce: pag.dni_ce,
+    numero_documento: pag.numero_documento,
     num_credito,
     nro_pagare,
     nro_recibo,
@@ -224,7 +224,7 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "El cuerpo de la solicitud debe ser JSON válido." }, { status: 400 });
     }
 
-    const dni = typeof body.dni_ce === "string" ? body.dni_ce.trim() : "";
+    const dni = typeof body.numero_documento === "string" ? body.numero_documento.trim() : "";
     const montoPago = Number(body.monto) || 150.00;
     const metodo = body.metodo || "Yape / Plin";
     const comprobante = body.comprobante || `OP-${Math.floor(100000 + Math.random() * 900000)}`;
@@ -237,7 +237,7 @@ export async function POST(request: Request) {
     const conceptoCargo = body.concepto || "Examen Sustitutorio";
 
     if (!dni || dni.length > 30) {
-      return NextResponse.json({ error: "El campo dni_ce es obligatorio y debe ser válido." }, { status: 400 });
+      return NextResponse.json({ error: "El campo numero_documento es obligatorio y debe ser válido." }, { status: 400 });
     }
 
     const admin = createAdminClient();
@@ -286,7 +286,7 @@ export async function POST(request: Request) {
 
       const extraPayload: Record<string, any> = {
         profile_id: student.id,
-        dni_ce: student.numero_documento,
+        numero_documento: student.numero_documento,
         monto: montoPago,
         metodo: `CARGO_EXTRA|${cargoMetadata}`,
         estado: "APROBADO"
@@ -306,7 +306,7 @@ export async function POST(request: Request) {
           accion: "CARGO_EXTRA_REGISTRADO",
           detalles: {
             pago_id: newCargo.id,
-            dni_ce: student.numero_documento,
+            numero_documento: student.numero_documento,
             estudiante: `${student.nombres} ${student.apellidos}`,
             concepto: conceptoCargo,
             monto: montoPago,
@@ -331,7 +331,7 @@ export async function POST(request: Request) {
             body: JSON.stringify({
               evento: "cargo_extra_registrado",
               nombre_alumno: `${student.nombres} ${student.apellidos}`,
-              dni_ce: student.numero_documento,
+              numero_documento: student.numero_documento,
               concepto: conceptoCargo,
               monto: montoPago,
               metodo,
@@ -360,7 +360,7 @@ export async function POST(request: Request) {
     const { data: creditosExistentes } = await admin
       .from("pagos")
       .select("*")
-      .eq("dni_ce", dni)
+      .eq("numero_documento", dni)
       .order("created_at", { ascending: true });
 
     const { data: auditLogs } = await admin
@@ -396,7 +396,7 @@ export async function POST(request: Request) {
 
       const { data: newPago } = await admin.from("pagos").insert({
         profile_id: student.id,
-        dni_ce: student.numero_documento,
+        numero_documento: student.numero_documento,
         monto: montoPago,
         metodo: metadataMetodo,
         nro_pagare: nuevoPagare,
@@ -521,7 +521,7 @@ export async function POST(request: Request) {
         accion: "CUOTA_VALIDADA_MANUAL",
         detalles: {
           pago_id: parsedCredito.id,
-          dni_ce: student.numero_documento,
+          numero_documento: student.numero_documento,
           num_credito: parsedCredito.num_credito,
           estudiante: `${student.nombres} ${student.apellidos}`,
           cuotas: parsedCredito.cuotas,
@@ -550,7 +550,7 @@ export async function POST(request: Request) {
           body: JSON.stringify({
             evento: "pago_registrado",
             nombre_alumno: `${student.nombres} ${student.apellidos}`,
-            dni_ce: student.numero_documento,
+            numero_documento: student.numero_documento,
             num_credito: parsedCredito.num_credito,
             total_pagado: parsedCredito.total_pagado,
             total_deuda: parsedCredito.total_deuda,
@@ -588,7 +588,7 @@ export async function PATCH(request: Request) {
 
     // ACCIÓN 1: ANULAR CUOTA / PAGO DE CRÉDITO O CARGO EXTRA
     if (body.action === "anular") {
-      const { pago_id, dni_ce, num_credito, cuota_index, motivo_anulacion } = body;
+      const { pago_id, numero_documento, num_credito, cuota_index, motivo_anulacion } = body;
 
       if (!motivo_anulacion || !motivo_anulacion.trim()) {
         return NextResponse.json({ error: "Debe ingresar un motivo de anulación obligatorio." }, { status: 400 });
@@ -596,7 +596,7 @@ export async function PATCH(request: Request) {
 
       const { data: targetCredit } = pago_id
         ? await admin.from("pagos").select("*").eq("id", pago_id).maybeSingle()
-        : await admin.from("pagos").select("*").eq("dni_ce", dni_ce).order("created_at", { ascending: true }).limit(1).maybeSingle();
+        : await admin.from("pagos").select("*").eq("numero_documento", numero_documento).order("created_at", { ascending: true }).limit(1).maybeSingle();
 
       if (!targetCredit) {
         return NextResponse.json({ error: "Registro de pago no encontrado para anulación." }, { status: 404 });
@@ -612,7 +612,7 @@ export async function PATCH(request: Request) {
             accion: "ANULACION_CARGO_EXTRA",
             detalles: {
               pago_id: targetCredit.id,
-              dni_ce: targetCredit.dni_ce,
+              numero_documento: targetCredit.numero_documento,
               motivo_anulacion: motivo_anulacion.trim()
             }
           });
@@ -660,7 +660,7 @@ export async function PATCH(request: Request) {
           accion: "ANULACION_PAGO_CON_JUSTIFICACION",
           detalles: {
             pago_id: parsedCredito.id,
-            dni_ce: parsedCredito.dni_ce,
+            numero_documento: parsedCredito.numero_documento,
             num_credito: parsedCredito.num_credito,
             cuota_index: idxToReset,
             motivo_anulacion: motivo_anulacion.trim(),
@@ -684,7 +684,7 @@ export async function PATCH(request: Request) {
             body: JSON.stringify({
               evento: "pago_anulado",
               pago_id: parsedCredito.id,
-              dni_ce: parsedCredito.dni_ce,
+              numero_documento: parsedCredito.numero_documento,
               num_credito: parsedCredito.num_credito,
               cuota_index: idxToReset,
               motivo_anulacion: motivo_anulacion.trim(),
@@ -708,11 +708,11 @@ export async function PATCH(request: Request) {
 
     // ACCIÓN 2: EDITAR CRONOGRAMA DE UN CRÉDITO ESPECÍFICO CON VALIDACIÓN DE SUMA
     if (body.action === "editar_cronograma" || (body.cuotas && !body.action)) {
-      const { pago_id, dni_ce, num_credito, monto_total, cuotas, nro_pagare, fechas_vencimiento } = body;
+      const { pago_id, numero_documento, num_credito, monto_total, cuotas, nro_pagare, fechas_vencimiento } = body;
 
       const { data: creditRow } = pago_id
         ? await admin.from("pagos").select("*").eq("id", pago_id).maybeSingle()
-        : await admin.from("pagos").select("*").eq("dni_ce", dni_ce).limit(1).maybeSingle();
+        : await admin.from("pagos").select("*").eq("numero_documento", numero_documento).limit(1).maybeSingle();
 
       if (!creditRow) {
         return NextResponse.json({ error: "Crédito no encontrado para editar cronograma." }, { status: 404 });
@@ -786,7 +786,7 @@ export async function PATCH(request: Request) {
           accion: "EDITAR_CRONOGRAMA_PAGOS",
           detalles: {
             pago_id: creditRow.id,
-            dni_ce: creditRow.dni_ce,
+            numero_documento: creditRow.numero_documento,
             monto_total: totalMontoCredito,
             cuotas: updatedCuotas,
             plan_cuotas: planCuotasArray,
@@ -816,12 +816,12 @@ export async function DELETE(request: Request) {
     const body = await request.json();
     const admin = createAdminClient();
 
-    const { pago_id, dni_ce, num_credito, cuota_index, motivo_anulacion, is_cargo_extra } = body;
+    const { pago_id, numero_documento, num_credito, cuota_index, motivo_anulacion, is_cargo_extra } = body;
     const motivoFinal = (motivo_anulacion && String(motivo_anulacion).trim()) || "Anulación manual administrativa desde ficha 360";
 
     const { data: targetCredit } = pago_id
       ? await admin.from("pagos").select("*").eq("id", pago_id).maybeSingle()
-      : await admin.from("pagos").select("*").eq("dni_ce", dni_ce).order("created_at", { ascending: true }).limit(1).maybeSingle();
+      : await admin.from("pagos").select("*").eq("numero_documento", numero_documento).order("created_at", { ascending: true }).limit(1).maybeSingle();
 
     if (!targetCredit) {
       return NextResponse.json({ error: "Registro de pago no encontrado para anulación." }, { status: 404 });
@@ -837,7 +837,7 @@ export async function DELETE(request: Request) {
           accion: "ANULACION_CARGO_EXTRA",
           detalles: {
             pago_id: targetCredit.id,
-            dni_ce: targetCredit.dni_ce,
+            numero_documento: targetCredit.numero_documento,
             motivo_anulacion: motivoFinal
           }
         });
@@ -897,7 +897,7 @@ export async function DELETE(request: Request) {
         accion: "ANULACION_PAGO_CON_JUSTIFICACION",
         detalles: {
           pago_id: parsedCredito.id,
-          dni_ce: parsedCredito.dni_ce,
+          numero_documento: parsedCredito.numero_documento,
           num_credito: parsedCredito.num_credito,
           cuota_index: idxToReset,
           motivo_anulacion: motivoFinal,

@@ -69,7 +69,7 @@ export async function GET(request?: Request) {
             solicitudes.push({
               id: c.id,
               estudiante: c.estudiante_nombre || c.nombre_estudiante || 'Estudiante',
-              dni: c.numero_documento || c.dni_ce,
+              dni: c.numero_documento || c.numero_documento,
               email: c.email || '',
               programa: c.programa_titulo || '',
               tipo: tipoUpper === 'CIP' ? 'CIP (Nacional)' : (tipoUpper === 'MIAMI' ? 'MIAMI (Internacional)' : 'Externa'),
@@ -83,7 +83,7 @@ export async function GET(request?: Request) {
 
           const cod = c.codigo_verificacion || String(c.id);
           codigosExistentes.add(cod);
-          codigosExistentes.add(`${c.numero_documento || c.dni_ce}-${c.tipo}-${c.programa_titulo}-${c.modulo_titulo || 'GENERAL'}`);
+          codigosExistentes.add(`${c.numero_documento || c.numero_documento}-${c.tipo}-${c.programa_titulo}-${c.modulo_titulo || 'GENERAL'}`);
 
           const defaultModeloId = c.tipo === 'MODULAR' ? 'mod-avanza-mod' : (c.tipo === 'DIPLOMA' ? 'mod-avanza-dip' : 'mod-03');
 
@@ -92,10 +92,10 @@ export async function GET(request?: Request) {
             codigo: c.codigo_verificacion,
             tipo: c.tipo,
             estudiante: c.estudiante_nombre,
-            dni: c.numero_documento || c.dni_ce,
-            numero_documento: c.numero_documento || c.dni_ce,
+            dni: c.numero_documento || c.numero_documento,
+            numero_documento: c.numero_documento || c.numero_documento,
             tipo_documento: c.tipo_documento || 'DNI',
-            email: `${c.numero_documento || c.dni_ce}@edumin.pe`,
+            email: `${c.numero_documento || c.numero_documento}@edumin.pe`,
             programa: c.programa_titulo,
             modulo: c.modulo_titulo,
             nota: c.nota_final !== null && c.nota_final !== undefined && Number(c.nota_final) > 0
@@ -572,7 +572,7 @@ export async function POST(request: Request) {
           accion: 'EMISION_MANUAL_CERTIFICADO',
           detalles: {
             estudiante,
-            dni_ce: dni,
+            numero_documento: dni,
             programa,
             modulo,
             tipo,
@@ -734,7 +734,7 @@ export async function POST(request: Request) {
         accion: 'EMITIR_CERTIFICADO_CIP_MIAMI',
         detalles: {
           solicitudId: id,
-          dni_ce: dni,
+          numero_documento: dni,
           tipo: tipoSolicitado || 'CIP',
           programa: programaSolicitado || null,
           codigoQr: codigoQr || `EDM-CIP-2026-${Math.floor(1000 + Math.random() * 9000)}`

@@ -47,7 +47,7 @@ function parseCreditoRow(pag: any, auditLogs: any[]) {
     return {
       id: pag.id,
       profile_id: pag.profile_id,
-      dni_ce: pag.dni_ce,
+      numero_documento: pag.numero_documento,
       is_cargo_extra: true,
       concepto,
       nro_cuota: `Cargo Extra (${concepto})`,
@@ -133,7 +133,7 @@ function parseCreditoRow(pag: any, auditLogs: any[]) {
 
   // Reconciliación forense desde audit_logs para cuotas pagadas que no tengan recibo registrado en el JSON
   const studentAudits = (auditLogs || [])
-    .filter((a: any) => (a.detalles?.pago_id === pag.id || a.detalles?.dni_ce === pag.dni_ce) && a.accion === 'CUOTA_VALIDADA_MANUAL')
+    .filter((a: any) => (a.detalles?.pago_id === pag.id || a.detalles?.numero_documento === pag.numero_documento) && a.accion === 'CUOTA_VALIDADA_MANUAL')
     .sort((a: any, b: any) => new Date(a.created_at).getTime() - new Date(b.created_at).getTime());
 
   cuotas.forEach((val, idx) => {
@@ -183,7 +183,7 @@ function parseCreditoRow(pag: any, auditLogs: any[]) {
   return {
     id: pag.id,
     profile_id: pag.profile_id,
-    dni_ce: pag.dni_ce,
+    numero_documento: pag.numero_documento,
     num_credito,
     nro_pagare,
     nro_recibo,
@@ -267,7 +267,7 @@ export async function GET(request?: Request) {
     const [{ data: notasModulosRows }, { data: catalogoRows }, { data: avatarFolders }] = await Promise.all([
       admin
         .from('notas_modulos')
-        .select('id, dni_ce, diplomado_numero, diplomado_nombre, tipo_programa, modulo_numero, modulo_nombre, nota, estado, updated_at')
+        .select('id, numero_documento, diplomado_numero, diplomado_nombre, tipo_programa, modulo_numero, modulo_nombre, nota, estado, updated_at')
         .order('updated_at', { ascending: false }),
       admin
         .from('diplomados_y_cursos')
@@ -280,7 +280,7 @@ export async function GET(request?: Request) {
 
     const notasPorDni = new Map<string, any[]>();
     (notasModulosRows || []).forEach((n: any) => {
-      const k = String(n.dni_ce || '').trim();
+      const k = String(n.numero_documento || '').trim();
       if (!k) return;
       if (!notasPorDni.has(k)) notasPorDni.set(k, []);
       notasPorDni.get(k)!.push(n);
@@ -298,7 +298,7 @@ export async function GET(request?: Request) {
     const estudiantes = (profiles || []).map((p: any) => {
       const esContado = String(p.paquete_adquirido || '').includes('CONTADO') || p.tipo_pago === 'CONTADO';
 
-      const rawPagosAlumno = (pagos || []).filter((pag: any) => pag.profile_id === p.id || pag.dni_ce === p.dni_ce);
+      const rawPagosAlumno = (pagos || []).filter((pag: any) => pag.profile_id === p.id || pag.numero_documento === p.numero_documento);
 
       const parsedRows = rawPagosAlumno.map((pag: any) => parseCreditoRow(pag, auditLogs || []));
       
@@ -322,7 +322,7 @@ export async function GET(request?: Request) {
           if (cVal !== 'no corresponde' && Number(cVal) > 0) {
             historialTransacciones.push({
               id: cred.id,
-              dni_ce: p.dni_ce,
+              numero_documento: p.numero_documento,
               estudiante_nombre: `${p.nombres} ${p.apellidos}`,
               num_credito: cred.num_credito,
               cuota_index: cIdx,
@@ -341,7 +341,7 @@ export async function GET(request?: Request) {
       cargosExtras.forEach((cg: any) => {
         historialTransacciones.push({
           id: cg.id,
-          dni_ce: p.dni_ce,
+          numero_documento: p.numero_documento,
           estudiante_nombre: `${p.nombres} ${p.apellidos}`,
           is_cargo_extra: true,
           nro_cuota: `Cargo Extra (${cg.concepto})`,
@@ -384,7 +384,7 @@ export async function GET(request?: Request) {
       const parsedDiplomados = parseDiplomadosFromProfile(p);
       const cupos = parseCuposCreditosFromProfile(p);
       const parsedCursos = parseCursosFromProfile(p);
-      const notasAlumno = notasPorDni.get(String(p.dni_ce || '').trim()) || [];
+      const notasAlumno = notasPorDni.get(String(p.numero_documento || '').trim()) || [];
 
       // Enriquecer módulos de diplomados con intentos reales guardados en notas_modulos
       parsedDiplomados.forEach((d: any) => {
@@ -468,8 +468,7 @@ export async function GET(request?: Request) {
 
       return {
         id: p.id,
-        dni_ce: p.numero_documento || p.dni_ce,
-        numero_documento: p.numero_documento || p.dni_ce,
+        numero_documento: p.numero_documento,
         tipo_documento: p.tipo_documento || 'DNI',
         nombres: p.nombres,
         apellidos: p.apellidos,
@@ -534,7 +533,7 @@ export async function PATCH(request: Request) {
   try {
     invalidateEstudiantesCache();
     const body = await request.json();
-    const { studentId, dni_ce, action, diplomados, cursos } = body;
+    const { studentId, numero_documento, action, diplomados, cursos } = body;
 
     const admin = createAdminClient();
 
@@ -547,8 +546,8 @@ export async function PATCH(request: Request) {
 
       let profileQuery = admin.from('profiles').select('*');
       if (studentId) profileQuery = profileQuery.eq('id', studentId);
-      else if (dni_ce) profileQuery = profileQuery.eq('numero_documento', dni_ce);
-      else return NextResponse.json({ error: 'Se requiere studentId o dni_ce.' }, { status: 400 });
+      else if (numero_documento) profileQuery = profileQuery.eq('numero_documento', numero_documento);
+      else return NextResponse.json({ error: 'Se requiere studentId o numero_documento.' }, { status: 400 });
 
       const { data: currentProfile, error: pErr } = await profileQuery.maybeSingle();
       if (pErr || !currentProfile) {
@@ -557,7 +556,7 @@ export async function PATCH(request: Request) {
 
       const { data: authUserData, error: getUserErr } = await admin.auth.admin.getUserById(currentProfile.id);
       if (getUserErr || !authUserData?.user) {
-        const userEmail = currentProfile.email || `${currentProfile.numero_documento || currentProfile.dni_ce}@edumin.pe`;
+        const userEmail = currentProfile.email || `${currentProfile.numero_documento || currentProfile.numero_documento}@edumin.pe`;
         const { error: createAuthErr } = await admin.auth.admin.createUser({
           id: currentProfile.id,
           email: userEmail,
@@ -566,7 +565,7 @@ export async function PATCH(request: Request) {
           user_metadata: {
             nombres: currentProfile.nombres,
             apellidos: currentProfile.apellidos,
-            dni: currentProfile.numero_documento || currentProfile.dni_ce,
+            dni: currentProfile.numero_documento || currentProfile.numero_documento,
           },
         });
         if (createAuthErr) {
@@ -601,7 +600,7 @@ export async function PATCH(request: Request) {
           accion: 'CONTRASENA_ACTUALIZADA_ADMIN',
           detalles: {
             profile_id: currentProfile.id,
-            dni_ce: currentProfile.numero_documento || currentProfile.dni_ce,
+            numero_documento: currentProfile.numero_documento || currentProfile.numero_documento,
             exigir_cambio: Boolean(exigir_cambio),
           },
         });
@@ -616,8 +615,8 @@ export async function PATCH(request: Request) {
       const { bloqueado } = body;
       let profileQuery = admin.from('profiles').select('*');
       if (studentId) profileQuery = profileQuery.eq('id', studentId);
-      else if (dni_ce) profileQuery = profileQuery.eq('numero_documento', dni_ce);
-      else return NextResponse.json({ error: 'Se requiere studentId o dni_ce.' }, { status: 400 });
+      else if (numero_documento) profileQuery = profileQuery.eq('numero_documento', numero_documento);
+      else return NextResponse.json({ error: 'Se requiere studentId o numero_documento.' }, { status: 400 });
 
       const { data: currentProfile, error: pErr } = await profileQuery.maybeSingle();
       if (pErr || !currentProfile) {
@@ -642,7 +641,7 @@ export async function PATCH(request: Request) {
           accion: nuevoBloqueado ? 'CUENTA_DESACTIVADA_ADMIN' : 'CUENTA_ACTIVADA_ADMIN',
           detalles: {
             profile_id: currentProfile.id,
-            dni_ce: currentProfile.numero_documento || currentProfile.dni_ce,
+            numero_documento: currentProfile.numero_documento || currentProfile.numero_documento,
             bloqueado: nuevoBloqueado,
           },
         });
@@ -658,8 +657,8 @@ export async function PATCH(request: Request) {
 
       let profileQuery = admin.from('profiles').select('*');
       if (studentId) profileQuery = profileQuery.eq('id', studentId);
-      else if (dni_ce) profileQuery = profileQuery.eq('numero_documento', dni_ce);
-      else return NextResponse.json({ error: 'Se requiere studentId o dni_ce.' }, { status: 400 });
+      else if (numero_documento) profileQuery = profileQuery.eq('numero_documento', numero_documento);
+      else return NextResponse.json({ error: 'Se requiere studentId o numero_documento.' }, { status: 400 });
 
       const { data: currentProfile, error: pErr } = await profileQuery.maybeSingle();
       if (pErr || !currentProfile) {
@@ -671,7 +670,7 @@ export async function PATCH(request: Request) {
       if (apellidos !== undefined) updateData.apellidos = String(apellidos).trim();
       const nuevoNumDoc = String(numero_documento !== undefined ? numero_documento : (new_dni_ce !== undefined ? new_dni_ce : '')).trim();
       if (nuevoNumDoc) {
-        updateData.dni_ce = nuevoNumDoc;
+        updateData.numero_documento = nuevoNumDoc;
         updateData.numero_documento = nuevoNumDoc;
       }
       if (tipo_documento !== undefined) {
@@ -778,8 +777,8 @@ export async function PATCH(request: Request) {
 
       let profileQuery = admin.from('profiles').select('*');
       if (studentId) profileQuery = profileQuery.eq('id', studentId);
-      else if (dni_ce) profileQuery = profileQuery.eq('numero_documento', dni_ce);
-      else return NextResponse.json({ error: 'Se requiere studentId o dni_ce.' }, { status: 400 });
+      else if (numero_documento) profileQuery = profileQuery.eq('numero_documento', numero_documento);
+      else return NextResponse.json({ error: 'Se requiere studentId o numero_documento.' }, { status: 400 });
 
       const { data: currentProfile, error: pErr } = await profileQuery.maybeSingle();
       if (pErr || !currentProfile) {
@@ -815,8 +814,8 @@ export async function PATCH(request: Request) {
     if (action === 'update_diplomados') {
       let profileQuery = admin.from('profiles').select('*');
       if (studentId) profileQuery = profileQuery.eq('id', studentId);
-      else if (dni_ce) profileQuery = profileQuery.eq('numero_documento', dni_ce);
-      else return NextResponse.json({ error: 'Se requiere studentId o dni_ce.' }, { status: 400 });
+      else if (numero_documento) profileQuery = profileQuery.eq('numero_documento', numero_documento);
+      else return NextResponse.json({ error: 'Se requiere studentId o numero_documento.' }, { status: 400 });
 
       const { data: currentProfile, error: pErr } = await profileQuery.maybeSingle();
       if (pErr || !currentProfile) {
@@ -942,7 +941,7 @@ export async function PATCH(request: Request) {
         await admin.from('audit_logs').insert({
           usuario_email: 'admin@edumin.pe',
           accion: 'ACTUALIZAR_DIPLOMADOS_ESTUDIANTE',
-          detalles: { studentId: updated.id, dni_ce: updated.dni_ce, diplomados: diplomadosListJson }
+          detalles: { studentId: updated.id, numero_documento: updated.numero_documento, diplomados: diplomadosListJson }
         });
       } catch (e) {
         console.error(e);
@@ -954,8 +953,8 @@ export async function PATCH(request: Request) {
     if (action === 'update_cursos') {
       let profileQuery = admin.from('profiles').select('*');
       if (studentId) profileQuery = profileQuery.eq('id', studentId);
-      else if (dni_ce) profileQuery = profileQuery.eq('numero_documento', dni_ce);
-      else return NextResponse.json({ error: 'Se requiere studentId o dni_ce.' }, { status: 400 });
+      else if (numero_documento) profileQuery = profileQuery.eq('numero_documento', numero_documento);
+      else return NextResponse.json({ error: 'Se requiere studentId o numero_documento.' }, { status: 400 });
 
       const { data: currentProfile, error: pErr } = await profileQuery.maybeSingle();
       if (pErr || !currentProfile) {
@@ -1098,13 +1097,13 @@ export async function PATCH(request: Request) {
         return null;
       };
 
-      if (!studentId && !dni_ce) {
-        return NextResponse.json({ error: 'Se requiere studentId o dni_ce.' }, { status: 400 });
+      if (!studentId && !numero_documento) {
+        return NextResponse.json({ error: 'Se requiere studentId o numero_documento.' }, { status: 400 });
       }
 
       let profileQuery = admin.from('profiles').select('*');
       if (studentId) profileQuery = profileQuery.eq('id', studentId);
-      else profileQuery = profileQuery.eq('numero_documento', dni_ce);
+      else profileQuery = profileQuery.eq('numero_documento', numero_documento);
 
       const { data: profile, error: pErr } = await profileQuery.maybeSingle();
       if (pErr || !profile) {
@@ -1153,11 +1152,11 @@ export async function PATCH(request: Request) {
 
         // Eliminar intento guardado en notas_modulos para que el alumno pueda volver a rendirlo
         try {
-          const dniTarget = String(profile.numero_documento || dni_ce || '').trim();
+          const dniTarget = String(profile.numero_documento || numero_documento || '').trim();
           const { data: notasExistentes } = await admin
             .from('notas_modulos')
             .select('id, diplomado_numero, diplomado_nombre')
-            .eq('dni_ce', dniTarget);
+            .eq('numero_documento', dniTarget);
 
           const idsBorrar = (notasExistentes || [])
             .filter((n: any) => {
@@ -1185,7 +1184,7 @@ export async function PATCH(request: Request) {
             accion: 'REINICIAR_INTENTO_EXAMEN_SUSTITUTORIO',
             detalles: {
               studentId: profile.id,
-              dni_ce: profile.dni_ce,
+              numero_documento: profile.numero_documento,
               tipoPrograma: tipoNorm,
               programa: cursoTitulo || cursoCodigo || cursoId,
               tarifa_sustitutorio: 'S/ 25.00'
@@ -1265,7 +1264,7 @@ export async function PATCH(request: Request) {
       });
 
       if (studentId) updateQuery = updateQuery.eq('id', studentId);
-      else updateQuery = updateQuery.eq('numero_documento', dni_ce);
+      else updateQuery = updateQuery.eq('numero_documento', numero_documento);
 
       const { data: updated, error: updErr } = await updateQuery.select().single();
       if (updErr) {
@@ -1274,13 +1273,13 @@ export async function PATCH(request: Request) {
 
       // Eliminar intento correspondiente en notas_modulos de Supabase
       try {
-        const dniTarget = String(profile.dni_ce || dni_ce || '').trim();
+        const dniTarget = String(profile.numero_documento || numero_documento || '').trim();
         const modNumTarget = modNumFromParam ?? (modIndexMatched >= 0 ? modIndexMatched + 1 : null);
 
         const { data: notasExistentes } = await admin
           .from('notas_modulos')
           .select('id, diplomado_numero, diplomado_nombre, modulo_numero, modulo_nombre')
-          .eq('dni_ce', dniTarget);
+          .eq('numero_documento', dniTarget);
 
         const idsBorrar = (notasExistentes || [])
           .filter((n: any) => {
@@ -1311,7 +1310,7 @@ export async function PATCH(request: Request) {
           accion: 'REINICIAR_INTENTO_EXAMEN_SUSTITUTORIO',
           detalles: {
             studentId: profile.id,
-            dni_ce: profile.dni_ce,
+            numero_documento: profile.numero_documento,
             diplomado: diplomadoTitulo || diplomadoSlug,
             modulo: moduloCodigo,
             tarifa_sustitutorio: 'S/ 25.00'
@@ -1340,8 +1339,7 @@ export async function POST(request: Request) {
     invalidateEstudiantesCache();
     const body = await request.json();
     const { 
-      dni_ce, 
-      numero_documento,
+      numero_documento, 
       tipo_documento,
       nombres, 
       apellidos, 
@@ -1359,7 +1357,7 @@ export async function POST(request: Request) {
       cupos_cursos_personalizados
     } = body;
 
-    const docNumero = String(numero_documento || dni_ce || '').trim();
+    const docNumero = String(numero_documento || numero_documento || '').trim();
     let docTipo = String(tipo_documento || '').toUpperCase().trim();
     if (!['DNI', 'CE', 'PASAPORTE', 'OTRO'].includes(docTipo)) {
       docTipo = (docNumero.length === 8 && /^\d+$/.test(docNumero)) ? 'DNI' : 'OTRO';
@@ -1405,7 +1403,7 @@ export async function POST(request: Request) {
       email: normalizedEmail,
       password: normalizedDni,
       email_confirm: true,
-      user_metadata: { dni_ce: normalizedDni }
+      user_metadata: { numero_documento: normalizedDni }
     });
 
     if (authError) {
@@ -1619,7 +1617,7 @@ export async function POST(request: Request) {
     try {
       await admin.from('pagos').insert({
         profile_id: studentId,
-        dni_ce: normalizedDni,
+        numero_documento: normalizedDni,
         monto: montoTotalNum,
         metodo: initialMetodo,
         nro_pagare: initialPagare,
@@ -1635,7 +1633,7 @@ export async function POST(request: Request) {
       for (const dip of diplomadosJson) {
         matriculasIniciales.push({
           profile_id: studentId,
-          dni_ce: normalizedDni,
+          numero_documento: normalizedDni,
           item_id: dip.slug || dip.id,
           tipo: 'DIPLOMADO',
           titulo: dip.titulo,
@@ -1646,7 +1644,7 @@ export async function POST(request: Request) {
       for (const cur of cursosJson) {
         matriculasIniciales.push({
           profile_id: studentId,
-          dni_ce: normalizedDni,
+          numero_documento: normalizedDni,
           item_id: cur.id,
           tipo: cur.tipo === 'TALLER' ? 'TALLER' : 'CURSO',
           titulo: cur.titulo,
@@ -1668,7 +1666,7 @@ export async function POST(request: Request) {
         accion: 'CREAR_ESTUDIANTE_MANUAL',
         detalles: {
           studentId,
-          dni_ce: normalizedDni,
+          numero_documento: normalizedDni,
           estudiante: `${nombres} ${apellidos}`,
           email: normalizedEmail,
           paquete: paqueteInput,

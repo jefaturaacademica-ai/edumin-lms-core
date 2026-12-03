@@ -66,7 +66,7 @@ export async function PATCH(request: Request) {
         accion: auditAction,
         detalles: {
           studentId,
-          dni_ce: updated.dni_ce,
+          numero_documento: updated.numero_documento,
           estudiante: `${updated.nombres} ${updated.apellidos}`,
           bloqueado: updated.bloqueado,
           prorroga_hasta: updated.prorroga_hasta

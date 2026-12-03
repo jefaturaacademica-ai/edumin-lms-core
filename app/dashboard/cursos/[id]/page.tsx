@@ -370,7 +370,7 @@ function CertificadosContent() {
     const cachedMe = getClientCachedData('/api/dashboard/me');
     const cachedModelos = getClientCachedData('/api/admin/certificaciones/modelos');
     const cachedPaquetes = getClientCachedData('/api/admin/configuracion-paquetes');
-    const cachedDni = cachedMe?.profile?.dni_ce || cachedMe?.profile?.dni;
+    const cachedDni = cachedMe?.profile?.numero_documento || cachedMe?.profile?.dni;
     const cachedCerts = cachedDni ? getClientCachedData(`/api/admin/certificaciones?dni=${encodeURIComponent(cachedDni)}`) : null;
 
     if (cachedMe && cachedModelos && Array.isArray(cachedModelos.modelos) && cachedModelos.modelos.length > 0) {
@@ -388,7 +388,7 @@ function CertificadosContent() {
         ]);
 
         let certData: any = null;
-        const dni = meData?.profile?.dni_ce || meData?.profile?.dni;
+        const dni = meData?.profile?.numero_documento || meData?.profile?.dni;
         if (dni) {
           try {
             certData = await fetchWithClientCache(`/api/admin/certificaciones?dni=${encodeURIComponent(dni)}`, { forceRefresh: true }).catch(() => null);
@@ -682,7 +682,7 @@ function CertificadosContent() {
         horas: certDbDip?.horas_lectivas || d.horas || '325 horas académicas y 13 créditos académicos',
         modelo_id: certDbDip?.plantilla_snapshot?.modelo_id || (d as any).modelo_id || 'mod-avanza-dip',
         fecha: certDbDip?.fecha_emision ? String(certDbDip.fecha_emision) : (d.fecha || '15/03/2026'),
-        codigo: certDbDip?.codigo_verificacion || d.codigo || `EDUMIN-DIP-${perfilEstudiante.dni_ce || '71234567'}-${(d.id || 'DIP').substring(0, 3).toUpperCase()}`,
+        codigo: certDbDip?.codigo_verificacion || d.codigo || `EDUMIN-DIP-${perfilEstudiante.numero_documento || '71234567'}-${(d.id || 'DIP').substring(0, 3).toUpperCase()}`,
         plantilla_snapshot: certDbDip?.plantilla_snapshot || null
       };
     });
@@ -737,7 +737,7 @@ function CertificadosContent() {
         if (evalMod.aprobado) {
           const codModStd = m.codigo || `MÓDULO ${(mIdx + 1).toString().padStart(2, '0')}`;
           const modNombre = m.nombre ? `${codModStd}: ${m.nombre}` : codModStd;
-          const cod = m.codigo_cert || `EDUMIN-MOD-${perfilEstudiante.dni_ce || '71234567'}-${counter}`;
+          const cod = m.codigo_cert || `EDUMIN-MOD-${perfilEstudiante.numero_documento || '71234567'}-${counter}`;
 
           const certDb = certificadosEmitidosDb.find(c =>
             c.codigo_verificacion === cod ||
@@ -895,7 +895,7 @@ function CertificadosContent() {
         );
 
         // NUNCA usar c.codigo (el código del curso como CUR-IA) como código de verificación de certificado
-        const codFinal = certDb?.codigo_verificacion || c.codigo_cert || `EDUMIN-${c.codigo || 'CUR'}-${perfilEstudiante.dni_ce || '71234567'}`;
+        const codFinal = certDb?.codigo_verificacion || c.codigo_cert || `EDUMIN-${c.codigo || 'CUR'}-${perfilEstudiante.numero_documento || '71234567'}`;
 
         codigosVistos.add(codFinal);
         if (c.titulo) codigosVistos.add(c.titulo.toLowerCase());
@@ -977,7 +977,7 @@ function CertificadosContent() {
             ? '108 horas académicas'
             : '24 horas académicas';
 
-      const docDni = (perfilEstudiante?.dni_ce || perfilEstudiante?.dni || '').trim();
+      const docDni = (perfilEstudiante?.numero_documento || perfilEstudiante?.dni || '').trim();
       const sufijoDoc = docDni ? `_${docDni}` : '';
       const cod = certParams.codigo || 'EDUMIN';
 
@@ -1034,7 +1034,7 @@ function CertificadosContent() {
         body: JSON.stringify({
           tipo: tipoCertificacion,
           programa: diplomadoSeleccionado,
-          dni: perfilEstudiante?.dni_ce
+          dni: perfilEstudiante?.numero_documento
         })
       });
     } catch (err) {
@@ -2035,7 +2035,7 @@ function CertificadosContent() {
                     <button 
                       onClick={async () => {
                         try {
-                          const docDni = (perfilEstudiante?.dni_ce || perfilEstudiante?.dni || '').trim();
+                          const docDni = (perfilEstudiante?.numero_documento || perfilEstudiante?.dni || '').trim();
                           const sufijoDoc = docDni ? `_${docDni}` : '';
                           const cod = modalVistaPrevia.codigo || 'EDUMIN';
                           await descargarCertificadoA4Pdf({

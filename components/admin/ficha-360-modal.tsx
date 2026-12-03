@@ -291,7 +291,7 @@ export default function Ficha360Modal({
       setEditNombres(alumnoSeleccionado.nombres || '');
       setEditApellidos(alumnoSeleccionado.apellidos || '');
       setEditTipoDoc(alumnoSeleccionado.tipo_documento || 'DNI');
-      setEditDni(alumnoSeleccionado.numero_documento || alumnoSeleccionado.dni_ce || '');
+      setEditDni(alumnoSeleccionado.numero_documento || alumnoSeleccionado.numero_documento || '');
       setEditEmail(alumnoSeleccionado.email || '');
       setEditTelefono(alumnoSeleccionado.telefono && alumnoSeleccionado.telefono !== 'Sin teléfono' ? alumnoSeleccionado.telefono : '');
       setEditFechaNacimiento(alumnoSeleccionado.fecha_nacimiento || '');
@@ -311,13 +311,13 @@ export default function Ficha360Modal({
 
   // Cargar certificaciones oficiales del estudiante desde la base de datos
   useEffect(() => {
-    if (!alumnoSeleccionado?.dni_ce) {
+    if (!alumnoSeleccionado?.numero_documento) {
       setCertificaciones([]);
       return;
     }
     let cancelado = false;
     setCargandoCerts(true);
-    fetch(`/api/admin/certificaciones?dni=${encodeURIComponent(alumnoSeleccionado.dni_ce)}`)
+    fetch(`/api/admin/certificaciones?dni=${encodeURIComponent(alumnoSeleccionado.numero_documento)}`)
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
         if (cancelado) return;
@@ -334,7 +334,7 @@ export default function Ficha360Modal({
     return () => {
       cancelado = true;
     };
-  }, [alumnoSeleccionado?.dni_ce]);
+  }, [alumnoSeleccionado?.numero_documento]);
 
   if (!alumnoSeleccionado) return null;
 
@@ -369,7 +369,6 @@ export default function Ficha360Modal({
         body: JSON.stringify({
           action: 'update_perfil',
           studentId: alumnoSeleccionado.id,
-          dni_ce: alumnoSeleccionado.dni_ce,
           nombres: editNombres.trim(),
           apellidos: editApellidos.trim(),
           new_dni_ce: editDni.trim(),
@@ -411,7 +410,7 @@ export default function Ficha360Modal({
         body: JSON.stringify({
           action: 'update_creditos_extra',
           studentId: alumnoSeleccionado.id,
-          dni_ce: alumnoSeleccionado.dni_ce,
+          numero_documento: alumnoSeleccionado.numero_documento,
           creditos_extra_diplomados: extraDip,
           creditos_extra_cursos: extraCur
         })
@@ -467,7 +466,7 @@ export default function Ficha360Modal({
           action: 'reset_examen_modulo',
           tipoPrograma: params.tipoPrograma,
           studentId: alumnoSeleccionado.id,
-          dni_ce: alumnoSeleccionado.dni_ce,
+          numero_documento: alumnoSeleccionado.numero_documento,
           diplomadoTitulo: params.tipoPrograma === 'diplomado' ? params.programaTitulo : undefined,
           diplomadoCodigo: params.tipoPrograma === 'diplomado' ? params.programaCodigo : undefined,
           moduloCodigo: params.moduloCodigo,
@@ -585,7 +584,7 @@ export default function Ficha360Modal({
                   <span className="px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-400/30 text-[10px] font-semibold">
                     {alumnoSeleccionado.tipo_documento === 'CE' ? 'Carné de extranjería' : alumnoSeleccionado.tipo_documento === 'PASAPORTE' ? 'Pasaporte' : alumnoSeleccionado.tipo_documento === 'OTRO' ? 'Otro' : 'DNI'}
                   </span>
-                  {alumnoSeleccionado.numero_documento || alumnoSeleccionado.dni_ce}
+                  {alumnoSeleccionado.numero_documento || alumnoSeleccionado.numero_documento}
                 </span>
                 {alumnoSeleccionado.deuda_total_pendiente === 0 && (
                   <span className="text-[10px] font-bold bg-emerald-500 text-white px-2 py-0.5 rounded-full flex items-center gap-1 shrink-0">
@@ -1531,7 +1530,7 @@ export default function Ficha360Modal({
                                           </button>
                                           <button
                                             type="button"
-                                            onClick={() => onSetPagoParaAnular({ id: creditoSeleccionado?.id, dni_ce: alumnoSeleccionado.dni_ce, cuota_index: idx, monto: pagadoNum })}
+                                            onClick={() => onSetPagoParaAnular({ id: creditoSeleccionado?.id, numero_documento: alumnoSeleccionado.numero_documento, cuota_index: idx, monto: pagadoNum })}
                                             className="text-[10px] text-red-600 hover:text-red-800 dark:text-red-400 dark:hover:text-red-300 font-bold underline cursor-pointer"
                                           >
                                             Anular
@@ -1636,7 +1635,7 @@ export default function Ficha360Modal({
                                         </button>
                                         <button
                                           type="button"
-                                          onClick={() => onSetPagoParaAnular({ id: cargo.id, dni_ce: alumnoSeleccionado.dni_ce, is_cargo_extra: true, monto: cargo.monto })}
+                                          onClick={() => onSetPagoParaAnular({ id: cargo.id, numero_documento: alumnoSeleccionado.numero_documento, is_cargo_extra: true, monto: cargo.monto })}
                                           className="text-[10px] text-red-600 hover:text-red-800 dark:text-red-400 dark:hover:text-red-300 font-bold underline cursor-pointer"
                                         >
                                           Anular cargo
@@ -1948,7 +1947,7 @@ export default function Ficha360Modal({
                   body: JSON.stringify({
                     action: 'update_diplomados',
                     studentId: alumnoSeleccionado.id,
-                    dni_ce: alumnoSeleccionado.dni_ce,
+                    numero_documento: alumnoSeleccionado.numero_documento,
                     diplomados: nuevosDips
                   })
                 });
@@ -1981,7 +1980,7 @@ export default function Ficha360Modal({
                   body: JSON.stringify({
                     action: 'update_cursos',
                     studentId: alumnoSeleccionado.id,
-                    dni_ce: alumnoSeleccionado.dni_ce,
+                    numero_documento: alumnoSeleccionado.numero_documento,
                     cursos: itemsActualizados
                   })
                 });
@@ -2971,7 +2970,7 @@ export default function Ficha360Modal({
                   body: JSON.stringify({
                     action: 'toggle_estado_cuenta',
                     studentId: alumnoSeleccionado.id,
-                    dni_ce: alumnoSeleccionado.numero_documento || alumnoSeleccionado.dni_ce,
+                    numero_documento: alumnoSeleccionado.numero_documento || alumnoSeleccionado.numero_documento,
                     bloqueado: nuevoBloqueado,
                   }),
                 });
@@ -3007,7 +3006,7 @@ export default function Ficha360Modal({
                   body: JSON.stringify({
                     action: 'set_password',
                     studentId: alumnoSeleccionado.id,
-                    dni_ce: alumnoSeleccionado.numero_documento || alumnoSeleccionado.dni_ce,
+                    numero_documento: alumnoSeleccionado.numero_documento || alumnoSeleccionado.numero_documento,
                     new_password: nuevaPassword.trim(),
                     exigir_cambio: exigirCambioPassword,
                   }),
@@ -3027,7 +3026,7 @@ export default function Ficha360Modal({
               }
             };
 
-            const dniEstudiante = String(alumnoSeleccionado.numero_documento || alumnoSeleccionado.dni_ce || '');
+            const dniEstudiante = String(alumnoSeleccionado.numero_documento || alumnoSeleccionado.numero_documento || '');
 
             return (
               <div className="space-y-6">

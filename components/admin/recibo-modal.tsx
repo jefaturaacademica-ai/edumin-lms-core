@@ -41,7 +41,7 @@ export default function ReciboModal({
             <strong className="text-right break-words tabular-nums text-slate-900 dark:text-white">
               {formatearDocumentoIdentidad(
                 alumnoSeleccionado?.tipo_documento,
-                alumnoSeleccionado?.numero_documento || alumnoSeleccionado?.dni_ce
+                alumnoSeleccionado?.numero_documento || alumnoSeleccionado?.numero_documento
               )}
             </strong>
           </div>

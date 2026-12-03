@@ -46,7 +46,7 @@ export default function AnularPagoModal({
         <div className="bg-slate-50 dark:bg-slate-800/50 p-4 rounded-2xl border border-slate-200 dark:border-slate-700 text-xs space-y-1.5 font-medium">
           <div>
             <span className="text-slate-500 dark:text-slate-400">Estudiante:</span>{' '}
-            <strong className="text-slate-900 dark:text-white">{pagoParaAnular.estudiante_nombre || alumnoSeleccionado?.nombres} ({pagoParaAnular.dni_ce || alumnoSeleccionado?.dni_ce})</strong>
+            <strong className="text-slate-900 dark:text-white">{pagoParaAnular.estudiante_nombre || alumnoSeleccionado?.nombres} ({pagoParaAnular.numero_documento || alumnoSeleccionado?.numero_documento})</strong>
           </div>
           <div>
             <span className="text-slate-500 dark:text-slate-400">Concepto / Cuota:</span>{' '}

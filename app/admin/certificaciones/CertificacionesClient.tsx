@@ -677,10 +677,10 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
 
   const handleSeleccionarEstudianteManual = (dni: string) => {
     setEstudianteManualSeleccionado(dni);
-    const est = listaEstudiantesPlataforma.find(e => e.dni_ce === dni || e.numero_documento === dni);
+    const est = listaEstudiantesPlataforma.find(e => e.numero_documento === dni || e.numero_documento === dni);
     if (est) {
       setNombreManualInput(est.nombre || `${est.nombres || ''} ${est.apellidos || ''}`.trim());
-      setDniManualInput(est.numero_documento || est.dni_ce || dni);
+      setDniManualInput(est.numero_documento || est.numero_documento || dni);
       setTipoDocManual((est.tipo_documento as any) || 'DNI');
     }
   };
@@ -4185,8 +4185,8 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                     >
                       <option value="">-- Seleccionar un estudiante registrado --</option>
                       {listaEstudiantesPlataforma.map((est) => (
-                        <option key={est.id || est.dni_ce} value={est.dni_ce}>
-                          {est.nombre || `${est.nombres || ''} ${est.apellidos || ''}`.trim()} — [{est.tipo_documento || 'DNI'}]: {est.numero_documento || est.dni_ce}
+                        <option key={est.id || est.numero_documento} value={est.numero_documento}>
+                          {est.nombre || `${est.nombres || ''} ${est.apellidos || ''}`.trim()} — [{est.tipo_documento || 'DNI'}]: {est.numero_documento || est.numero_documento}
                         </option>
                       ))}
                     </select>

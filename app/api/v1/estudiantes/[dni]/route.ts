@@ -47,7 +47,7 @@ export async function GET(
     const { data: pagos } = await admin
       .from('pagos')
       .select('id, monto, metodo, estado, created_at')
-      .or(`dni_ce.eq.${cleanDni},profile_id.eq.${profile.id}`);
+      .or(`numero_documento.eq.${cleanDni},profile_id.eq.${profile.id}`);
 
     const listaPagos = pagos || [];
     let totalFacturado = 0;

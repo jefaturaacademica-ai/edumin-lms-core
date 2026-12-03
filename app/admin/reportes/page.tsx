@@ -70,7 +70,7 @@ export default function ReportesPage() {
     try {
       const data = (reporteData.pagos || []).map(p => ({
         'ID pago': p.id,
-        'DNI / Documento': p.dni_ce || '',
+        'DNI / Documento': p.numero_documento || '',
         'Monto (S/)': Number(p.monto ?? 0),
         'Método de pago': p.metodo || 'No registrado',
         'Estado': p.estado || 'Registrado',
@@ -93,7 +93,7 @@ export default function ReportesPage() {
       let rows = "ID,DNI_CE,MONTO,METODO,ESTADO,FECHA\n";
       if (reporteData.pagos.length > 0) {
         reporteData.pagos.forEach(p => {
-          rows += `${p.id},${p.dni_ce || ''},${p.monto ?? 0},${p.metodo || 'No registrado'},${p.estado || 'Registrado'},${p.created_at || ''}\n`;
+          rows += `${p.id},${p.numero_documento || ''},${p.monto ?? 0},${p.metodo || 'No registrado'},${p.estado || 'Registrado'},${p.created_at || ''}\n`;
         });
       }
       
@@ -113,7 +113,7 @@ export default function ReportesPage() {
     setDescargando('riesgo_excel');
     try {
       const data = (reporteData.alumnosRiesgo || []).map(a => ({
-        'DNI / Documento': a.numero_documento || a.dni_ce || '',
+        'DNI / Documento': a.numero_documento || a.numero_documento || '',
         'Nombres': a.nombres || '',
         'Apellidos': a.apellidos || '',
         'Correo electrónico': a.email || '',
@@ -139,7 +139,7 @@ export default function ReportesPage() {
       let rows = "DNI_CE,NOMBRES,APELLIDOS,EMAIL,PAQUETE,CUOTAS_PAGADAS,BLOQUEADO,PRORROGA_HASTA\n";
       if (reporteData.alumnosRiesgo.length > 0) {
         reporteData.alumnosRiesgo.forEach(a => {
-          const doc = a.numero_documento || a.dni_ce || '';
+          const doc = a.numero_documento || a.numero_documento || '';
           rows += `${doc},"${a.nombres || ''}","${a.apellidos || ''}",${a.email || ''},${a.paquete_adquirido || ''},${a.cuotas_pagadas ?? 0},${a.bloqueado ? 'SI' : 'NO'},${a.prorroga_hasta || 'NINGUNA'}\n`;
         });
       }

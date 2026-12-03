@@ -13,8 +13,8 @@ export async function POST(request: Request) {
 
     // 2. Extraer datos enviados por n8n
     const body = await request.json();
-    const { dni_ce, numero_documento, tipo_documento, email, nombres, apellidos, telefono, paquete_adquirido, programa } = body;
-    const numDoc = String(numero_documento || dni_ce || '').trim();
+    const { numero_documento, tipo_documento, email, nombres, apellidos, telefono, paquete_adquirido, programa } = body;
+    const numDoc = String(numero_documento || '').trim();
     let tipoDoc = String(tipo_documento || '').toUpperCase().trim();
     if (!['DNI', 'CE', 'PASAPORTE', 'OTRO'].includes(tipoDoc)) {
       tipoDoc = (numDoc.length === 8 && /^\d+$/.test(numDoc)) ? 'DNI' : 'OTRO';
@@ -85,7 +85,7 @@ export async function POST(request: Request) {
     try {
       await admin.from('pagos').insert({
         profile_id: studentId,
-        dni_ce: dni_ce.trim(),
+        numero_documento: numero_documento.trim(),
         monto: montoTotal,
         metodo: initialMetodo,
         estado: 'Pendiente'
@@ -101,7 +101,7 @@ export async function POST(request: Request) {
         accion: 'ALUMNO_MATRICULADO_N8N',
         detalles: {
           alumnoId: studentId,
-          dni_ce: dni_ce.trim(),
+          numero_documento: numero_documento.trim(),
           nombres: nombres.trim(),
           apellidos: apellidos.trim(),
           email: email.trim(),

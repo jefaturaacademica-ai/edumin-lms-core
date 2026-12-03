@@ -510,7 +510,7 @@ export default function ConfiguracionRolesPage({ initialTab }: { initialTab?: 'r
     const q = busqueda.toLowerCase().trim();
     if (!q) return true;
     const nom = `${u.nombres || ''} ${u.apellidos || ''}`.toLowerCase();
-    const dni = (u.dni_ce || '').toLowerCase();
+    const dni = (u.numero_documento || '').toLowerCase();
     const mail = (u.email || '').toLowerCase();
     const rol = [
       u.roles?.administrativo || '',
@@ -661,7 +661,7 @@ export default function ConfiguracionRolesPage({ initialTab }: { initialTab?: 'r
                                 {u.nombres} {u.apellidos}
                               </td>
                               <td className="py-3 px-4 font-mono text-slate-500">
-                                {u.dni_ce}
+                                {u.numero_documento}
                               </td>
                               <td className="py-3 px-4 text-slate-600 dark:text-slate-300">
                                 {u.email}

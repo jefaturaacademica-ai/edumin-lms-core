@@ -10,7 +10,7 @@ export async function GET() {
     // Consultas en paralelo para máxima velocidad
     const [profilesRes, pagosRes, notasRes] = await Promise.all([
       admin.from('profiles').select('id, numero_documento, nombres, apellidos, created_at, paquete_adquirido, bloqueado, diplomados, roles'),
-      admin.from('pagos').select('id, profile_id, dni_ce, monto, metodo, estado, created_at'),
+      admin.from('pagos').select('id, profile_id, numero_documento, monto, metodo, estado, created_at'),
       admin.from('notas_modulos').select('id, nota, created_at').limit(1000)
     ]);
 
@@ -33,7 +33,7 @@ export async function GET() {
     const mapFinancieroPorDni = new Map<string, { totalMonto: number; pagado: number; deuda: number; moroso: boolean }>();
 
     pagos.forEach((p: any) => {
-      const key = String(p.dni_ce || '').trim();
+      const key = String(p.numero_documento || '').trim();
       const profId = String(p.profile_id || '').trim();
       const montoTotal = Number(p.monto) || 0;
 

@@ -47,7 +47,7 @@ export async function GET() {
 
       return {
         ...u,
-        dni_ce: u.numero_documento || u.dni_ce || '',
+        numero_documento: u.numero_documento || u.numero_documento || '',
         role: getPrimaryRoleFromProfile(u),
         rolAdministrativo,
         rolAcademico,
@@ -137,7 +137,7 @@ export async function PATCH(request: Request) {
       success: true, 
       usuario: {
         ...updatedUser,
-        dni_ce: updatedUser.numero_documento || '',
+        numero_documento: updatedUser.numero_documento || '',
         role: resolvedRole,
         rolAdministrativo: targetAdminRole || null,
         rolAcademico: targetAcadRole || null

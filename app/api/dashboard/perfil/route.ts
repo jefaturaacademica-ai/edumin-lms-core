@@ -177,7 +177,7 @@ export async function POST(request: Request) {
     // 4. Si es solicitud de cambio de datos personales (nombres / DNI / correo)
     let solicitudCreada = null;
     if (action === 'solicitud_cambio_datos' || nombresSolicitados || dniSolicitado || emailSolicitado) {
-      const dniActual = profile.numero_documento || profile.dni_ce || '';
+      const dniActual = profile.numero_documento || profile.numero_documento || '';
       const emailActual = (profile.email || user.email || '').trim().toLowerCase();
       const emailNuevo = emailSolicitado ? String(emailSolicitado).trim().toLowerCase() : emailActual;
       const tipoDocActual = profile.tipo_documento || 'DNI';

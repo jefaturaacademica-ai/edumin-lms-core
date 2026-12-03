@@ -507,8 +507,8 @@ export default function AdminPerfilPage() {
                   className={`w-full border rounded-xl px-4 py-3 cursor-default select-text font-medium min-h-[48px] flex items-center ${esOscuro ? 'bg-slate-950/60 border-slate-800 text-slate-200' : 'bg-slate-50 border-slate-200 text-slate-700'}`}
                 >
                   <span className="truncate">
-                    {dni || perfil?.numero_documento || perfil?.dni_ce || perfil?.dni
-                      ? `${formatoTipoDocumento(perfil?.tipo_documento)} - ${dni || perfil?.numero_documento || perfil?.dni_ce || perfil?.dni}`
+                    {dni || perfil?.numero_documento || perfil?.numero_documento || perfil?.dni
+                      ? `${formatoTipoDocumento(perfil?.tipo_documento)} - ${dni || perfil?.numero_documento || perfil?.numero_documento || perfil?.dni}`
                       : 'No registrado'}
                   </span>
                 </div>

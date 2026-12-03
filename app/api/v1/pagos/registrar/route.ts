@@ -52,7 +52,7 @@ export async function POST(request: Request) {
     const { data: pagosList } = await admin
       .from('pagos')
       .select('*')
-      .or(`dni_ce.eq.${numDoc},profile_id.eq.${profile.id}`)
+      .or(`numero_documento.eq.${numDoc},profile_id.eq.${profile.id}`)
       .order('created_at', { ascending: false });
 
     const pagoRow = (pagosList || []).find((p: any) => !String(p.metodo || '').startsWith('CARGO_EXTRA'));

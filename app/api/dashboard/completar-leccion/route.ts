@@ -217,7 +217,7 @@ export async function POST(request: Request) {
 
       if (targetCurso.completado && !targetCurso.fecha) {
         targetCurso.fecha = new Date().toISOString().split('T')[0];
-        targetCurso.codigo = targetCurso.codigo || `EDUMIN-CUR-${profile.dni_ce || '71234567'}-${targetSlug}`;
+        targetCurso.codigo = targetCurso.codigo || `EDUMIN-CUR-${profile.numero_documento || '71234567'}-${targetSlug}`;
       }
     }
 

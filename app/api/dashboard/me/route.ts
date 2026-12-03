@@ -90,7 +90,7 @@ function parseCreditoRow(pag: any) {
     return {
       id: pag.id,
       profile_id: pag.profile_id,
-      dni_ce: pag.dni_ce,
+      numero_documento: pag.numero_documento,
       is_cargo_extra: true,
       concepto,
       nro_cuota: `Cargo extra (${concepto})`,
@@ -219,7 +219,7 @@ function parseCreditoRow(pag: any) {
   return {
     id: pag.id,
     profile_id: pag.profile_id,
-    dni_ce: pag.dni_ce,
+    numero_documento: pag.numero_documento,
     num_credito,
     nro_pagare,
     paquete,
@@ -297,7 +297,7 @@ async function enriquecerConNotasModulos(
       admin
         .from('notas_modulos')
         .select('diplomado_numero, diplomado_nombre, tipo_programa, modulo_numero, modulo_nombre, nota, estado, updated_at')
-        .eq('dni_ce', dni)
+        .eq('numero_documento', dni)
         .order('updated_at', { ascending: false }),
       getCachedDiplomadosYCursos(admin)
     ]);
@@ -445,7 +445,7 @@ export async function GET(req: Request) {
     if (!profile) {
       const metaDoc = String(
         user.user_metadata?.numero_documento ||
-        user.user_metadata?.dni_ce ||
+        user.user_metadata?.numero_documento ||
         user.user_metadata?.dni ||
         ''
       ).trim();
@@ -473,19 +473,19 @@ export async function GET(req: Request) {
       });
     }
 
-    const docNum = profile.numero_documento || profile.dni_ce || '';
-    profile.dni_ce = docNum;
+    const docNum = profile.numero_documento || profile.numero_documento || '';
+    profile.numero_documento = docNum;
 
     // Registrar actividad / conexión en el aula virtual (con throttle de 15 min)
     void registrarConexionUsuario(admin, profile, 'Aula virtual', req.headers.get('user-agent'));
 
-    // 2. Obtener Pagos del estudiante buscando coincidencia por profile_id, dni_ce en pagos o coincidencia de documento en metodo
+    // 2. Obtener Pagos del estudiante buscando coincidencia por profile_id, numero_documento en pagos o coincidencia de documento en metodo
     let rawPagos: any[] = [];
     if (docNum) {
       const { data: pData } = await admin
         .from('pagos')
         .select('*')
-        .or(`profile_id.eq.${profile.id},dni_ce.eq.${docNum},metodo.ilike.%${docNum}%`)
+        .or(`profile_id.eq.${profile.id},numero_documento.eq.${docNum},metodo.ilike.%${docNum}%`)
         .order('created_at', { ascending: true });
       rawPagos = pData || [];
     } else {
@@ -563,7 +563,7 @@ export async function GET(req: Request) {
     });
 
     cursos_json = await enriquecerCursosConTipoCatalogo(admin, cursos_json);
-    await enriquecerConNotasModulos(admin, profile.dni_ce, diplomados_json, cursos_json);
+    await enriquecerConNotasModulos(admin, profile.numero_documento, diplomados_json, cursos_json);
 
     // Cálculo centralizado de Créditos EDUMIN desde `profiles.cupos_creditos` y configuración de paquetes
     const { obtenerConfiguracionPaquetes } = await import('@/lib/services/paquetesService');

@@ -58,11 +58,11 @@ export async function POST(request: Request) {
     } : undefined);
 
     let rawPagos: any[] = [];
-    if (profile.dni_ce) {
+    if (profile.numero_documento) {
       const { data: pData } = await admin
         .from('pagos')
         .select('*')
-        .or(`profile_id.eq.${profile.id},dni_ce.eq.${profile.dni_ce},metodo.ilike.%${profile.dni_ce}%`)
+        .or(`profile_id.eq.${profile.id},numero_documento.eq.${profile.numero_documento},metodo.ilike.%${profile.numero_documento}%`)
         .order('created_at', { ascending: true });
       rawPagos = pData || [];
     } else {
@@ -120,7 +120,7 @@ export async function POST(request: Request) {
 
         nuevasMatriculas.push({
           profile_id: profile.id,
-          dni_ce: profile.dni_ce,
+          numero_documento: profile.numero_documento,
           item_id: String(itemId),
           tipo: 'CURSO',
           titulo: itemTitulo,
@@ -168,7 +168,7 @@ export async function POST(request: Request) {
           accion: 'CANJE_CURSOS_CREDITO',
           detalles: {
             profile_id: profile.id,
-            dni_ce: profile.dni_ce,
+            numero_documento: profile.numero_documento,
             estudiante: `${profile.nombres} ${profile.apellidos}`,
             seleccionados,
             cupos_consumidos: seleccionados.length,
@@ -245,7 +245,7 @@ export async function POST(request: Request) {
       // Matrícula del Diplomado
       nuevasMatriculas.push({
         profile_id: profile.id,
-        dni_ce: profile.dni_ce,
+        numero_documento: profile.numero_documento,
         item_id: itemId,
         tipo: 'DIPLOMADO',
         titulo: tituloProg,
@@ -300,7 +300,7 @@ export async function POST(request: Request) {
         accion: 'CANJE_DIPLOMADOS_CREDITO',
         detalles: {
           profile_id: profile.id,
-          dni_ce: profile.dni_ce,
+          numero_documento: profile.numero_documento,
           estudiante: `${profile.nombres} ${profile.apellidos}`,
           seleccionados,
           cupos_consumidos: seleccionados.length,

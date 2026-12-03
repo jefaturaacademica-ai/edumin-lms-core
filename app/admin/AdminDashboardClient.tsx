@@ -92,7 +92,7 @@ export default function AdminDashboard360({ initialTab }: { initialTab?: 'analit
         setEstudiantes(data.estudiantes);
         setAlumnoSeleccionado((prev) => {
           if (!prev) return null;
-          const updated = data.estudiantes.find((e: EstudianteCompleto) => e.id === prev.id || e.dni_ce === prev.dni_ce);
+          const updated = data.estudiantes.find((e: EstudianteCompleto) => e.id === prev.id || e.numero_documento === prev.numero_documento);
           return updated || null;
         });
       }
@@ -125,7 +125,7 @@ export default function AdminDashboard360({ initialTab }: { initialTab?: 'analit
         body: JSON.stringify({
           action: 'anular',
           pago_id: pagoParaAnular.id,
-          dni_ce: pagoParaAnular.dni_ce || alumnoSeleccionado?.dni_ce,
+          numero_documento: pagoParaAnular.numero_documento || alumnoSeleccionado?.numero_documento,
           cuota_index: pagoParaAnular.cuota_index,
           motivo_anulacion: motivo.trim()
         })
@@ -172,7 +172,7 @@ export default function AdminDashboard360({ initialTab }: { initialTab?: 'analit
         body: JSON.stringify({
           action: 'editar_cronograma',
           pago_id: creditoActual?.id,
-          dni_ce: alumnoSeleccionado.dni_ce,
+          numero_documento: alumnoSeleccionado.numero_documento,
           num_credito: creditoActual?.num_credito || (selectedCreditoIdx + 1),
           monto_total: editMontoTotal,
           nro_pagare: editNroPagare,
@@ -199,7 +199,7 @@ export default function AdminDashboard360({ initialTab }: { initialTab?: 'analit
     // 1. Filtro Texto
     const q = busqueda.toLowerCase().trim();
     const coincideTexto = !q || (
-      e.dni_ce.includes(q) ||
+      e.numero_documento.includes(q) ||
       e.nombres.toLowerCase().includes(q) ||
       e.apellidos.toLowerCase().includes(q) ||
       `${e.nombres} ${e.apellidos}`.toLowerCase().includes(q) ||
@@ -244,7 +244,7 @@ export default function AdminDashboard360({ initialTab }: { initialTab?: 'analit
     try {
       const nroReciboValido = (datosExtraParam as any)?.nro_recibo || comprobante || 'REC-2026-00001';
       const payload: any = {
-        dni_ce: alumnoSeleccionado.dni_ce,
+        numero_documento: alumnoSeleccionado.numero_documento,
         monto: cargoExtraParam ? cargoExtraParam.monto : Number(montoPago),
         metodo: cargoExtraParam ? ((cargoExtraParam as any).metodo || `Cargo Extra: ${cargoExtraParam.concepto}`) : metodo,
         comprobante: nroReciboValido,
@@ -302,7 +302,7 @@ export default function AdminDashboard360({ initialTab }: { initialTab?: 'analit
           accion: 'ALERTA_RETENCION_DESERCION_CERO',
           detalles: {
             estudiante: `${alumnoSeleccionado.nombres} ${alumnoSeleccionado.apellidos}`,
-            dni_ce: alumnoSeleccionado.dni_ce,
+            numero_documento: alumnoSeleccionado.numero_documento,
             telefono: alumnoSeleccionado.telefono,
             dias_inactivo: alumnoSeleccionado.dias_inactivo,
             deuda: alumnoSeleccionado.deuda_total_pendiente,
@@ -587,7 +587,7 @@ export default function AdminDashboard360({ initialTab }: { initialTab?: 'analit
 
                           return (
                             <tr key={e.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
-                              <td className="py-4 px-4 tabular-nums font-bold text-indigo-600 dark:text-indigo-400">{e.dni_ce}</td>
+                              <td className="py-4 px-4 tabular-nums font-bold text-indigo-600 dark:text-indigo-400">{e.numero_documento}</td>
                               <td className="py-4 px-4 font-bold text-slate-800 dark:text-slate-200">
                                 {e.nombres} {e.apellidos}
                                 <div className="text-[10px] text-slate-400 dark:text-slate-500 font-normal">{e.email}</div>
@@ -686,7 +686,7 @@ export default function AdminDashboard360({ initialTab }: { initialTab?: 'analit
                   return pagos.map((p, idx) => ({
                     ...p,
                     estudiante_nombre: `${e.nombres} ${e.apellidos}`,
-                    estudiante_dni: e.dni_ce,
+                    estudiante_dni: e.numero_documento,
                     programa: e.diplomado_actual,
                     mes_registro: e.mes_inscripcion,
                     nro_cuota: p.nro_cuota || p.concepto || `Cuota ${idx + 1} de ${e.cuotas_totales}`
@@ -700,7 +700,7 @@ export default function AdminDashboard360({ initialTab }: { initialTab?: 'analit
                   comprobante: 'OP-PENDIENTE',
                   estado: e.deuda_total_pendiente > 0 ? 'PENDIENTE' : 'APROBADO',
                   estudiante_nombre: `${e.nombres} ${e.apellidos}`,
-                  estudiante_dni: e.dni_ce,
+                  estudiante_dni: e.numero_documento,
                   programa: e.diplomado_actual,
                   mes_registro: e.mes_inscripcion,
                   nro_cuota: `Cuota 1 de ${e.cuotas_totales}`
@@ -765,7 +765,7 @@ export default function AdminDashboard360({ initialTab }: { initialTab?: 'analit
                                 <td className="py-4 px-4 text-right space-x-2">
                                   <button
                                     onClick={() => {
-                                      const matchingAlumno = estudiantes.find(e => e.dni_ce === pag.estudiante_dni);
+                                      const matchingAlumno = estudiantes.find(e => e.numero_documento === pag.estudiante_dni);
                                       if (matchingAlumno) setAlumnoSeleccionado(matchingAlumno);
                                       setReciboImprimir(pag);
                                     }}
@@ -776,7 +776,7 @@ export default function AdminDashboard360({ initialTab }: { initialTab?: 'analit
                                   {esAprobado && (
                                     <button
                                       onClick={() => {
-                                        const matchingAlumno = estudiantes.find(e => e.dni_ce === pag.estudiante_dni);
+                                        const matchingAlumno = estudiantes.find(e => e.numero_documento === pag.estudiante_dni);
                                         if (matchingAlumno) setAlumnoSeleccionado(matchingAlumno);
                                         setPagoParaAnular(pag);
                                       }}
@@ -948,7 +948,7 @@ export default function AdminDashboard360({ initialTab }: { initialTab?: 'analit
                 {alumnoSeleccionado.nombres} {alumnoSeleccionado.apellidos}
               </h3>
               <p className="text-slate-700 dark:text-slate-300">
-                Con Documento de Identidad <strong>DNI/CE N.º {alumnoSeleccionado.dni_ce}</strong>, inscrito(a) en el programa:
+                Con Documento de Identidad <strong>DNI/CE N.º {alumnoSeleccionado.numero_documento}</strong>, inscrito(a) en el programa:
               </p>
               <p className="font-bold text-indigo-700 dark:text-indigo-400 bg-indigo-50 dark:bg-indigo-950/60 p-2.5 rounded-xl border border-indigo-100 dark:border-indigo-800">
                 {alumnoSeleccionado.diplomado_actual}

@@ -78,7 +78,7 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
     omitidos: number;
     errores: number;
     mensaje?: string;
-    detalles: Array<{ dni_ce: string; nombre: string; estado: 'creado' | 'omitido' | 'error'; mensaje: string }>;
+    detalles: Array<{ numero_documento: string; nombre: string; estado: 'creado' | 'omitido' | 'error'; mensaje: string }>;
   } | null>(null);
   const [dragOver, setDragOver] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -190,7 +190,7 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
       }
 
       const setDnisExistentes = new Set(
-        estudiantes.map(e => String(e.dni_ce || '').trim().toLowerCase())
+        estudiantes.map(e => String(e.numero_documento || '').trim().toLowerCase())
       );
       const setEmailsExistentes = new Set(
         estudiantes.map(e => String(e.email || '').trim().toLowerCase())
@@ -200,8 +200,8 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
       const emailsEnLote = new Set<string>();
 
       const procesadas = rawRows.map((row, idx) => {
-        const dni_ce = String(
-          row.DNI_CE || row.DNI || row.dni || row.dni_ce || row['DNI / CE'] || row.DOCUMENTO || row.NUMERO_DOCUMENTO || ''
+        const numero_documento = String(
+          row.DNI_CE || row.DNI || row.dni || row.numero_documento || row['DNI / CE'] || row.DOCUMENTO || row.NUMERO_DOCUMENTO || ''
         ).trim();
 
         const tipo_documento_raw = String(
@@ -210,7 +210,7 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
 
         const tipo_documento = ['DNI', 'CE', 'PASAPORTE', 'OTRO'].includes(tipo_documento_raw)
           ? tipo_documento_raw
-          : (dni_ce.length === 8 && /^\d+$/.test(dni_ce) ? 'DNI' : 'OTRO');
+          : (numero_documento.length === 8 && /^\d+$/.test(numero_documento) ? 'DNI' : 'OTRO');
 
         const nombres = String(
           row.NOMBRES || row.NOMBRE || row.nombres || row.nombre || ''
@@ -248,7 +248,7 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
         let estadoFila: 'listo' | 'duplicado' | 'error' = 'listo';
         let motivo = 'Listo para registrar';
 
-        if (!dni_ce || !nombres || !apellidos || !email) {
+        if (!numero_documento || !nombres || !apellidos || !email) {
           estadoFila = 'error';
           motivo = 'Faltan datos obligatorios (DNI, nombres, apellidos o correo)';
         } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
@@ -257,21 +257,20 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
         } else if (telefono && !tieneCodigoPaisCelular(telefono)) {
           estadoFila = 'error';
           motivo = 'El número de celular debe incluir el código de país (ej. +51 987654321)';
-        } else if (setDnisExistentes.has(dni_ce.toLowerCase()) || setEmailsExistentes.has(email)) {
+        } else if (setDnisExistentes.has(numero_documento.toLowerCase()) || setEmailsExistentes.has(email)) {
           estadoFila = 'duplicado';
           motivo = 'Ya registrado previamente en el sistema (se omitirá)';
-        } else if (dnisEnLote.has(dni_ce.toLowerCase()) || emailsEnLote.has(email)) {
+        } else if (dnisEnLote.has(numero_documento.toLowerCase()) || emailsEnLote.has(email)) {
           estadoFila = 'duplicado';
           motivo = 'Duplicado dentro del mismo archivo (se omitirá)';
         } else {
-          dnisEnLote.add(dni_ce.toLowerCase());
+          dnisEnLote.add(numero_documento.toLowerCase());
           emailsEnLote.add(email);
         }
 
         return {
           filaNum: idx + 2,
-          dni_ce,
-          numero_documento: dni_ce,
+          numero_documento,
           tipo_documento,
           nombres,
           apellidos,
@@ -319,8 +318,7 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           estudiantes: listos.map(item => ({
-            dni_ce: item.dni_ce,
-            numero_documento: item.numero_documento || item.dni_ce,
+            numero_documento: item.numero_documento,
             tipo_documento: (item as any).tipo_documento || 'DNI',
             nombres: item.nombres,
             apellidos: item.apellidos,
@@ -490,7 +488,7 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
         if (data.siguiente_recibo) setSiguienteRecibo(data.siguiente_recibo);
         setAlumnoSeleccionado((prev) => {
           if (!prev) return null;
-          return data.estudiantes.find((e: EstudianteCompleto) => e.id === prev.id || e.dni_ce === prev.dni_ce) || null;
+          return data.estudiantes.find((e: EstudianteCompleto) => e.id === prev.id || e.numero_documento === prev.numero_documento) || null;
         });
       }
     } catch (e) {
@@ -531,7 +529,7 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
           solicitudId: sol.id,
           nombres: sol.nombresSolicitados,
           apellidos: sol.apellidosSolicitados,
-          dni_ce: sol.dniSolicitado,
+          numero_documento: sol.dniSolicitado,
           tipo_documento: sol.tipoDocumentoSolicitado,
           email: sol.emailSolicitado,
           accion: 'aprobar'
@@ -598,7 +596,6 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
         body: JSON.stringify({
           tipo_documento: nuevoTipoDoc,
           numero_documento: nuevoDni.trim(),
-          dni_ce: nuevoDni.trim(),
           nombres: nuevoNombres.trim(),
           apellidos: nuevoApellidos.trim(),
           email: nuevoEmail.trim(),
@@ -693,7 +690,7 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
       const nroOperacionFinal = datosExtraParam?.nro_operacion?.trim() ? datosExtraParam.nro_operacion.trim() : (metodo === 'Efectivo en Caja' ? '-' : null);
 
       const payload: any = {
-        dni_ce: alumnoSeleccionado.dni_ce,
+        numero_documento: alumnoSeleccionado.numero_documento,
         monto: cargoExtraParam ? cargoExtraParam.monto : Number(montoPago),
         metodo: cargoExtraParam ? `Cargo Extra: ${cargoExtraParam.concepto}` : metodo,
         comprobante: nroReciboFinal,
@@ -745,7 +742,7 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
         method: 'DELETE',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          dni_ce: alumnoSeleccionado.dni_ce,
+          numero_documento: alumnoSeleccionado.numero_documento,
           pago_id: pagoParaAnular.id,
           cuota_index: pagoParaAnular.cuota_index,
           num_credito: pagoParaAnular.num_credito || 1,
@@ -778,7 +775,7 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           action: 'editar_cronograma',
-          dni_ce: alumnoSeleccionado.dni_ce,
+          numero_documento: alumnoSeleccionado.numero_documento,
           pago_id: creditoActual?.id,
           num_credito: creditoActual?.num_credito || 1,
           nro_pagare: editNroPagare,
@@ -813,7 +810,7 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
           accion: 'ALERTA_RETENCION_DESERCION_CERO',
           detalles: {
             estudiante: `${alumnoSeleccionado.nombres} ${alumnoSeleccionado.apellidos}`,
-            dni_ce: alumnoSeleccionado.dni_ce,
+            numero_documento: alumnoSeleccionado.numero_documento,
             telefono: alumnoSeleccionado.telefono,
             dias_inactivo: alumnoSeleccionado.dias_inactivo,
             deuda: alumnoSeleccionado.deuda_total_pendiente,
@@ -836,7 +833,7 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
     const coincideBusqueda = !busqueda || 
       limpiarTexto(est.nombres).includes(q) || 
       limpiarTexto(est.apellidos).includes(q) || 
-      limpiarTexto(est.dni_ce).includes(q) ||
+      limpiarTexto(est.numero_documento).includes(q) ||
       limpiarTexto(est.email).includes(q);
 
     const coincideEstado = filtroEstado === 'todos' || est.estado === filtroEstado;
@@ -1040,7 +1037,7 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
                       ) : (
                         estudiantesFiltrados.map((est) => (
                           <tr
-                            key={est.id || est.dni_ce}
+                            key={est.id || est.numero_documento}
                             onClick={() => setAlumnoSeleccionado(est)}
                             className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition cursor-pointer"
                           >
@@ -1057,7 +1054,7 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
                                 }`}>
                                   {est.tipo_documento || 'DNI'}
                                 </span>
-                                <span>{est.numero_documento || est.dni_ce}</span>
+                                <span>{est.numero_documento || est.numero_documento}</span>
                               </div>
                             </td>
                             <td className="py-3 px-4">
@@ -1793,7 +1790,7 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
                                 )}
                               </td>
                               <td className="py-3 px-4 font-mono font-bold text-slate-900 dark:text-white">
-                                {item.dni_ce || <span className="text-rose-500 italic">Vacío</span>}
+                                {item.numero_documento || <span className="text-rose-500 italic">Vacío</span>}
                               </td>
                               <td className="py-3 px-4 font-semibold text-slate-900 dark:text-white">
                                 {item.nombres || item.apellidos ? (

@@ -60,7 +60,7 @@ export default function AlumnosRiesgoPage({ initialTab }: { initialTab?: 'todos'
             const cuotasPend = Math.max(0, 3 - (e.cuotas_pagadas || 1));
             return {
               id: e.id,
-              dni: e.numero_documento || e.dni_ce || '',
+              dni: e.numero_documento || e.numero_documento || '',
               nombre: `${e.nombres} ${e.apellidos}`,
               email: e.email,
               programa: e.paquete_adquirido ? `PAQUETE ${e.paquete_adquirido}` : 'DIPLOMADO OFICIAL',

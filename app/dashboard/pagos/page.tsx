@@ -445,7 +445,7 @@ export default function PagosEstudiantePage() {
                   Desglose de cuotas y vencimientos
                 </h3>
                 <span className="text-xs tabular-nums text-slate-500 dark:text-slate-400">
-                  Coincidencia por DNI: {profile?.dni_ce}
+                  Coincidencia por DNI: {profile?.numero_documento}
                 </span>
               </div>
 
@@ -567,7 +567,7 @@ export default function PagosEstudiantePage() {
                               ) : (
                                 <a
                                   href={`https://wa.me/51980694497?text=${encodeURIComponent(
-                                    `Hola EDUMIN, soy ${profile?.nombres || ''} ${profile?.apellidos || ''} (DNI: ${profile?.dni_ce || ''}). Deseo solicitar los números de cuenta oficiales para realizar el abono de la ${item.cuota} por el monto de S/ ${Number(item.monto).toFixed(2)} de mi programa ${item.programa || profile?.diplomado_actual || profile?.diplomados_json?.[0]?.titulo || profile?.diplomado_1 || 'EDUMIN'}.`
+                                    `Hola EDUMIN, soy ${profile?.nombres || ''} ${profile?.apellidos || ''} (DNI: ${profile?.numero_documento || ''}). Deseo solicitar los números de cuenta oficiales para realizar el abono de la ${item.cuota} por el monto de S/ ${Number(item.monto).toFixed(2)} de mi programa ${item.programa || profile?.diplomado_actual || profile?.diplomados_json?.[0]?.titulo || profile?.diplomado_1 || 'EDUMIN'}.`
                                   )}`}
                                   target="_blank"
                                   rel="noopener noreferrer"
@@ -680,7 +680,7 @@ export default function PagosEstudiantePage() {
                 <strong className="text-right break-words tabular-nums text-slate-900 dark:text-white">
                   {formatearDocumentoIdentidad(
                     profile?.tipo_documento,
-                    profile?.numero_documento || profile?.dni_ce || profile?.dni
+                    profile?.numero_documento || profile?.numero_documento || profile?.dni
                   )}
                 </strong>
               </div>

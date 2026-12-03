@@ -695,7 +695,7 @@ export async function calificarExamen(params: {
       };
 
       const payloadBaseNotas = {
-        dni_ce: dniLimpio,
+        numero_documento: dniLimpio,
         diplomado_numero: params.codigoDiplomado,
         diplomado_nombre: nombreDip,
         tipo_programa: tipoPrograma,
@@ -734,7 +734,7 @@ export async function calificarExamen(params: {
         let queryExistente = sb
           .from('notas_modulos')
           .select('id')
-          .eq('dni_ce', dniLimpio)
+          .eq('numero_documento', dniLimpio)
           .eq('diplomado_numero', params.codigoDiplomado);
 
         if (tipoPrograma === 'diplomado' && moduloNumero > 0) {
@@ -775,7 +775,7 @@ export async function obtenerEstadoIntentosExamen(params: {
       let query = sb
         .from('notas_modulos')
         .select('*')
-        .eq('dni_ce', params.dni)
+        .eq('numero_documento', params.dni)
         .eq('diplomado_numero', params.codigoDiplomado);
 
       if (esCursoOTaller) {
@@ -836,7 +836,7 @@ export async function obtenerIntentosPorPrograma(params: {
       const { data } = await sb
         .from('notas_modulos')
         .select('id, diplomado_numero, modulo_numero, modulo_nombre, nota, estado, updated_at')
-        .eq('dni_ce', params.dni)
+        .eq('numero_documento', params.dni)
         .eq('diplomado_numero', params.codigoDiplomado)
         .order('updated_at', { ascending: false });
       return Array.isArray(data) ? data : [];

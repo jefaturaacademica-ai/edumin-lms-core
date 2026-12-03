@@ -43,7 +43,7 @@ async function verificarHabilitacionCertificado(admin: ReturnType<typeof createA
     return true;
   }
 
-  const docCert = certData.numero_documento || certData.dni_ce;
+  const docCert = certData.numero_documento || certData.numero_documento;
   if (!docCert) return true;
 
   try {
@@ -56,7 +56,7 @@ async function verificarHabilitacionCertificado(admin: ReturnType<typeof createA
       admin
         .from('pagos')
         .select('*')
-        .eq('dni_ce', docCert)
+        .eq('numero_documento', docCert)
     ]);
 
     if (!profile) return true;
@@ -182,8 +182,8 @@ export async function GET(
         codigo: certData.codigo_verificacion,
         tipo: certData.tipo,
         estudiante: certData.estudiante_nombre,
-        dni: certData.numero_documento || certData.dni_ce,
-        numero_documento: certData.numero_documento || certData.dni_ce,
+        dni: certData.numero_documento || certData.numero_documento,
+        numero_documento: certData.numero_documento || certData.numero_documento,
         tipo_documento: certData.tipo_documento || 'DNI',
         programa: certData.programa_titulo,
         modulo: certData.modulo_titulo,

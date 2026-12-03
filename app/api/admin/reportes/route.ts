@@ -32,7 +32,7 @@ export async function GET() {
           const fechaStr = fVenc[i];
           if (fechaStr && new Date(fechaStr) < hoy) {
             if (pag.profile_id) idsConMora.add(String(pag.profile_id));
-            if (pag.dni_ce) idsConMora.add(String(pag.dni_ce));
+            if (pag.numero_documento) idsConMora.add(String(pag.numero_documento));
             break;
           }
         }
@@ -42,7 +42,7 @@ export async function GET() {
     const perfilesEnRiesgo = listaProfiles.filter(p => {
       if (p.bloqueado) return true;
       if (p.prorroga_hasta && new Date(p.prorroga_hasta) < hoy) return true;
-      if (idsConMora.has(String(p.id)) || idsConMora.has(String(p.dni_ce))) return true;
+      if (idsConMora.has(String(p.id)) || idsConMora.has(String(p.numero_documento))) return true;
       return false;
     });
 

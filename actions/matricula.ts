@@ -116,7 +116,6 @@ export async function matricularCurso(
             evento: "curso_matriculado",
             alumno: {
               nombre: enrolledStudent.nombres,
-              dni_ce: enrolledStudent.numero_documento,
               numero_documento: enrolledStudent.numero_documento,
               paquete: enrolledStudent.paquete_adquirido,
               cuotas_pagadas: enrolledStudent.cuotas_pagadas,

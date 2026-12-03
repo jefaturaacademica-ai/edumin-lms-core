@@ -82,7 +82,7 @@ export function AsignarRolesModal({
                 Asignación de roles
               </h3>
               <p className="text-xs text-slate-500 font-medium">
-                {usuario.nombres} {usuario.apellidos} · DNI: <span className="font-mono">{usuario.dni_ce}</span>
+                {usuario.nombres} {usuario.apellidos} · DNI: <span className="font-mono">{usuario.numero_documento}</span>
               </p>
             </div>
           </div>

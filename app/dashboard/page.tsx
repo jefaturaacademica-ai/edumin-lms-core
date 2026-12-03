@@ -64,7 +64,7 @@ export default async function DashboardPage() {
   }
 
   // Si aún no se encuentra, buscar por documento en user_metadata si existiese
-  const docMeta = user.user_metadata?.numero_documento || user.user_metadata?.dni_ce;
+  const docMeta = user.user_metadata?.numero_documento || user.user_metadata?.numero_documento;
   if (!profile && docMeta) {
     const { data: profileByDni } = await admin
       .from("profiles")
@@ -80,7 +80,6 @@ export default async function DashboardPage() {
     nombres: user.user_metadata?.nombres || 'Estudiante',
     apellidos: user.user_metadata?.apellidos || '',
     numero_documento: docMeta || 'Sin documento',
-    dni_ce: docMeta || 'Sin documento',
     email: user.email || '',
     paquete_adquirido: null,
     cuotas_pagadas: 0,
@@ -232,9 +231,9 @@ export default async function DashboardPage() {
   let pagosReales: any[] = [];
   try {
     const filterConditions: string[] = [`profile_id.eq.${safeProfile.id}`];
-    if (safeProfile.dni_ce && safeProfile.dni_ce !== 'Sin DNI') {
-      filterConditions.push(`dni_ce.eq.${safeProfile.dni_ce}`);
-      filterConditions.push(`metodo.ilike.%${safeProfile.dni_ce}%`);
+    if (safeProfile.numero_documento && safeProfile.numero_documento !== 'Sin DNI') {
+      filterConditions.push(`numero_documento.eq.${safeProfile.numero_documento}`);
+      filterConditions.push(`metodo.ilike.%${safeProfile.numero_documento}%`);
     }
     const { data: pData } = await admin
       .from('pagos')

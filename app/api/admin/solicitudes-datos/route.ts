@@ -57,12 +57,12 @@ export async function GET() {
 export async function PATCH(request: Request) {
   try {
     const body = await request.json();
-    const { studentId, solicitudId, nombres, apellidos, dni_ce, tipo_documento, email, accion } = body;
+    const { studentId, solicitudId, nombres, apellidos, numero_documento, tipo_documento, email, accion } = body;
 
     const admin = createAdminClient();
 
     if (accion === 'aprobar' || accion === 'editar_directo') {
-      if (!studentId && !dni_ce) {
+      if (!studentId && !numero_documento) {
         return NextResponse.json({ error: 'Identificador de estudiante es requerido' }, { status: 400 });
       }
 
@@ -73,7 +73,7 @@ export async function PATCH(request: Request) {
       if (studentId) {
         currentQuery = currentQuery.eq('id', studentId);
       } else {
-        currentQuery = currentQuery.eq('numero_documento', dni_ce);
+        currentQuery = currentQuery.eq('numero_documento', numero_documento);
       }
       const { data: currentProfile } = await currentQuery.maybeSingle();
 
@@ -83,7 +83,7 @@ export async function PATCH(request: Request) {
 
       const nombresFinal = nombres ? String(nombres).trim() : (currentProfile?.nombres || '');
       const apellidosFinal = apellidos ? String(apellidos).trim() : (currentProfile?.apellidos || '');
-      const dniFinal = dni_ce ? String(dni_ce).trim() : oldDni;
+      const dniFinal = numero_documento ? String(numero_documento).trim() : oldDni;
       const emailFinal = email ? String(email).trim().toLowerCase() : oldEmail;
 
       const updateFields: Record<string, any> = {};

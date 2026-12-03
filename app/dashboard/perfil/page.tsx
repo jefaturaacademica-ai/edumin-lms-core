@@ -76,7 +76,7 @@ export default function PerfilEstudiante() {
     nombres: '',
     apellidos: '',
     tipo_documento: 'DNI',
-    dni_ce: '',
+    numero_documento: '',
     email: '',
     motivo: ''
   });
@@ -245,7 +245,7 @@ export default function PerfilEstudiante() {
         nombres: solicitudPendiente.nombres_solicitados || perfil?.nombres || nombres || '',
         apellidos: solicitudPendiente.apellidos_solicitados || perfil?.apellidos || apellidos || '',
         tipo_documento: solicitudPendiente.tipo_documento_solicitado || perfil?.tipo_documento || 'DNI',
-        dni_ce: solicitudPendiente.dni_solicitado || perfil?.numero_documento || perfil?.dni_ce || perfil?.dni || '',
+        numero_documento: solicitudPendiente.dni_solicitado || perfil?.numero_documento || perfil?.numero_documento || perfil?.dni || '',
         email: solicitudPendiente.email_solicitado || perfil?.email || '',
         motivo: solicitudPendiente.motivo || ''
       });
@@ -254,7 +254,7 @@ export default function PerfilEstudiante() {
         nombres: perfil?.nombres || nombres || '',
         apellidos: perfil?.apellidos || apellidos || '',
         tipo_documento: perfil?.tipo_documento || 'DNI',
-        dni_ce: perfil?.numero_documento || perfil?.dni_ce || perfil?.dni || '',
+        numero_documento: perfil?.numero_documento || perfil?.numero_documento || perfil?.dni || '',
         email: perfil?.email || '',
         motivo: ''
       });
@@ -276,7 +276,7 @@ export default function PerfilEstudiante() {
           action: 'solicitud_cambio_datos',
           nombresSolicitados: formSolicitud.nombres,
           apellidosSolicitados: formSolicitud.apellidos,
-          dniSolicitado: formSolicitud.dni_ce,
+          dniSolicitado: formSolicitud.numero_documento,
           tipoDocumentoSolicitado: formSolicitud.tipo_documento,
           emailSolicitado: formSolicitud.email,
           motivo: formSolicitud.motivo || 'Rectificación de datos de certificación',
@@ -293,7 +293,7 @@ export default function PerfilEstudiante() {
             nombres_solicitados: formSolicitud.nombres,
             apellidos_solicitados: formSolicitud.apellidos,
             tipo_documento_solicitado: formSolicitud.tipo_documento,
-            dni_solicitado: formSolicitud.dni_ce,
+            dni_solicitado: formSolicitud.numero_documento,
             email_solicitado: formSolicitud.email,
             motivo: formSolicitud.motivo
           });
@@ -566,8 +566,8 @@ export default function PerfilEstudiante() {
                 className={`w-full border rounded-xl px-4 py-3 cursor-default select-text font-medium min-h-[48px] flex items-center ${esOscuro ? 'bg-slate-950/60 border-slate-800 text-slate-200' : 'bg-slate-50 border-slate-200 text-slate-700'}`}
               >
                 <span className="truncate">
-                  {perfil?.numero_documento || perfil?.dni_ce || perfil?.dni
-                    ? `${formatoTipoDocumento(perfil?.tipo_documento)} - ${perfil?.numero_documento || perfil?.dni_ce || perfil?.dni}`
+                  {perfil?.numero_documento || perfil?.numero_documento || perfil?.dni
+                    ? `${formatoTipoDocumento(perfil?.tipo_documento)} - ${perfil?.numero_documento || perfil?.numero_documento || perfil?.dni}`
                     : 'No registrado'}
                 </span>
               </div>
@@ -787,8 +787,8 @@ export default function PerfilEstudiante() {
                         <input 
                           type="text" 
                           required
-                          value={formSolicitud.dni_ce}
-                          onChange={(e) => setFormSolicitud({ ...formSolicitud, dni_ce: e.target.value })}
+                          value={formSolicitud.numero_documento}
+                          onChange={(e) => setFormSolicitud({ ...formSolicitud, numero_documento: e.target.value })}
                           className={`w-full border rounded-xl px-4 py-2.5 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-600 ${esOscuro ? 'bg-slate-950 border-slate-800 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-800'}`}
                         />
                       </div>

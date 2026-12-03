@@ -111,7 +111,7 @@ export async function POST(request: Request) {
 
     await admin.from('pagos').insert({
       profile_id: userId,
-      dni_ce: numDoc,
+      numero_documento: numDoc,
       monto: totalContrato,
       metodo: metodoJson,
       estado: saldoPendiente === 0 ? 'Completado' : 'Pendiente',

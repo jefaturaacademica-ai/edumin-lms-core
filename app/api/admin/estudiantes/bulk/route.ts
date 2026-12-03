@@ -8,7 +8,6 @@ import { invalidateEstudiantesCache } from '@/app/api/admin/estudiantes/route';
 import { tieneCodigoPaisCelular } from '@/lib/utils/paisesYRegiones';
 
 interface EstudianteBulkItem {
-  dni_ce?: string;
   numero_documento?: string;
   tipo_documento?: string;
   nombres: string;
@@ -74,7 +73,7 @@ export async function POST(request: Request) {
       omitidos: 0,
       errores: 0,
       detalles: [] as Array<{
-        dni_ce: string;
+        numero_documento: string;
         nombre: string;
         estado: 'creado' | 'omitido' | 'error';
         mensaje: string;
@@ -84,7 +83,7 @@ export async function POST(request: Request) {
     // 2. Procesar cada estudiante en secuencia segura
     for (let idx = 0; idx < lista.length; idx++) {
       const item = lista[idx];
-      const docNumero = String(item.numero_documento || item.dni_ce || '').trim();
+      const docNumero = String(item.numero_documento || item.numero_documento || '').trim();
       let docTipo = String(item.tipo_documento || '').toUpperCase().trim();
       if (!['DNI', 'CE', 'PASAPORTE', 'OTRO'].includes(docTipo)) {
         docTipo = (docNumero.length === 8 && /^\d+$/.test(docNumero)) ? 'DNI' : 'OTRO';
@@ -99,7 +98,7 @@ export async function POST(request: Request) {
       if (!normalizedDni || !nombresTrim || !apellidosTrim || !normalizedEmail) {
         resultados.errores++;
         resultados.detalles.push({
-          dni_ce: normalizedDni || 'S/DNI',
+          numero_documento: normalizedDni || 'S/DNI',
           nombre: nombreCompleto,
           estado: 'error',
           mensaje: 'Faltan campos obligatorios (DNI, nombres, apellidos o correo).'
@@ -111,7 +110,7 @@ export async function POST(request: Request) {
       if (telefonoTrim && !tieneCodigoPaisCelular(telefonoTrim)) {
         resultados.errores++;
         resultados.detalles.push({
-          dni_ce: normalizedDni,
+          numero_documento: normalizedDni,
           nombre: nombreCompleto,
           estado: 'error',
           mensaje: 'El número de celular debe incluir el código de país (ej. +51 987654321).'
@@ -124,7 +123,7 @@ export async function POST(request: Request) {
       if (existingDnis.has(dniKey) || existingEmails.has(normalizedEmail)) {
         resultados.omitidos++;
         resultados.detalles.push({
-          dni_ce: normalizedDni,
+          numero_documento: normalizedDni,
           nombre: nombreCompleto,
           estado: 'omitido',
           mensaje: 'Ya existe un estudiante registrado con este DNI o correo en el sistema.'
@@ -140,7 +139,7 @@ export async function POST(request: Request) {
             email: normalizedEmail,
             password: normalizedDni,
             email_confirm: true,
-            user_metadata: { dni_ce: normalizedDni }
+            user_metadata: { numero_documento: normalizedDni }
           });
 
           if (authError) {
@@ -299,7 +298,7 @@ export async function POST(request: Request) {
 
         const { error: pagErr } = await admin.from('pagos').insert({
           profile_id: studentId,
-          dni_ce: normalizedDni,
+          numero_documento: normalizedDni,
           monto: montoTotalNum,
           metodo: initialMetodo,
           estado: initialDeuda === 0 ? 'Completado' : 'Pendiente'
@@ -314,7 +313,7 @@ export async function POST(request: Request) {
             performed_by: 'carga-masiva-admin',
             details: {
               profile_id: studentId,
-              dni_ce: normalizedDni,
+              numero_documento: normalizedDni,
               nro_recibo: correlativoRecibo,
               monto: montoCuotaNum,
               modalidad: esContado ? 'CONTADO' : 'CUOTAS'
@@ -327,7 +326,7 @@ export async function POST(request: Request) {
           await admin.from('matriculas').insert([
             {
               profile_id: studentId,
-              dni_ce: normalizedDni,
+              numero_documento: normalizedDni,
               item_id: dipData?.slug || dipTitulo.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
               tipo: 'DIPLOMADO',
               titulo: dipTitulo,
@@ -336,7 +335,7 @@ export async function POST(request: Request) {
             },
             {
               profile_id: studentId,
-              dni_ce: normalizedDni,
+              numero_documento: normalizedDni,
               item_id: tallerRegalo.id,
               tipo: 'TALLER',
               titulo: tallerRegalo.titulo,
@@ -350,7 +349,7 @@ export async function POST(request: Request) {
 
         resultados.creados++;
         resultados.detalles.push({
-          dni_ce: normalizedDni,
+          numero_documento: normalizedDni,
           nombre: nombreCompleto,
           estado: 'creado',
           mensaje: 'Registrado con éxito. Contraseña inicial: DNI'
@@ -360,7 +359,7 @@ export async function POST(request: Request) {
         console.error(`Error procesando estudiante ${normalizedDni}:`, rowErr);
         resultados.errores++;
         resultados.detalles.push({
-          dni_ce: normalizedDni,
+          numero_documento: normalizedDni,
           nombre: nombreCompleto,
           estado: 'error',
           mensaje: rowErr.message || 'Error inesperado durante la creación.'
