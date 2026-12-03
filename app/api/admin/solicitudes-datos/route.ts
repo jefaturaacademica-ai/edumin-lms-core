@@ -69,7 +69,7 @@ export async function PATCH(request: Request) {
       // 1. Obtener perfil actual antes de actualizar para conocer DNI/correo previos y contraseña
       let currentQuery = admin
         .from('profiles')
-        .select('id, numero_documento, dni_ce, tipo_documento, email, nombres, apellidos, contrasena, solicitud_rectificacion');
+        .select('id, numero_documento, tipo_documento, email, nombres, apellidos, contrasena, solicitud_rectificacion');
       if (studentId) {
         currentQuery = currentQuery.eq('id', studentId);
       } else {
@@ -78,7 +78,7 @@ export async function PATCH(request: Request) {
       const { data: currentProfile } = await currentQuery.maybeSingle();
 
       const targetId = currentProfile?.id || studentId;
-      const oldDni = String(currentProfile?.numero_documento || currentProfile?.dni_ce || '').trim();
+      const oldDni = String(currentProfile?.numero_documento || '').trim();
       const oldEmail = String(currentProfile?.email || '').trim().toLowerCase();
 
       const nombresFinal = nombres ? String(nombres).trim() : (currentProfile?.nombres || '');
@@ -91,7 +91,6 @@ export async function PATCH(request: Request) {
       if (apellidosFinal) updateFields.apellidos = apellidosFinal;
       if (dniFinal) {
         updateFields.numero_documento = dniFinal;
-        updateFields.dni_ce = dniFinal;
       }
       if (tipo_documento && ['DNI', 'CE', 'PASAPORTE', 'OTRO'].includes(String(tipo_documento).toUpperCase().trim())) {
         updateFields.tipo_documento = String(tipo_documento).toUpperCase().trim();
