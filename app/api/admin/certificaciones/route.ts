@@ -64,12 +64,13 @@ export async function GET(request?: Request) {
         cData.forEach(c => {
           const tipoUpper = String(c.tipo || '').toUpperCase();
           const snapshot = c.plantilla_snapshot || {};
+          let esPendiente = false;
           if (tipoUpper === 'CIP' || tipoUpper === 'MIAMI' || tipoUpper === 'EXTERNA') {
-            const esPendiente = snapshot.estado_tramite === 'PENDIENTE' || c.estado === 'PENDIENTE';
+            esPendiente = snapshot.estado_tramite === 'PENDIENTE' || c.estado === 'PENDIENTE';
             solicitudes.push({
               id: c.id,
               estudiante: c.estudiante_nombre || c.nombre_estudiante || 'Estudiante',
-              dni: c.numero_documento || c.numero_documento,
+              dni: c.numero_documento,
               email: c.email || '',
               programa: c.programa_titulo || '',
               tipo: tipoUpper === 'CIP' ? 'CIP (Nacional)' : (tipoUpper === 'MIAMI' ? 'MIAMI (Internacional)' : 'Externa'),
@@ -83,7 +84,10 @@ export async function GET(request?: Request) {
 
           const cod = c.codigo_verificacion || String(c.id);
           codigosExistentes.add(cod);
-          codigosExistentes.add(`${c.numero_documento || c.numero_documento}-${c.tipo}-${c.programa_titulo}-${c.modulo_titulo || 'GENERAL'}`);
+          codigosExistentes.add(`${c.numero_documento}-${c.tipo}-${c.programa_titulo}-${c.modulo_titulo || 'GENERAL'}`);
+
+          // Las solicitudes CIP/MIAMI/EXTERNA pendientes solo aparecen en Certificaciones Externas hasta ser asignadas
+          if (esPendiente) return;
 
           const defaultModeloId = c.tipo === 'MODULAR' ? 'mod-avanza-mod' : (c.tipo === 'DIPLOMA' ? 'mod-avanza-dip' : 'mod-03');
 
@@ -92,16 +96,17 @@ export async function GET(request?: Request) {
             codigo: c.codigo_verificacion,
             tipo: c.tipo,
             estudiante: c.estudiante_nombre,
-            dni: c.numero_documento || c.numero_documento,
-            numero_documento: c.numero_documento || c.numero_documento,
+            dni: c.numero_documento,
+            numero_documento: c.numero_documento,
             tipo_documento: c.tipo_documento || 'DNI',
-            email: `${c.numero_documento || c.numero_documento}@edumin.pe`,
+            email: `${c.numero_documento}@edumin.pe`,
             programa: c.programa_titulo,
             modulo: c.modulo_titulo,
             nota: c.nota_final !== null && c.nota_final !== undefined && Number(c.nota_final) > 0
               ? Math.round(Number(c.nota_final))
               : null,
-            horas: c.horas_lectivas || (c.tipo === 'MODULAR' ? '108 horas académicas' : (c.tipo === 'CURSO' ? '40 horas académicas' : (c.tipo === 'TALLER' ? '20 horas académicas' : '325 horas académicas y 13 créditos académicos'))),
+            horas: c.horas_lectivas || (c.tipo === 'MODULAR' ? '108 horas académicas' : (c.tipo === 'CURSO' ? '40 horas académicas' : (c.tipo === 'TALLER' ? '20 horas académicas' : '325 horas académicas'))),
+            creditos: c.creditos || snapshot.creditos || null,
             fecha: c.fecha_emision ? String(c.fecha_emision) : new Date().toISOString().split('T')[0],
             estadoFinanciero: c.estado_financiero_al_dia ? 'AL_DIA' : 'DEUDA_PENDIENTE',
             habilitado: c.estado_financiero_al_dia !== false,
@@ -627,10 +632,57 @@ export async function POST(request: Request) {
 
       const tipoCert = String(rowActual?.tipo || body.tipo || 'CIP').toUpperCase();
       const programaTitulo = rowActual?.programa_titulo || body.programa || 'DIPLOMADO';
+      const docAlumno = String(rowActual?.numero_documento || dni || '').trim();
+
+      // Resolver datos reales del diplomado (duración, créditos) y nota final del estudiante
+      let notaFinalDip: number | null = rowActual?.nota_final ?? null;
+      let estudianteNombreReal = rowActual?.estudiante_nombre || '';
+      let horasDipFinal = '';
+      let creditosDipFinal = '';
+
+      const [{ data: profAlumno }, { data: catDips }] = await Promise.all([
+        docAlumno
+          ? admin.from('profiles').select('id, nombres, apellidos, diplomados').eq('numero_documento', docAlumno).limit(1).maybeSingle()
+          : Promise.resolve({ data: null }),
+        admin.from('diplomados_y_cursos').select('id, codigo, titulo, horas, creditos')
+      ]);
+
+      if (profAlumno) {
+        const nomReal = `${profAlumno.nombres || ''} ${profAlumno.apellidos || ''}`.trim();
+        if (nomReal) estudianteNombreReal = nomReal;
+        const dips = parseDiplomadosFromProfile(profAlumno);
+        const norm = (s: string) => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+        const dipMatch = dips.find((d: any) => norm(d.titulo) === norm(programaTitulo)) || dips[0];
+        if (dipMatch) {
+          const notasMods = (dipMatch.modulos || [])
+            .map((m: any) => Number(m.nota || 0))
+            .filter((n: number) => n > 0);
+          if (notasMods.length > 0) {
+            notaFinalDip = Math.round(notasMods.reduce((a: number, b: number) => a + b, 0) / notasMods.length);
+          } else if (Number((dipMatch as any).promedio || (dipMatch as any).nota || 0) > 0) {
+            notaFinalDip = Math.round(Number((dipMatch as any).promedio || (dipMatch as any).nota));
+          }
+        }
+      }
+
+      if (Array.isArray(catDips) && catDips.length > 0) {
+        const norm = (s: string) => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+        const catMatch = catDips.find((c: any) => norm(c.titulo) === norm(programaTitulo));
+        if (catMatch) {
+          if (Number(catMatch.horas) > 0) horasDipFinal = `${catMatch.horas} horas académicas`;
+          if (Number(catMatch.creditos) > 0) creditosDipFinal = `${catMatch.creditos} créditos académicos`;
+        }
+      }
+
+      if (!horasDipFinal) horasDipFinal = '325 horas académicas';
+      if (!creditosDipFinal) creditosDipFinal = '13 créditos académicos';
+
       let snapshotNuevo: any = {
         ...(rowActual?.plantilla_snapshot || {}),
         estado_tramite: 'EMITIDO',
-        modo_emision: modo === 'PDF' ? 'PDF' : 'PLANTILLA'
+        modo_emision: modo === 'PDF' ? 'PDF' : 'PLANTILLA',
+        horas: horasDipFinal,
+        creditos: creditosDipFinal
       };
 
       let moduloTituloFinal = rowActual?.modulo_titulo || null;
@@ -671,6 +723,10 @@ export async function POST(request: Request) {
           codigo_verificacion: codigoFinal,
           fecha_emision: fechaHoy,
           modulo_titulo: moduloTituloFinal,
+          nota_final: notaFinalDip,
+          horas_lectivas: horasDipFinal,
+          creditos: creditosDipFinal,
+          ...(estudianteNombreReal ? { estudiante_nombre: estudianteNombreReal } : {}),
           plantilla_snapshot: snapshotNuevo
         })
         .eq('id', id);
@@ -688,13 +744,20 @@ export async function POST(request: Request) {
     if (tipoSolicitado === 'CIP' || tipoSolicitado === 'MIAMI') {
       const { data: prof } = await admin
         .from('profiles')
-        .select('id, nombres, apellidos, tipo_documento, numero_documento')
+        .select('id, nombres, apellidos, tipo_documento, numero_documento, solicitud_rectificacion')
         .eq('numero_documento', dni)
         .limit(1)
         .maybeSingle();
 
+      if (prof?.solicitud_rectificacion?.estado === 'Pendiente') {
+        return NextResponse.json(
+          { error: 'Tienes una solicitud de rectificación de datos pendiente. Espera a que administración la resuelva antes de solicitar este certificado.' },
+          { status: 400 }
+        );
+      }
+
       const nombreEst = prof
-        ? capitalizarPalabras(`${prof.apellidos || ''}, ${prof.nombres || ''}`.replace(/^,\s*|,\s*$/g, ''))
+        ? `${prof.nombres || ''} ${prof.apellidos || ''}`.trim() || 'Estudiante EDUMIN'
         : 'Estudiante EDUMIN';
 
       const { data: yaExiste } = await admin
@@ -702,6 +765,7 @@ export async function POST(request: Request) {
         .select('id')
         .eq('numero_documento', dni)
         .eq('tipo', tipoSolicitado)
+        .eq('programa_titulo', programaSolicitado || 'DIPLOMADO')
         .limit(1)
         .maybeSingle();
 
@@ -716,7 +780,8 @@ export async function POST(request: Request) {
           tipo: tipoSolicitado,
           programa_titulo: programaSolicitado || 'DIPLOMADO',
           modulo_titulo: null,
-          horas_lectivas: tipoSolicitado === 'MIAMI' ? '108 horas académicas' : '325 horas académicas',
+          horas_lectivas: '325 horas académicas',
+          creditos: '13 créditos académicos',
           fecha_emision: new Date().toISOString().split('T')[0],
           estado_financiero_al_dia: true,
           plantilla_snapshot: {

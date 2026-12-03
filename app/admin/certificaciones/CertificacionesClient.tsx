@@ -1537,7 +1537,7 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
           dni: solicitudSeleccionada.dni,
           tipo: solicitudSeleccionada.tipoRaw,
           programa: solicitudSeleccionada.programa,
-          codigoQr: codigoQrGen,
+          codigoQr: undefined,
           modo: modoAprobacionCip,
           archivo_pdf_url: archivoPdfUrl,
           modelo_id: modeloAprobacionId || undefined
@@ -1548,10 +1548,11 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
         throw new Error(data.error || 'Error al emitir la certificación.');
       }
 
-      setSolicitudesCip(prev => prev.map(s => s.id === solicitudSeleccionada.id ? { ...s, estado: 'Emitido', codigo: data.codigo || codigoQrGen } : s));
+      setSolicitudesCip(prev => prev.map(s => s.id === solicitudSeleccionada.id ? { ...s, estado: 'Emitido', codigo: data.codigo } : s));
       setSolicitudSeleccionada(null);
       setArchivoPdf(null);
-      setMensajeExito(`¡Certificación asignada exitosamente con código ${data.codigo || codigoQrGen}!`);
+      await cargarDatosIniciales();
+      setMensajeExito(`¡Certificación asignada exitosamente con código ${data.codigo}!`);
       setTimeout(() => setMensajeExito(null), 4000);
       cargarDatosIniciales();
     } catch (err: any) {
@@ -1789,6 +1790,7 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                         <th className="py-3.5 px-4">Tipo y certificación</th>
                         <th className="py-3.5 px-4">Código de validación</th>
                         <th className="py-3.5 px-4">Duración</th>
+                        <th className="py-3.5 px-4">Créditos</th>
                         <th className="py-3.5 px-4">Calificación</th>
                         <th className="py-3.5 px-4">Fecha de emisión</th>
                         <th className="py-3.5 px-4">Estado</th>
@@ -1863,6 +1865,13 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                             <td className="py-3.5 px-4">
                               <span className="font-semibold text-xs text-slate-700 dark:text-slate-300 whitespace-nowrap">
                                 {cert.horas || '40 horas académicas'}
+                              </span>
+                            </td>
+
+                            {/* Créditos asociados */}
+                            <td className="py-3.5 px-4">
+                              <span className="font-semibold text-xs text-slate-600 dark:text-slate-400 whitespace-nowrap">
+                                {(cert as any).creditos || '—'}
                               </span>
                             </td>
 
@@ -4682,19 +4691,7 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5">
-                  Código de validación QR
-                </label>
-                <input 
-                  type="text" 
-                  value={codigoQrGen}
-                  onChange={(e) => setCodigoQrGen(e.target.value)}
-                  className="w-full px-4 py-2.5 border border-slate-200 dark:border-slate-700 rounded-xl text-xs tabular-nums font-bold bg-slate-50 dark:bg-slate-800 focus:ring-2 focus:ring-indigo-600"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5">
+                <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
                   Modo de emisión
                 </label>
                 <div className="grid grid-cols-2 gap-2">
@@ -4723,22 +4720,27 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                 </div>
               </div>
 
-              {modoAprobacionCip === 'PLANTILLA' ? (
+              {modoAprobacionCip === 'PLANTILLA' ? (() => {
+                const plantillasTipo = modelosCertificados.filter(
+                  m => !solicitudSeleccionada.tipoRaw || String(m.tipo).toUpperCase() === solicitudSeleccionada.tipoRaw
+                );
+                return (
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5">
+                  <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
                     Plantilla a utilizar
                   </label>
                   <select
-                    value={modeloAprobacionId}
+                    value={modeloAprobacionId || plantillasTipo[0]?.id || ''}
                     onChange={(e) => setModeloAprobacionId(e.target.value)}
                     className="w-full px-3.5 py-2.5 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold bg-slate-50 dark:bg-slate-800 focus:ring-2 focus:ring-indigo-600"
                   >
-                    <option value="">Plantilla predeterminada ({solicitudSeleccionada.tipoRaw || 'CIP/MIAMI'})</option>
-                    {modelosCertificados
-                      .filter(m => !solicitudSeleccionada.tipoRaw || String(m.tipo).toUpperCase() === solicitudSeleccionada.tipoRaw)
-                      .map(m => (
+                    {plantillasTipo.length === 0 ? (
+                      <option value="">Plantilla predeterminada ({solicitudSeleccionada.tipoRaw || 'CIP/MIAMI'})</option>
+                    ) : (
+                      plantillasTipo.map(m => (
                         <option key={m.id} value={m.id}>{m.nombre}</option>
-                      ))}
+                      ))
+                    )}
                   </select>
                   <p className="text-[11px] text-slate-500 mt-1.5">
                     {solicitudSeleccionada.tipoRaw === 'MIAMI'
@@ -4746,7 +4748,8 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                       : 'Se emitirá un PDF de 1 hoja usando la plantilla institucional configurada.'}
                   </p>
                 </div>
-              ) : (
+                );
+              })() : (
                 <div>
                   <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 uppercase tracking-wider mb-1.5">
                     Adjuntar archivo PDF validado

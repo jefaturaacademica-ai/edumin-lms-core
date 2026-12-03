@@ -1,6 +1,6 @@
 'use client';
 
-import { useState, useEffect, useMemo, useRef, Suspense } from 'react';
+import { useState, useEffect, useMemo, useRef, Suspense, Fragment } from 'react';
 import { useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { 
@@ -613,15 +613,6 @@ function CertificadosContent() {
       parseCursosFromProfile(perfilEstudiante).length > 0
     )
   );
-  const incluyeCipEstudiante = Boolean(configPaqueteEstudiante?.certCip) && tieneActividadAcademica;
-  const incluyeMiamiEstudiante = Boolean(configPaqueteEstudiante?.certInternacional) && tieneActividadAcademica;
-  const incluyeDreambuilderEstudiante = Boolean(configPaqueteEstudiante?.dreambuilder) && tieneActividadAcademica;
-  const totalCertificadosAdicionales =
-    (incluyeCipEstudiante ? 1 : 0) +
-    (incluyeMiamiEstudiante ? 1 : 0) +
-    (incluyeDreambuilderEstudiante ? 1 : 0);
-  const dreambuilderUrl = process.env.NEXT_PUBLIC_DREAMBUILDER_URL ?? "https://dreambuilder.bluedrop.io/client/dreambuilder/?cl=program&lang=es";
-
   // Reglas financieras centralizadas para emisión de certificados (cuotas pagadas vs saldo pendiente)
   const reglasCertificados = useMemo(() => {
     return evaluarReglasCertificados({
@@ -1021,8 +1012,62 @@ function CertificadosContent() {
   // Habilitación de Certificados Especiales
   const tieneDiplomaGeneral = diplomadosProgreso.some(d => d.completado);
 
-  const abrirModal = (tipo: 'CIP' | 'MIAMI') => {
+  // Acumulación de beneficios adicionales por cada crédito / paquete del estudiante
+  const slotsCertificadosAdicionales = useMemo(() => {
+    if (!tieneActividadAcademica) return [];
+    const creditos = (pagosEstudiante || []).filter((p: any) => p && !p.is_cargo_extra);
+
+    const resolverPaqueteParaDiplomado = (tituloDip?: string, idx?: number) => {
+      const credPorProg = tituloDip
+        ? creditos.find((p: any) => p.programa && sonProgramasEquivalentes(p.programa, tituloDip))
+        : null;
+      const credFallback = credPorProg || (typeof idx === 'number' ? creditos[idx] : null);
+      const codPkg = String(credFallback?.paquete || paqueteUsuario || '').toUpperCase().trim();
+      return (codPkg && paquetesConfig[codPkg]) ? paquetesConfig[codPkg] : configPaqueteEstudiante;
+    };
+
+    if (diplomadosProgreso.length > 0) {
+      return diplomadosProgreso.map((dip: any, idx: number) => {
+        const pkgCfg = resolverPaqueteParaDiplomado(dip.titulo, idx);
+        return {
+          dip,
+          pkgCfg,
+          incluidoCip: Boolean(pkgCfg?.certCip),
+          incluidoMiami: Boolean(pkgCfg?.certInternacional),
+          incluidoDreambuilder: Boolean(pkgCfg?.dreambuilder),
+        };
+      });
+    }
+
+    return [{
+      dip: null,
+      pkgCfg: configPaqueteEstudiante,
+      incluidoCip: Boolean(configPaqueteEstudiante?.certCip),
+      incluidoMiami: Boolean(configPaqueteEstudiante?.certInternacional),
+      incluidoDreambuilder: Boolean(configPaqueteEstudiante?.dreambuilder),
+    }];
+  }, [tieneActividadAcademica, pagosEstudiante, diplomadosProgreso, paquetesConfig, paqueteUsuario, configPaqueteEstudiante]);
+
+  const incluyeDreambuilderEstudiante = useMemo(() => {
+    if (!tieneActividadAcademica) return false;
+    if (slotsCertificadosAdicionales.some(s => s.incluidoDreambuilder)) return true;
+    const creditos = (pagosEstudiante || []).filter((p: any) => p && !p.is_cargo_extra);
+    return creditos.some((p: any) => {
+      const cod = String(p?.paquete || '').toUpperCase().trim();
+      return Boolean(cod && paquetesConfig[cod]?.dreambuilder);
+    }) || Boolean(configPaqueteEstudiante?.dreambuilder);
+  }, [tieneActividadAcademica, slotsCertificadosAdicionales, pagosEstudiante, paquetesConfig, configPaqueteEstudiante]);
+
+  const totalCertificadosAdicionales = tieneActividadAcademica
+    ? (slotsCertificadosAdicionales.length * 2) + 1
+    : 0;
+  const dreambuilderUrl = process.env.NEXT_PUBLIC_DREAMBUILDER_URL ?? "https://dreambuilder.bluedrop.io/client/dreambuilder/?cl=program&lang=es";
+
+  const abrirModal = (tipo: 'CIP' | 'MIAMI', programaTitulo?: string) => {
     setTipoCertificacion(tipo);
+    if (programaTitulo) {
+      setDiplomadoSeleccionado(programaTitulo);
+    }
     setTerminosAceptados(false);
     setSolicitudEnviada(false);
     setModalAbierto(true);
@@ -1868,25 +1913,58 @@ function CertificadosContent() {
             ) : (
             <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-2">
               
-              {/* Tarjeta CIP */}
-              {incluyeCipEstudiante && (() => {
-                const certCipDb = certificadosEmitidosDb.find((c: any) => String(c.tipo || '').toUpperCase() === 'CIP');
+              {/* Tarjetas CIP y MIAMI acumuladas por cada crédito / diplomado */}
+              {slotsCertificadosAdicionales.map((slot, slotIdx) => {
+                const dipSlot = slot.dip;
+                const tituloDipSlot = dipSlot?.titulo || diplomadosProgreso[0]?.titulo || 'DIPLOMADO';
+                const dipSlotElegible = Boolean(dipSlot?.completado && !dipSlot?.bloqueadoPorCuota);
+
+                const buscarCertPorTipoYDiplomado = (tipoBuscado: 'CIP' | 'MIAMI') => {
+                  const delTipo = certificadosEmitidosDb.filter((c: any) => String(c.tipo || '').toUpperCase() === tipoBuscado);
+                  const porPrograma = delTipo.find((c: any) => c.programa_titulo && sonProgramasEquivalentes(c.programa_titulo, tituloDipSlot));
+                  if (porPrograma) return porPrograma;
+                  if (slotsCertificadosAdicionales.length === 1) return delTipo[0] || null;
+                  return null;
+                };
+
+                const certCipDb = buscarCertPorTipoYDiplomado('CIP');
                 const cipPendiente = Boolean(certCipDb && certCipDb.plantilla_snapshot?.estado_tramite === 'PENDIENTE');
                 const cipEmitido = Boolean(certCipDb && certCipDb.plantilla_snapshot?.estado_tramite !== 'PENDIENTE');
                 const cipPdfUrl = certCipDb?.plantilla_snapshot?.archivo_pdf_url || null;
                 const modeloCip = cipEmitido
                   ? resolverModeloParaCertificado({
                       tipo: 'CIP',
-                      titulo: certCipDb.programa_titulo || diplomadosProgreso[0]?.titulo || 'DIPLOMADO',
+                      titulo: certCipDb.programa_titulo || tituloDipSlot,
                       codigo: certCipDb.codigo_verificacion,
                       horas: certCipDb.horas_lectivas,
                       modelo_id: certCipDb.plantilla_snapshot?.modelo_id
                     })
                   : null;
 
+                const certMiamiDb = buscarCertPorTipoYDiplomado('MIAMI');
+                const miamiPendiente = Boolean(certMiamiDb && certMiamiDb.plantilla_snapshot?.estado_tramite === 'PENDIENTE');
+                const miamiEmitido = Boolean(certMiamiDb && certMiamiDb.plantilla_snapshot?.estado_tramite !== 'PENDIENTE');
+                const miamiPdfUrl = certMiamiDb?.plantilla_snapshot?.archivo_pdf_url || null;
+                const miamiModulosEn: string[] = Array.isArray(certMiamiDb?.plantilla_snapshot?.modulos_en)
+                  ? certMiamiDb.plantilla_snapshot.modulos_en
+                  : (certMiamiDb?.modulo_titulo ? [certMiamiDb.modulo_titulo] : []);
+                const modeloMiami = miamiEmitido
+                  ? resolverModeloParaCertificado({
+                      tipo: 'MIAMI',
+                      titulo: certMiamiDb.programa_titulo || tituloDipSlot,
+                      codigo: certMiamiDb.codigo_verificacion,
+                      horas: certMiamiDb.horas_lectivas,
+                      modelo_id: certMiamiDb.plantilla_snapshot?.modelo_id
+                    })
+                  : null;
+
+                const waCipUrl = `https://wa.me/51980694497?text=${encodeURIComponent(`Hola, deseo información de costos para adquirir el Certificado CIP del diplomado: ${limpiarTituloDiplomado(tituloDipSlot)}.`)}`;
+                const waMiamiUrl = `https://wa.me/51980694497?text=${encodeURIComponent(`Hola, deseo información de costos para adquirir la Triple Certificación Internacional (Miami) del diplomado: ${limpiarTituloDiplomado(tituloDipSlot)}.`)}`;
+
                 return (
+                <Fragment key={`slot-${dipSlot?.id || slotIdx}`}>
                 <div className={`rounded-2xl overflow-hidden border flex flex-col justify-between transition-all ${
-                  (tieneDiplomaGeneral || cipEmitido)
+                  (dipSlotElegible || cipEmitido)
                     ? (esOscuro 
                         ? 'bg-slate-900/80 border-slate-800 hover:border-indigo-500/40' 
                         : 'bg-white border-slate-200 hover:border-indigo-300 shadow-sm')
@@ -1931,104 +2009,141 @@ function CertificadosContent() {
                     </div>
                   )}
 
-                  <div className="p-5 space-y-2.5">
-                    <div className="flex justify-between items-start">
+                  <div className="p-5 flex-1 flex flex-col justify-between gap-4">
+                    <div className="space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        {cipEmitido ? (
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/60 shadow-2xs">
+                            <CheckCircle2 className="size-3 text-emerald-600 dark:text-emerald-400" /> Habilitado
+                          </span>
+                        ) : cipPendiente ? (
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border border-amber-200/80 dark:border-amber-800/60">
+                            <Clock className="size-3" /> En trámite
+                          </span>
+                        ) : !slot.incluidoCip ? (
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                            Adicional
+                          </span>
+                        ) : dipSlotElegible ? (
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800/60">
+                            Por solicitar
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-600 text-white shadow-xs">
+                            <Lock className="size-3" /> Bloqueado
+                          </span>
+                        )}
+                        {cipEmitido && formatearNotaCertificado(certCipDb?.nota_final ?? dipSlot?.promedio) && (
+                          <span className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 font-bold px-2 py-0.5 rounded-lg text-[11px] tabular-nums shrink-0">
+                            Nota: {formatearNotaCertificado(certCipDb?.nota_final ?? dipSlot?.promedio)}
+                          </span>
+                        )}
+                      </div>
+                      <h3 className={`text-sm font-bold uppercase leading-snug text-balance line-clamp-2 min-h-[2.45rem] ${esOscuro ? 'text-white' : 'text-slate-900'}`}>
+                        Colegio de Ingenieros del Perú (CIP)
+                      </h3>
                       {cipEmitido ? (
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/60 shadow-2xs">
-                          <CheckCircle2 className="size-3 text-emerald-600 dark:text-emerald-400" /> Emitido
-                        </span>
-                      ) : cipPendiente ? (
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border border-amber-200/80 dark:border-amber-800/60">
-                          <Clock className="size-3" /> En trámite
-                        </span>
-                      ) : tieneDiplomaGeneral ? (
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/60 shadow-2xs">
-                          <CheckCircle2 className="size-3 text-emerald-600 dark:text-emerald-400" /> Habilitado
-                        </span>
+                        <div className={`text-[11px] space-y-1 ${esOscuro ? 'text-slate-400' : 'text-slate-500'}`}>
+                          <p className="font-semibold text-slate-700 dark:text-slate-300 truncate">
+                            Diplomado: {limpiarTituloDiplomado(certCipDb.programa_titulo || tituloDipSlot)}
+                          </p>
+                          {obtenerMetadatosTarjeta({
+                            modelo: modeloCip || undefined,
+                            horas: certCipDb.horas_lectivas || '325 horas académicas',
+                            fecha: certCipDb.fecha_emision || '',
+                            codigo: certCipDb.codigo_verificacion || '',
+                          }).map((fila) => (
+                            <p key={fila.label} className={fila.mono ? 'tabular-nums truncate' : 'truncate'}>
+                              {fila.label}: {fila.value}
+                            </p>
+                          ))}
+                        </div>
                       ) : (
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-600 text-white shadow-xs">
-                          <Lock className="size-3" /> Bloqueado
-                        </span>
+                        <>
+                          {dipSlot && (
+                            <p className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 truncate">
+                              Diplomado: {limpiarTituloDiplomado(tituloDipSlot)}
+                            </p>
+                          )}
+                          <p className={`text-xs leading-relaxed ${esOscuro ? 'text-slate-400' : 'text-slate-600'}`}>
+                            Acreditación respaldada institucionalmente por el CIP para validar tus horas lectivas y especialización profesional.
+                          </p>
+                          {slot.incluidoCip && !dipSlotElegible && !cipPendiente && (
+                            <p className="text-[11px] text-amber-500 mt-2 font-medium flex items-center gap-1.5 bg-amber-500/10 p-2 rounded-xl border border-amber-500/20">
+                              <AlertTriangle className="size-3.5 shrink-0" />
+                              Requisito: completa y regulariza tu diplomado.
+                            </p>
+                          )}
+                        </>
                       )}
                     </div>
-                    <h3 className={`text-sm font-bold uppercase leading-snug text-balance line-clamp-2 min-h-[2.45rem] ${esOscuro ? 'text-white' : 'text-slate-900'}`}>
-                      Colegio de Ingenieros del Perú (CIP)
-                    </h3>
-                    <p className={`text-xs leading-relaxed ${esOscuro ? 'text-slate-400' : 'text-slate-600'}`}>
-                      Acreditación respaldada institucionalmente por el CIP para validar tus horas lectivas y especialización profesional.
-                    </p>
-                    {!tieneDiplomaGeneral && !cipEmitido && !cipPendiente && (
-                      <p className="text-[11px] text-amber-500 mt-2 font-medium flex items-center gap-1.5 bg-amber-500/10 p-2 rounded-xl border border-amber-500/20">
-                        <AlertTriangle className="size-3.5 shrink-0" />
-                        Requisito: obtén primero tu Diploma General.
-                      </p>
-                    )}
-                  </div>
 
-                  <div className="p-5 pt-0 flex items-center gap-2">
-                    {cipEmitido ? (
-                      <>
-                        {!cipPdfUrl && modeloCip && (
-                          <button
-                            onClick={() => abrirVistaPrevia({
-                              titulo: certCipDb.programa_titulo || 'Certificación CIP',
-                              subtitulo: 'Colegio de Ingenieros del Perú (CIP)',
-                              fecha: certCipDb.fecha_emision || new Date().toISOString().split('T')[0],
-                              codigo: certCipDb.codigo_verificacion,
-                              horas: certCipDb.horas_lectivas,
-                              modelo_id: modeloCip.modelo_id,
-                              tipo: 'CIP'
-                            })}
-                            className={`p-2.5 rounded-xl border transition cursor-pointer shrink-0 ${
-                              esOscuro ? 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700' : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200'
-                            }`}
-                            title="Vista previa"
-                          >
-                            <Eye className="w-4 h-4" />
-                          </button>
-                        )}
-                        {cipPdfUrl ? (
-                          <a
-                            href={cipPdfUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            download
-                            className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 rounded-xl transition-all shadow-sm flex items-center justify-center gap-2 text-xs cursor-pointer"
-                          >
-                            <Download className="w-4 h-4" /> Descargar PDF
-                          </a>
-                        ) : (
-                          <button
-                            onClick={async () => {
-                              try {
-                                const docDni = (perfilEstudiante?.numero_documento || perfilEstudiante?.dni || '').trim();
-                                const sufijoDoc = docDni ? `_${docDni}` : '';
-                                const cod = certCipDb.codigo_verificacion || 'EDUMIN';
-                                await descargarCertificadoA4Pdf({
-                                  tipo: 'CIP',
-                                  estudiante: modeloCip?.estudiante_nombre || nombreEstudianteCompleto || 'ESTUDIANTE EDUMIN',
-                                  programa: certCipDb.programa_titulo || 'DIPLOMADO',
-                                  horas: certCipDb.horas_lectivas || '325 horas académicas',
-                                  fecha: certCipDb.fecha_emision,
-                                  codigo: cod,
-                                  dni: docDni,
-                                  orientacion: modeloCip?.orientacion || 'horizontal',
-                                  imagenFondoUrl: modeloCip?.imagenFondoUrl,
-                                  diseno: modeloCip?.disenoCoordenadas,
-                                  incluyeQr: modeloCip?.incluyeQr !== false
-                                }, `Certificado_CIP_${cod}${sufijoDoc}.pdf`);
-                              } catch (e) {
-                                console.error(e);
-                                alert('Error al descargar el certificado CIP.');
-                              }
-                            }}
-                            className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 rounded-xl transition-all shadow-sm flex items-center justify-center gap-2 text-xs cursor-pointer"
-                          >
-                            <Download className="w-4 h-4" /> Descargar PDF
-                          </button>
-                        )}
-                      </>
-                    ) : cipPendiente ? (
+                    <div className="flex items-center gap-2 pt-1">
+                      {cipEmitido ? (
+                        <>
+                          {!cipPdfUrl && modeloCip && (
+                            <button
+                              onClick={() => abrirVistaPrevia({
+                                titulo: certCipDb.programa_titulo || 'Certificación CIP',
+                                subtitulo: 'Colegio de Ingenieros del Perú (CIP)',
+                                fecha: certCipDb.fecha_emision || new Date().toISOString().split('T')[0],
+                                codigo: certCipDb.codigo_verificacion,
+                                horas: certCipDb.horas_lectivas,
+                                modelo_id: modeloCip.modelo_id,
+                                tipo: 'CIP'
+                              })}
+                              className={`px-3 py-2.5 rounded-xl text-xs font-bold transition-colors border cursor-pointer flex items-center justify-center ${
+                                esOscuro
+                                  ? 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700'
+                                  : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-300'
+                              }`}
+                              title="Vista previa"
+                            >
+                              <Eye className="w-4 h-4" />
+                            </button>
+                          )}
+                          {cipPdfUrl ? (
+                            <a
+                              href={cipPdfUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              download
+                              className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-3.5 py-2.5 rounded-xl text-xs transition-colors flex items-center justify-center gap-1.5 shadow-sm cursor-pointer"
+                            >
+                              <Download className="w-3.5 h-3.5" /> Descargar
+                            </a>
+                          ) : (
+                            <button
+                              onClick={async () => {
+                                try {
+                                  const docDni = (perfilEstudiante?.numero_documento || perfilEstudiante?.dni || '').trim();
+                                  const sufijoDoc = docDni ? `_${docDni}` : '';
+                                  const cod = certCipDb.codigo_verificacion || 'EDUMIN';
+                                  await descargarCertificadoA4Pdf({
+                                    tipo: 'CIP',
+                                    estudiante: nombreEstudianteCompleto || modeloCip?.estudiante_nombre || 'ESTUDIANTE EDUMIN',
+                                    programa: certCipDb.programa_titulo || 'DIPLOMADO',
+                                    horas: certCipDb.horas_lectivas || '325 horas académicas',
+                                    fecha: certCipDb.fecha_emision,
+                                    codigo: cod,
+                                    dni: docDni,
+                                    orientacion: modeloCip?.orientacion || 'horizontal',
+                                    imagenFondoUrl: modeloCip?.imagenFondoUrl,
+                                    diseno: modeloCip?.disenoCoordenadas,
+                                    incluyeQr: modeloCip?.incluyeQr !== false
+                                  }, `Certificado_CIP_${cod}${sufijoDoc}.pdf`);
+                                } catch (e) {
+                                  console.error(e);
+                                  alert('Error al descargar el certificado CIP.');
+                                }
+                              }}
+                              className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-3.5 py-2.5 rounded-xl text-xs transition-colors flex items-center justify-center gap-1.5 shadow-sm cursor-pointer"
+                            >
+                              <Download className="w-3.5 h-3.5" /> Descargar
+                            </button>
+                          )}
+                        </>
+                      ) : cipPendiente ? (
                       <button
                         disabled
                         className={`w-full font-bold py-2.5 rounded-xl border flex items-center justify-center gap-2 text-xs cursor-not-allowed ${
@@ -2037,47 +2152,36 @@ function CertificadosContent() {
                       >
                         <Clock className="w-4 h-4" /> Solicitud en revisión
                       </button>
+                    ) : !slot.incluidoCip ? (
+                      <a
+                        href={waCipUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 px-3.5 rounded-xl transition-all shadow-sm flex items-center justify-center gap-2 text-xs cursor-pointer"
+                      >
+                        <Share2 className="w-4 h-4" /> Adquirir certificación (WhatsApp)
+                      </a>
                     ) : (
                       <button
-                        onClick={() => abrirModal('CIP')}
-                        disabled={!tieneDiplomaGeneral}
+                        onClick={() => abrirModal('CIP', tituloDipSlot)}
+                        disabled={!dipSlotElegible}
                         className={`w-full font-bold py-2.5 rounded-xl transition-all flex items-center justify-center gap-2 text-xs ${
-                          tieneDiplomaGeneral 
-                            ? 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm cursor-pointer' 
+                          dipSlotElegible
+                            ? 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm cursor-pointer'
                             : `${esOscuro ? 'bg-slate-800 text-slate-500 border-slate-700' : 'bg-slate-100 text-slate-400 border-slate-200'} cursor-not-allowed border`
                         }`}
                       >
                         <ShieldCheck className="w-4 h-4" /> 
-                        {tieneDiplomaGeneral ? 'Solicitar Certificación CIP' : 'Disponible al completar diplomado'}
+                        {dipSlotElegible ? 'Solicitar Certificación CIP' : 'Disponible al completar diplomado'}
                       </button>
                     )}
+                    </div>
                   </div>
                 </div>
-                );
-              })()}
 
-              {/* Tarjeta MIAMI */}
-              {incluyeMiamiEstudiante && (() => {
-                const certMiamiDb = certificadosEmitidosDb.find((c: any) => String(c.tipo || '').toUpperCase() === 'MIAMI');
-                const miamiPendiente = Boolean(certMiamiDb && certMiamiDb.plantilla_snapshot?.estado_tramite === 'PENDIENTE');
-                const miamiEmitido = Boolean(certMiamiDb && certMiamiDb.plantilla_snapshot?.estado_tramite !== 'PENDIENTE');
-                const miamiPdfUrl = certMiamiDb?.plantilla_snapshot?.archivo_pdf_url || null;
-                const miamiModulosEn: string[] = Array.isArray(certMiamiDb?.plantilla_snapshot?.modulos_en)
-                  ? certMiamiDb.plantilla_snapshot.modulos_en
-                  : (certMiamiDb?.modulo_titulo ? [certMiamiDb.modulo_titulo] : []);
-                const modeloMiami = miamiEmitido
-                  ? resolverModeloParaCertificado({
-                      tipo: 'MIAMI',
-                      titulo: certMiamiDb.programa_titulo || diplomadosProgreso[0]?.titulo || 'DIPLOMADO',
-                      codigo: certMiamiDb.codigo_verificacion,
-                      horas: certMiamiDb.horas_lectivas,
-                      modelo_id: certMiamiDb.plantilla_snapshot?.modelo_id
-                    })
-                  : null;
-
-                return (
+                {/* Tarjeta MIAMI */}
                 <div className={`rounded-2xl overflow-hidden border flex flex-col justify-between transition-all ${
-                  (tieneDiplomaGeneral || miamiEmitido)
+                  (dipSlotElegible || miamiEmitido)
                     ? (esOscuro 
                         ? 'bg-slate-900/80 border-slate-800 hover:border-indigo-500/40' 
                         : 'bg-white border-slate-200 hover:border-indigo-300 shadow-sm')
@@ -2124,108 +2228,147 @@ function CertificadosContent() {
                     </div>
                   )}
 
-                  <div className="p-5 space-y-2.5">
-                    <div className="flex justify-between items-start">
+                  <div className="p-5 flex-1 flex flex-col justify-between gap-4">
+                    <div className="space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        {miamiEmitido ? (
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/60 shadow-2xs">
+                            <CheckCircle2 className="size-3 text-emerald-600 dark:text-emerald-400" /> Habilitado
+                          </span>
+                        ) : miamiPendiente ? (
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border border-amber-200/80 dark:border-amber-800/60">
+                            <Clock className="size-3" /> En trámite
+                          </span>
+                        ) : !slot.incluidoMiami ? (
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                            Adicional
+                          </span>
+                        ) : dipSlotElegible ? (
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800/60">
+                            Por solicitar
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-600 text-white shadow-xs">
+                            <Lock className="size-3" /> Bloqueado
+                          </span>
+                        )}
+                        {miamiEmitido && formatearNotaCertificado(certMiamiDb?.nota_final ?? dipSlot?.promedio) && (
+                          <span className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 font-bold px-2 py-0.5 rounded-lg text-[11px] tabular-nums shrink-0">
+                            Nota: {formatearNotaCertificado(certMiamiDb?.nota_final ?? dipSlot?.promedio)}
+                          </span>
+                        )}
+                      </div>
+                      <h3 className={`text-sm font-bold uppercase leading-snug text-balance line-clamp-2 min-h-[2.45rem] ${esOscuro ? 'text-white' : 'text-slate-900'}`}>
+                        San Ignacio University (Miami, FL)
+                      </h3>
+
                       {miamiEmitido ? (
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/60 shadow-2xs">
-                          <CheckCircle2 className="size-3 text-emerald-600 dark:text-emerald-400" /> Emitido
-                        </span>
-                      ) : miamiPendiente ? (
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border border-amber-200/80 dark:border-amber-800/60">
-                          <Clock className="size-3" /> En trámite
-                        </span>
-                      ) : tieneDiplomaGeneral ? (
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/60 shadow-2xs">
-                          <CheckCircle2 className="size-3 text-emerald-600 dark:text-emerald-400" /> Habilitado
-                        </span>
+                        <div className={`text-[11px] space-y-1 ${esOscuro ? 'text-slate-400' : 'text-slate-500'}`}>
+                          <p className="font-semibold text-slate-700 dark:text-slate-300 truncate">
+                            Diplomado: {limpiarTituloDiplomado(certMiamiDb.programa_titulo || tituloDipSlot)}
+                          </p>
+                          {obtenerMetadatosTarjeta({
+                            modelo: modeloMiami || undefined,
+                            horas: certMiamiDb.horas_lectivas || '325 horas académicas',
+                            fecha: certMiamiDb.fecha_emision || '',
+                            codigo: certMiamiDb.codigo_verificacion || '',
+                            esDiploma: true,
+                          }).map((fila) => (
+                            <p key={fila.label} className={fila.mono ? 'tabular-nums truncate' : 'truncate'}>
+                              {fila.label}: {fila.value}
+                            </p>
+                          ))}
+                        </div>
                       ) : (
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-600 text-white shadow-xs">
-                          <Lock className="size-3" /> Bloqueado
-                        </span>
+                        <>
+                          {dipSlot && (
+                            <p className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 truncate">
+                              Diplomado: {limpiarTituloDiplomado(tituloDipSlot)}
+                            </p>
+                          )}
+                          <p className={`text-xs leading-relaxed ${esOscuro ? 'text-slate-400' : 'text-slate-600'}`}>
+                            Certificación académica internacional expedida desde EE.UU. con validez global en tu programa de alta especialización.
+                          </p>
+
+                          {slot.incluidoMiami && !dipSlotElegible && !miamiPendiente && (
+                            <p className="text-[11px] text-amber-500 mt-2 font-medium flex items-center gap-1.5 bg-amber-500/10 p-2 rounded-xl border border-amber-500/20">
+                              <AlertTriangle className="size-3.5 shrink-0" />
+                              Requisito: completa y regulariza tu diplomado.
+                            </p>
+                          )}
+                        </>
                       )}
                     </div>
-                    <h3 className={`text-sm font-bold uppercase leading-snug text-balance line-clamp-2 min-h-[2.45rem] ${esOscuro ? 'text-white' : 'text-slate-900'}`}>
-                      San Ignacio University (Miami, FL)
-                    </h3>
-                    <p className={`text-xs leading-relaxed ${esOscuro ? 'text-slate-400' : 'text-slate-600'}`}>
-                      Certificación académica internacional expedida desde EE.UU. con validez global en tu programa de alta especialización.
-                    </p>
 
-                    {!tieneDiplomaGeneral && !miamiEmitido && !miamiPendiente && (
-                      <p className="text-[11px] text-amber-500 mt-2 font-medium flex items-center gap-1.5 bg-amber-500/10 p-2 rounded-xl border border-amber-500/20">
-                        <AlertTriangle className="size-3.5 shrink-0" />
-                        Requisito: obtén primero tu Diploma General.
-                      </p>
-                    )}
-                  </div>
-
-                  <div className="p-5 pt-0 flex items-center gap-2">
-                    {miamiEmitido ? (
-                      <>
-                        {!miamiPdfUrl && modeloMiami && (
-                          <button
-                            onClick={() => abrirVistaPrevia({
-                              titulo: certMiamiDb.programa_titulo || 'Certificación MIAMI',
-                              subtitulo: miamiModulosEn[0] || 'San Ignacio University (Miami, FL)',
-                              fecha: certMiamiDb.fecha_emision || new Date().toISOString().split('T')[0],
-                              codigo: certMiamiDb.codigo_verificacion,
-                              horas: certMiamiDb.horas_lectivas,
-                              modelo_id: modeloMiami.modelo_id,
-                              modulosEn: miamiModulosEn,
-                              tipo: 'MIAMI'
-                            })}
-                            className={`p-2.5 rounded-xl border transition cursor-pointer shrink-0 ${
-                              esOscuro ? 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700' : 'bg-slate-100 hover:bg-slate-200 text-slate-700 border-slate-200'
-                            }`}
-                            title="Vista previa (1.ª hoja)"
-                          >
-                            <Eye className="w-4 h-4" />
-                          </button>
-                        )}
-                        {miamiPdfUrl ? (
-                          <a
-                            href={miamiPdfUrl}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            download
-                            className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 rounded-xl transition-all shadow-sm flex items-center justify-center gap-2 text-xs cursor-pointer"
-                          >
-                            <Download className="w-4 h-4" /> Descargar PDF
-                          </a>
-                        ) : (
-                          <button
-                            onClick={async () => {
-                              try {
-                                const docDni = (perfilEstudiante?.numero_documento || perfilEstudiante?.dni || '').trim();
-                                const sufijoDoc = docDni ? `_${docDni}` : '';
-                                const cod = certMiamiDb.codigo_verificacion || 'EDUMIN';
-                                await descargarCertificadoA4Pdf({
-                                  tipo: 'MIAMI',
-                                  estudiante: modeloMiami?.estudiante_nombre || nombreEstudianteCompleto || 'ESTUDIANTE EDUMIN',
-                                  programa: certMiamiDb.programa_titulo || 'DIPLOMADO',
-                                  modulo: miamiModulosEn[0] || certMiamiDb.modulo_titulo || undefined,
-                                  modulosEn: miamiModulosEn,
-                                  horas: certMiamiDb.horas_lectivas || '108 horas académicas',
-                                  fecha: certMiamiDb.fecha_emision,
-                                  codigo: cod,
-                                  dni: docDni,
-                                  orientacion: modeloMiami?.orientacion || 'horizontal',
-                                  imagenFondoUrl: modeloMiami?.imagenFondoUrl,
-                                  diseno: modeloMiami?.disenoCoordenadas,
-                                  incluyeQr: modeloMiami?.incluyeQr !== false
-                                }, `Certificado_MIAMI_${cod}${sufijoDoc}.pdf`);
-                              } catch (e) {
-                                console.error(e);
-                                alert('Error al descargar el certificado MIAMI.');
-                              }
-                            }}
-                            className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 rounded-xl transition-all shadow-sm flex items-center justify-center gap-2 text-xs cursor-pointer"
-                          >
-                            <Download className="w-4 h-4" /> Descargar PDF (3 hojas)
-                          </button>
-                        )}
-                      </>
-                    ) : miamiPendiente ? (
+                    <div className="flex items-center gap-2 pt-1">
+                      {miamiEmitido ? (
+                        <>
+                          {!miamiPdfUrl && modeloMiami && (
+                            <button
+                              onClick={() => abrirVistaPrevia({
+                                titulo: certMiamiDb.programa_titulo || 'Certificación MIAMI',
+                                subtitulo: miamiModulosEn[0] || 'San Ignacio University (Miami, FL)',
+                                fecha: certMiamiDb.fecha_emision || new Date().toISOString().split('T')[0],
+                                codigo: certMiamiDb.codigo_verificacion,
+                                horas: certMiamiDb.horas_lectivas,
+                                modelo_id: modeloMiami.modelo_id,
+                                modulosEn: miamiModulosEn,
+                                tipo: 'MIAMI'
+                              })}
+                              className={`px-3 py-2.5 rounded-xl text-xs font-bold transition-colors border cursor-pointer flex items-center justify-center ${
+                                esOscuro
+                                  ? 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700'
+                                  : 'bg-white hover:bg-slate-100 text-slate-700 border-slate-300'
+                              }`}
+                              title="Vista previa"
+                            >
+                              <Eye className="w-4 h-4" />
+                            </button>
+                          )}
+                          {miamiPdfUrl ? (
+                            <a
+                              href={miamiPdfUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              download
+                              className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-3.5 py-2.5 rounded-xl text-xs transition-colors flex items-center justify-center gap-1.5 shadow-sm cursor-pointer"
+                            >
+                              <Download className="w-3.5 h-3.5" /> Descargar
+                            </a>
+                          ) : (
+                            <button
+                              onClick={async () => {
+                                try {
+                                  const docDni = (perfilEstudiante?.numero_documento || perfilEstudiante?.dni || '').trim();
+                                  const sufijoDoc = docDni ? `_${docDni}` : '';
+                                  const cod = certMiamiDb.codigo_verificacion || 'EDUMIN';
+                                  await descargarCertificadoA4Pdf({
+                                    tipo: 'MIAMI',
+                                    estudiante: nombreEstudianteCompleto || modeloMiami?.estudiante_nombre || 'ESTUDIANTE EDUMIN',
+                                    programa: certMiamiDb.programa_titulo || 'DIPLOMADO',
+                                    modulo: miamiModulosEn[0] || certMiamiDb.modulo_titulo || undefined,
+                                    modulosEn: miamiModulosEn,
+                                    horas: certMiamiDb.horas_lectivas || '325 horas académicas',
+                                    fecha: certMiamiDb.fecha_emision,
+                                    codigo: cod,
+                                    dni: docDni,
+                                    orientacion: modeloMiami?.orientacion || 'horizontal',
+                                    imagenFondoUrl: modeloMiami?.imagenFondoUrl,
+                                    diseno: modeloMiami?.disenoCoordenadas,
+                                    incluyeQr: modeloMiami?.incluyeQr !== false
+                                  }, `Certificado_MIAMI_${cod}${sufijoDoc}.pdf`);
+                                } catch (e) {
+                                  console.error(e);
+                                  alert('Error al descargar el certificado MIAMI.');
+                                }
+                              }}
+                              className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-3.5 py-2.5 rounded-xl text-xs transition-colors flex items-center justify-center gap-1.5 shadow-sm cursor-pointer"
+                            >
+                              <Download className="w-3.5 h-3.5" /> Descargar
+                            </button>
+                          )}
+                        </>
+                      ) : miamiPendiente ? (
                       <button
                         disabled
                         className={`w-full font-bold py-2.5 rounded-xl border flex items-center justify-center gap-2 text-xs cursor-not-allowed ${
@@ -2234,9 +2377,18 @@ function CertificadosContent() {
                       >
                         <Clock className="w-4 h-4" /> Solicitud en revisión
                       </button>
-                    ) : tieneDiplomaGeneral ? (
+                    ) : !slot.incluidoMiami ? (
+                      <a
+                        href={waMiamiUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 px-3.5 rounded-xl transition-all shadow-sm flex items-center justify-center gap-2 text-xs cursor-pointer"
+                      >
+                        <Share2 className="w-4 h-4" /> Adquirir certificación (WhatsApp)
+                      </a>
+                    ) : dipSlotElegible ? (
                       <button
-                        onClick={() => abrirModal('MIAMI')}
+                        onClick={() => abrirModal('MIAMI', tituloDipSlot)}
                         className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 rounded-xl transition-all shadow-sm flex items-center justify-center gap-2 text-xs cursor-pointer"
                       >
                         <Globe className="w-4 h-4" /> Solicitar Certificación MIAMI
@@ -2251,33 +2403,41 @@ function CertificadosContent() {
                         <Globe className="w-4 h-4" /> Disponible al completar diplomado
                       </button>
                     )}
+                    </div>
                   </div>
                 </div>
+                </Fragment>
                 );
-              })()}
+              })}
 
-              {/* Tarjeta Dreambuilder (Incluido según tipo de paquete del alumno) */}
-              {incluyeDreambuilderEstudiante && (
-                <div className={`rounded-2xl overflow-hidden border flex flex-col justify-between transition-all ${
-                  esOscuro 
-                    ? 'bg-slate-900/80 border-slate-800 hover:border-indigo-500/40' 
-                    : 'bg-white border-slate-200 hover:border-indigo-300 shadow-sm'
-                }`}>
-                  <div className="p-5 space-y-2.5">
-                    <div className="flex justify-between items-start">
+              {/* Tarjeta Dreambuilder (habilitada si algún paquete la incluye; si no, botón WhatsApp para adquirir) */}
+              <div className={`rounded-2xl overflow-hidden border flex flex-col justify-between transition-all ${
+                esOscuro 
+                  ? 'bg-slate-900/80 border-slate-800 hover:border-indigo-500/40' 
+                  : 'bg-white border-slate-200 hover:border-indigo-300 shadow-sm'
+              }`}>
+                <div className="p-5 space-y-2.5">
+                  <div className="flex justify-between items-start">
+                    {incluyeDreambuilderEstudiante ? (
                       <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/60 shadow-2xs">
                         <CheckCircle2 className="size-3 text-emerald-600 dark:text-emerald-400" /> Habilitado
                       </span>
-                    </div>
-                    <h3 className={`text-sm font-bold uppercase leading-snug text-balance line-clamp-2 min-h-[2.45rem] ${esOscuro ? 'text-white' : 'text-slate-900'}`}>
-                      Programa Dreambuilder (Thunderbird School)
-                    </h3>
-                    <p className={`text-xs leading-relaxed ${esOscuro ? 'text-slate-400' : 'text-slate-600'}`}>
-                      Acreditación en gestión empresarial y emprendimiento internacional respaldada por la Universidad de Arizona y Freeport-McMoRan.
-                    </p>
+                    ) : (
+                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                        Adicional
+                      </span>
+                    )}
                   </div>
+                  <h3 className={`text-sm font-bold uppercase leading-snug text-balance line-clamp-2 min-h-[2.45rem] ${esOscuro ? 'text-white' : 'text-slate-900'}`}>
+                    Programa Dreambuilder (Thunderbird School)
+                  </h3>
+                  <p className={`text-xs leading-relaxed ${esOscuro ? 'text-slate-400' : 'text-slate-600'}`}>
+                    Acreditación en gestión empresarial y emprendimiento internacional respaldada por la Universidad de Arizona y Freeport-McMoRan.
+                  </p>
+                </div>
 
-                  <div className="p-5 pt-0">
+                <div className="p-5 pt-0">
+                  {incluyeDreambuilderEstudiante ? (
                     <a
                       href={dreambuilderUrl}
                       target="_blank"
@@ -2286,9 +2446,18 @@ function CertificadosContent() {
                     >
                       <Rocket className="w-4 h-4" /> Ingresar al portal y certificarme
                     </a>
-                  </div>
+                  ) : (
+                    <a
+                      href="https://wa.me/51980694497?text=Hola%2C%20deseo%20informaci%C3%B3n%20de%20costos%20para%20adquirir%20la%20certificaci%C3%B3n%20del%20Programa%20Dreambuilder."
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 px-3.5 rounded-xl transition-all shadow-sm flex items-center justify-center gap-2 text-xs cursor-pointer"
+                    >
+                      <Share2 className="w-4 h-4" /> Adquirir certificación (WhatsApp)
+                    </a>
+                  )}
                 </div>
-              )}
+              </div>
 
             </div>
             )}
@@ -2369,31 +2538,65 @@ function CertificadosContent() {
                 </div>
 
                 {/* CERTIFICADO A4 COMPLETO (SIN RECORTE NI SOLAPAMIENTO EN HORIZONTAL NI EN VERTICAL) */}
-                <div className="w-full flex items-center justify-center p-3 sm:p-4 shrink">
-                  <div
-                    className="mx-auto flex items-center justify-center"
-                    style={{
-                      width: esVerticalModal
-                        ? 'min(86vw, calc((76vh - 110px) * 210 / 297), 460px)'
-                        : 'min(86vw, calc((76vh - 110px) * 297 / 210), 780px)',
-                      aspectRatio: esVerticalModal ? '210 / 297' : '297 / 210'
-                    }}
-                  >
-                    <AvanzaCertificateRenderer
-                      tipo={modalVistaPrevia.tipo === 'Diplomado' ? 'DIPLOMA' : (modalVistaPrevia.tipo === 'Modular' ? 'MODULAR' : (modalVistaPrevia.tipo === 'CIP' ? 'CIP' : (modalVistaPrevia.tipo === 'MIAMI' ? 'MIAMI' : (modalVistaPrevia.tipo === 'Taller' ? 'TALLER' : 'CURSO'))))}
-                      orientacion={orientacionFinal}
-                      estudiante={nombreEstudianteCompleto || modeloActivo?.estudiante_nombre || 'ESTUDIANTE EDUMIN'}
-                      programa={modalVistaPrevia.tipo === 'Modular' ? (modalVistaPrevia.subtitulo || modalVistaPrevia.titulo) : (modeloActivo?.programa_titulo || modalVistaPrevia.titulo)}
-                      modulo={modalVistaPrevia.tipo === 'Modular' ? modalVistaPrevia.titulo : (modalVistaPrevia.tipo === 'MIAMI' ? (modalVistaPrevia.modulosEn?.[0] || modalVistaPrevia.subtitulo) : undefined)}
-                      horas={modalVistaPrevia.horas || (modalVistaPrevia.tipo === 'Diplomado' ? '325 horas académicas y 13 créditos académicos' : (modalVistaPrevia.tipo === 'Modular' ? '108 horas académicas' : '24 horas académicas'))}
-                      fecha={modalVistaPrevia.fecha}
-                      codigo={modalVistaPrevia.codigo}
-                      imagenFondoUrl={modeloActivo?.imagenFondoUrl}
-                      diseno={modeloActivo?.disenoCoordenadas}
-                      incluyeQr={modeloActivo?.incluyeQr !== false}
-                      className="!shadow-xl !rounded-lg"
-                    />
-                  </div>
+                <div className="w-full flex flex-col items-center p-3 sm:p-4 shrink max-h-[70vh] overflow-y-auto space-y-5">
+                  {modalVistaPrevia.tipo === 'MIAMI' && Array.isArray(modalVistaPrevia.modulosEn) && modalVistaPrevia.modulosEn.length > 0 ? (
+                    modalVistaPrevia.modulosEn.slice(0, 3).map((modEn: string, idxHoja: number) => (
+                      <div key={idxHoja} className="w-full flex flex-col items-center gap-2">
+                        <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${esOscuro ? 'bg-slate-800 text-slate-300' : 'bg-slate-100 text-slate-600'}`}>
+                          Hoja {idxHoja + 1} de {Math.min(3, modalVistaPrevia.modulosEn!.length)}
+                        </span>
+                        <div
+                          className="mx-auto flex items-center justify-center"
+                          style={{
+                            width: esVerticalModal
+                              ? 'min(86vw, calc((76vh - 110px) * 210 / 297), 460px)'
+                              : 'min(86vw, calc((76vh - 110px) * 297 / 210), 780px)',
+                            aspectRatio: esVerticalModal ? '210 / 297' : '297 / 210'
+                          }}
+                        >
+                          <AvanzaCertificateRenderer
+                            tipo="MIAMI"
+                            orientacion={orientacionFinal}
+                            estudiante={nombreEstudianteCompleto || modeloActivo?.estudiante_nombre || 'ESTUDIANTE EDUMIN'}
+                            programa={modeloActivo?.programa_titulo || modalVistaPrevia.titulo}
+                            modulo={modEn}
+                            horas={modalVistaPrevia.horas || '325 horas académicas'}
+                            fecha={modalVistaPrevia.fecha}
+                            codigo={modalVistaPrevia.codigo}
+                            imagenFondoUrl={modeloActivo?.imagenFondoUrl}
+                            diseno={modeloActivo?.disenoCoordenadas}
+                            incluyeQr={modeloActivo?.incluyeQr !== false}
+                            className="!shadow-xl !rounded-lg"
+                          />
+                        </div>
+                      </div>
+                    ))
+                  ) : (
+                    <div
+                      className="mx-auto flex items-center justify-center"
+                      style={{
+                        width: esVerticalModal
+                          ? 'min(86vw, calc((76vh - 110px) * 210 / 297), 460px)'
+                          : 'min(86vw, calc((76vh - 110px) * 297 / 210), 780px)',
+                        aspectRatio: esVerticalModal ? '210 / 297' : '297 / 210'
+                      }}
+                    >
+                      <AvanzaCertificateRenderer
+                        tipo={modalVistaPrevia.tipo === 'Diplomado' ? 'DIPLOMA' : (modalVistaPrevia.tipo === 'Modular' ? 'MODULAR' : (modalVistaPrevia.tipo === 'CIP' ? 'CIP' : (modalVistaPrevia.tipo === 'MIAMI' ? 'MIAMI' : (modalVistaPrevia.tipo === 'Taller' ? 'TALLER' : 'CURSO'))))}
+                        orientacion={orientacionFinal}
+                        estudiante={nombreEstudianteCompleto || modeloActivo?.estudiante_nombre || 'ESTUDIANTE EDUMIN'}
+                        programa={modalVistaPrevia.tipo === 'Modular' ? (modalVistaPrevia.subtitulo || modalVistaPrevia.titulo) : (modeloActivo?.programa_titulo || modalVistaPrevia.titulo)}
+                        modulo={modalVistaPrevia.tipo === 'Modular' ? modalVistaPrevia.titulo : (modalVistaPrevia.tipo === 'MIAMI' ? (modalVistaPrevia.modulosEn?.[0] || modalVistaPrevia.subtitulo) : undefined)}
+                        horas={modalVistaPrevia.horas || (modalVistaPrevia.tipo === 'Diplomado' ? '325 horas académicas' : (modalVistaPrevia.tipo === 'Modular' ? '108 horas académicas' : '24 horas académicas'))}
+                        fecha={modalVistaPrevia.fecha}
+                        codigo={modalVistaPrevia.codigo}
+                        imagenFondoUrl={modeloActivo?.imagenFondoUrl}
+                        diseno={modeloActivo?.disenoCoordenadas}
+                        incluyeQr={modeloActivo?.incluyeQr !== false}
+                        className="!shadow-xl !rounded-lg"
+                      />
+                    </div>
+                  )}
                 </div>
 
                 {/* BARRA INFERIOR: Única fila compartida con acciones secundarias (Añadir a LinkedIn + Copiar enlace) */}
@@ -2449,10 +2652,18 @@ function CertificadosContent() {
                   <div className="mx-auto size-16 bg-emerald-500/10 text-emerald-400 rounded-full flex items-center justify-center mb-4 border border-emerald-500/20">
                     <CheckCircle2 className="size-8" />
                   </div>
-                  <h3 className={`text-2xl font-bold mb-2 ${esOscuro ? 'text-white' : 'text-slate-900'}`}>Solicitud de {tipoCertificacion} Enviada</h3>
+                  <h3 className={`text-2xl font-bold mb-2 ${esOscuro ? 'text-white' : 'text-slate-900'}`}>Solicitud de {tipoCertificacion} enviada</h3>
                   <p className={`text-sm ${esOscuro ? 'text-slate-400' : 'text-slate-500'}`}>Tus datos de verificación han sido ingresados al sistema para su trámite institucional.</p>
                 </div>
-              ) : (
+              ) : (() => {
+                const tieneSolicitudRectificacionPendiente = perfilEstudiante?.solicitud_rectificacion?.estado === 'Pendiente';
+                const tipoDocRaw = String(perfilEstudiante?.tipo_documento || 'DNI').toUpperCase();
+                const tipoDocLabel = tipoDocRaw === 'CE' ? 'Carné de extranjería' : (tipoDocRaw === 'PASAPORTE' ? 'Pasaporte' : tipoDocRaw);
+                const numDocVal = perfilEstudiante?.numero_documento || perfilEstudiante?.dni || '';
+                const docIdentidadTexto = numDocVal ? `${tipoDocLabel} - ${numDocVal}` : 'No registrado';
+                const boxClass = `w-full border rounded-xl px-4 py-2.5 text-sm font-medium cursor-default select-text min-h-[42px] flex items-center ${esOscuro ? 'bg-slate-950 border-slate-800 text-slate-300' : 'bg-slate-100 border-slate-200 text-slate-700'}`;
+
+                return (
                 <>
                   <div className="flex items-start gap-3.5 mb-4 pr-6">
                     <div className="size-11 rounded-2xl bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20 grid place-items-center shrink-0">
@@ -2468,62 +2679,72 @@ function CertificadosContent() {
                     </div>
                   </div>
 
+                  {tieneSolicitudRectificacionPendiente && (
+                    <div className={`rounded-2xl p-3.5 mb-4 border text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 ${esOscuro ? 'bg-amber-950/40 border-amber-800/60 text-amber-200' : 'bg-amber-50 border-amber-200 text-amber-900'}`}>
+                      <div className="flex items-start gap-2.5">
+                        <AlertTriangle className="size-4 text-amber-500 shrink-0 mt-0.5" />
+                        <span>
+                          Tienes una <strong>solicitud de rectificación de datos pendiente</strong>. Espera a que administración la apruebe o rechace antes de solicitar tu certificado {tipoCertificacion}.
+                        </span>
+                      </div>
+                      <Link
+                        href="/dashboard/perfil"
+                        className="font-bold underline underline-offset-2 text-amber-700 dark:text-amber-300 hover:opacity-80 whitespace-nowrap shrink-0"
+                      >
+                        Ver en Mi perfil
+                      </Link>
+                    </div>
+                  )}
+
                   <form onSubmit={enviarSolicitud} className="space-y-4 mt-4">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                       <div>
                         <label className={`block text-xs font-bold mb-1 ${esOscuro ? 'text-slate-300' : 'text-slate-700'}`}>Nombres</label>
-                        <input 
-                          type="text" 
-                          readOnly 
-                          tabIndex={-1}
-                          value={perfilEstudiante?.nombres || ''} 
-                          className={`w-full border rounded-xl px-4 py-2.5 text-sm cursor-default focus:outline-none select-text ${esOscuro ? 'bg-slate-950 border-slate-800 text-slate-300' : 'bg-slate-100 border-slate-200 text-slate-700'}`}
-                        />
+                        <div className={boxClass}>
+                          <span className="truncate">{perfilEstudiante?.nombres || 'No registrado'}</span>
+                        </div>
                       </div>
                       <div>
                         <label className={`block text-xs font-bold mb-1 ${esOscuro ? 'text-slate-300' : 'text-slate-700'}`}>Apellidos</label>
-                        <input 
-                          type="text" 
-                          readOnly 
-                          tabIndex={-1}
-                          value={perfilEstudiante?.apellidos || ''} 
-                          className={`w-full border rounded-xl px-4 py-2.5 text-sm cursor-default focus:outline-none select-text ${esOscuro ? 'bg-slate-950 border-slate-800 text-slate-300' : 'bg-slate-100 border-slate-200 text-slate-700'}`}
-                        />
+                        <div className={boxClass}>
+                          <span className="truncate">{perfilEstudiante?.apellidos || 'No registrado'}</span>
+                        </div>
                       </div>
                     </div>
 
-                    <div className={`rounded-xl px-3.5 py-2.5 border text-xs flex flex-wrap items-center justify-between gap-2 ${esOscuro ? 'bg-indigo-950/30 border-indigo-800/50 text-indigo-200' : 'bg-indigo-50/70 border-indigo-200/70 text-indigo-900'}`}>
-                      <span>¿Alguno de tus nombres o apellidos es incorrecto?</span>
-                      <Link
-                        href="/dashboard/perfil"
-                        className="font-bold underline underline-offset-2 text-indigo-600 dark:text-indigo-400 hover:text-indigo-500 whitespace-nowrap"
-                      >
-                        Solicitar rectificación en Mi perfil
-                      </Link>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      <div>
+                        <label className={`block text-xs font-bold mb-1 ${esOscuro ? 'text-slate-300' : 'text-slate-700'}`}>Documento de identidad</label>
+                        <div className={boxClass}>
+                          <span className="truncate">{docIdentidadTexto}</span>
+                        </div>
+                      </div>
+                      <div>
+                        <label className={`block text-xs font-bold mb-1 ${esOscuro ? 'text-slate-300' : 'text-slate-700'}`}>Número de celular</label>
+                        <div className={boxClass}>
+                          <span className="truncate">{perfilEstudiante?.telefono || 'No registrado'}</span>
+                        </div>
+                      </div>
                     </div>
 
-                    <div className="grid grid-cols-2 gap-3">
-                      <div>
-                        <label className={`block text-xs font-bold mb-1 ${esOscuro ? 'text-slate-300' : 'text-slate-700'}`}>Teléfono</label>
-                        <input 
-                          type="text" 
-                          readOnly 
-                          tabIndex={-1}
-                          value={perfilEstudiante?.telefono || 'No registrado'} 
-                          className={`w-full border rounded-xl px-4 py-2.5 text-sm cursor-default focus:outline-none select-text ${esOscuro ? 'bg-slate-950 border-slate-800 text-slate-300' : 'bg-slate-100 border-slate-200 text-slate-700'}`}
-                        />
-                      </div>
-                      <div>
-                        <label className={`block text-xs font-bold mb-1 ${esOscuro ? 'text-slate-300' : 'text-slate-700'}`}>Correo electrónico</label>
-                        <input 
-                          type="text" 
-                          readOnly 
-                          tabIndex={-1}
-                          value={perfilEstudiante?.email || 'estudiante@edumin.pe'} 
-                          className={`w-full border rounded-xl px-4 py-2.5 text-sm cursor-default focus:outline-none select-text ${esOscuro ? 'bg-slate-950 border-slate-800 text-slate-300' : 'bg-slate-100 border-slate-200 text-slate-700'}`}
-                        />
+                    <div>
+                      <label className={`block text-xs font-bold mb-1 ${esOscuro ? 'text-slate-300' : 'text-slate-700'}`}>Correo electrónico</label>
+                      <div className={boxClass}>
+                        <span className="truncate">{perfilEstudiante?.email || 'No registrado'}</span>
                       </div>
                     </div>
+
+                    {!tieneSolicitudRectificacionPendiente && (
+                      <div className={`rounded-xl px-3.5 py-2.5 border text-xs flex flex-wrap items-center justify-between gap-2 ${esOscuro ? 'bg-indigo-950/30 border-indigo-800/50 text-indigo-200' : 'bg-indigo-50/70 border-indigo-200/70 text-indigo-900'}`}>
+                        <span>¿Alguno de tus datos es incorrecto?</span>
+                        <Link
+                          href="/dashboard/perfil"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs transition shadow-sm whitespace-nowrap"
+                        >
+                          Solicitar rectificación en Mi perfil
+                        </Link>
+                      </div>
+                    )}
 
                     <div>
                       <label className={`block text-xs font-bold mb-1 ${esOscuro ? 'text-slate-300' : 'text-slate-700'}`}>Diplomado aplicado</label>
@@ -2531,28 +2752,26 @@ function CertificadosContent() {
                         <select
                           value={diplomadoSeleccionado}
                           onChange={(e) => setDiplomadoSeleccionado(e.target.value)}
-                          className={`w-full border rounded-xl px-4 py-2.5 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-600 ${esOscuro ? 'bg-slate-950 border-slate-800 text-white' : 'bg-slate-50 border-slate-200 text-slate-800'}`}
+                          disabled={tieneSolicitudRectificacionPendiente}
+                          className={`w-full border rounded-xl px-4 py-2.5 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-600 disabled:opacity-60 ${esOscuro ? 'bg-slate-950 border-slate-800 text-white' : 'bg-slate-50 border-slate-200 text-slate-800'}`}
                         >
                           {diplomadosProgreso.map((dip: any) => (
                             <option key={dip.id} value={dip.titulo}>{dip.titulo}</option>
                           ))}
                         </select>
                       ) : (
-                        <input 
-                          type="text" 
-                          readOnly 
-                          tabIndex={-1}
-                          value={diplomadosProgreso[0]?.titulo || 'GEOMETALURGIA'} 
-                          className={`w-full border rounded-xl px-4 py-2.5 text-sm cursor-default focus:outline-none select-text ${esOscuro ? 'bg-slate-950 border-slate-800 text-slate-300' : 'bg-slate-100 border-slate-200 text-slate-700'}`}
-                        />
+                        <div className={boxClass}>
+                          <span className="truncate">{diplomadosProgreso[0]?.titulo || 'GEOMETALURGIA'}</span>
+                        </div>
                       )}
                     </div>
 
                     <div className="pt-2">
-                      <label className="flex items-start gap-3 cursor-pointer">
+                      <label className={`flex items-start gap-3 ${tieneSolicitudRectificacionPendiente ? 'cursor-not-allowed opacity-60' : 'cursor-pointer'}`}>
                         <input 
                           type="checkbox" 
                           required
+                          disabled={tieneSolicitudRectificacionPendiente}
                           checked={terminosAceptados}
                           onChange={(e) => setTerminosAceptados(e.target.checked)}
                           className="mt-1 w-4 h-4 text-indigo-600 rounded border-slate-300 focus:ring-indigo-500"
@@ -2565,14 +2784,15 @@ function CertificadosContent() {
 
                     <button 
                       type="submit"
-                      disabled={!terminosAceptados}
-                      className="w-full bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white font-bold py-3 rounded-xl transition-all shadow-md mt-2 text-sm cursor-pointer"
+                      disabled={!terminosAceptados || tieneSolicitudRectificacionPendiente}
+                      className="w-full bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 disabled:cursor-not-allowed text-white font-bold py-3 rounded-xl transition-all shadow-md mt-2 text-sm cursor-pointer"
                     >
-                      Enviar Solicitud a Secretaría
+                      Enviar solicitud a secretaría
                     </button>
                   </form>
                 </>
-              )}
+                );
+              })()}
             </div>
           </div>
         )}
