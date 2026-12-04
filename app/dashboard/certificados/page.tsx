@@ -24,11 +24,14 @@ import {
   ChevronUp,
   ArrowRight,
   Rocket,
-  Clock
+  Clock,
+  Send,
+  FileSearch
 } from 'lucide-react';
 import { useTheme } from '@/context/theme-context';
 import { StudentPageHeader } from '@/components/dashboard/StudentPageHeader';
 import { DashboardLoader } from '@/components/dashboard/dashboard-loader';
+import { TarjetaBloqueoOverlay } from '@/components/dashboard/TarjetaBloqueoOverlay';
 import { parseDiplomadosFromProfile, parseCursosFromProfile, esCursoTaller } from '@/lib/utils/profileParser';
 import { evaluarReglasCertificados, parseFechaCertificadoMs } from '@/lib/utils/credits';
 import { getClientCachedData, fetchWithClientCache } from '@/lib/utils/clientCache';
@@ -209,6 +212,10 @@ function CertificadoMiniatura({
   diseno,
   incluyeQr = true,
   bloqueadoPorCuota = false,
+  difuminado = false,
+  overlayVisible = false,
+  overlayMensaje,
+  onOverlayAutoHide,
   onPreview,
   esOscuro = true,
 }: {
@@ -224,31 +231,32 @@ function CertificadoMiniatura({
   diseno?: React.ComponentProps<typeof AvanzaCertificateRenderer>['diseno'];
   incluyeQr?: boolean;
   bloqueadoPorCuota?: boolean;
+  difuminado?: boolean;
+  overlayVisible?: boolean;
+  overlayMensaje?: string;
+  onOverlayAutoHide?: () => void;
   onPreview?: () => void;
   esOscuro?: boolean;
 }) {
   const esVertical = orientacion === 'vertical';
   const tituloAccesible = modulo || programa;
+  const aplicarBlur = bloqueadoPorCuota || difuminado;
 
   const contenido = (
     <div
       className={`relative w-full h-48 sm:h-52 border-b flex items-center justify-center p-3 overflow-hidden transition-colors ${
-        bloqueadoPorCuota
-          ? esOscuro
-            ? 'bg-purple-950/20 border-purple-500/20'
-            : 'bg-purple-50/70 border-purple-200/80'
-          : esOscuro
-            ? 'bg-slate-950/75 border-slate-800/90'
-            : 'bg-slate-100/85 border-slate-200/80'
+        esOscuro
+          ? 'bg-slate-950/75 border-slate-800/90'
+          : 'bg-slate-100/85 border-slate-200/80'
       }`}
     >
-      {/* Hoja A4 completa centrada sobre el fondo superior de la tarjeta */}
+      {/* Hoja A4 completa centrada sobre el fondo superior neutro de la tarjeta */}
       <div
         className={`pointer-events-none select-none h-full flex items-center justify-center ${
           esVertical ? 'aspect-[210/297]' : 'aspect-[297/210] max-w-full'
         } ${
-          bloqueadoPorCuota
-            ? 'blur-[2.5px] opacity-70 scale-[0.98]'
+          aplicarBlur
+            ? 'blur-[3px] opacity-65 scale-[0.98]'
             : ''
         }`}
       >
@@ -260,27 +268,26 @@ function CertificadoMiniatura({
           modulo={modulo}
           horas={horas}
           fecha={fecha}
-          codigo={bloqueadoPorCuota ? 'EDUMIN-BLOQUEADO' : codigo}
+          codigo={aplicarBlur ? 'EDUMIN-BLOQUEADO' : codigo}
           imagenFondoUrl={imagenFondoUrl}
           diseno={diseno}
-          incluyeQr={bloqueadoPorCuota ? false : incluyeQr}
+          incluyeQr={aplicarBlur ? false : incluyeQr}
           className="!shadow-md !border-slate-200/70 !rounded-md"
         />
       </div>
 
-      {/* Overlay si falta cuota */}
-      {bloqueadoPorCuota && (
-        <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-[11px] font-bold bg-purple-600/95 text-white shadow-lg border border-purple-300/30 backdrop-blur-xs">
-            <Lock className="size-3 shrink-0" />
-            Desbloquea con tu cuota
-          </span>
-        </div>
+      {overlayMensaje && (
+        <TarjetaBloqueoOverlay
+          visible={overlayVisible}
+          mensaje={overlayMensaje}
+          onAutoHide={onOverlayAutoHide}
+          centradoExacto={true}
+        />
       )}
     </div>
   );
 
-  if (onPreview && !bloqueadoPorCuota) {
+  if (onPreview && !aplicarBlur) {
     return (
       <button
         type="button"
@@ -339,6 +346,7 @@ function CertificadosContent() {
   const [modelosCertificados, setModelosCertificados] = useState<any[]>([]);
   const [certificadosEmitidosDb, setCertificadosEmitidosDb] = useState<any[]>([]);
   const [paquetesConfig, setPaquetesConfig] = useState<Record<string, any>>({});
+  const [tarjetaOverlayId, setTarjetaOverlayId] = useState<string | null>(null);
 
   useEffect(() => {
     function procesarCertificadosPayload(data: any, modData: any, paqData: any, certData?: any) {
@@ -448,6 +456,8 @@ function CertificadosContent() {
   const [tipoCertificacion, setTipoCertificacion] = useState<'CIP' | 'MIAMI'>('CIP');
   const [terminosAceptados, setTerminosAceptados] = useState(false);
   const [solicitudEnviada, setSolicitudEnviada] = useState(false);
+  const [modalOpcionesDiplomado, setModalOpcionesDiplomado] = useState<any[]>([]);
+  const [modalEsRenovable, setModalEsRenovable] = useState(false);
 
   // Estados de Vista Previa de Certificado
   const [modalVistaPrevia, setModalVistaPrevia] = useState<{
@@ -1013,6 +1023,8 @@ function CertificadosContent() {
   const tieneDiplomaGeneral = diplomadosProgreso.some(d => d.completado);
 
   // Acumulación de beneficios adicionales por cada crédito / paquete del estudiante
+  // - Paquete normal: 1 slot por crédito/diplomado, amarrado estrictamente a su paquete.
+  // - Paquete con diplomados renovables (ej. ILIMITADO): 1 único beneficio CIP + 1 único beneficio Miami para elegir entre los diplomados aprobados de ese paquete.
   const slotsCertificadosAdicionales = useMemo(() => {
     if (!tieneActividadAcademica) return [];
     const creditos = (pagosEstudiante || []).filter((p: any) => p && !p.is_cargo_extra);
@@ -1023,25 +1035,65 @@ function CertificadosContent() {
         : null;
       const credFallback = credPorProg || (typeof idx === 'number' ? creditos[idx] : null);
       const codPkg = String(credFallback?.paquete || paqueteUsuario || '').toUpperCase().trim();
-      return (codPkg && paquetesConfig[codPkg]) ? paquetesConfig[codPkg] : configPaqueteEstudiante;
+      const pkgCfg = (codPkg && paquetesConfig[codPkg]) ? paquetesConfig[codPkg] : configPaqueteEstudiante;
+      return { cred: credFallback, codPkg, pkgCfg };
     };
 
     if (diplomadosProgreso.length > 0) {
-      return diplomadosProgreso.map((dip: any, idx: number) => {
-        const pkgCfg = resolverPaqueteParaDiplomado(dip.titulo, idx);
-        return {
-          dip,
-          pkgCfg,
-          incluidoCip: Boolean(pkgCfg?.certCip),
-          incluidoMiami: Boolean(pkgCfg?.certInternacional),
-          incluidoDreambuilder: Boolean(pkgCfg?.dreambuilder),
-        };
+      const slots: any[] = [];
+      const renovablesPorCredito = new Map<string, any>();
+
+      diplomadosProgreso.forEach((dip: any, idx: number) => {
+        const { cred, codPkg, pkgCfg } = resolverPaqueteParaDiplomado(dip.titulo, idx);
+        const esRenovable = Boolean(pkgCfg?.diplomadosRenovables) || codPkg === 'ILIMITADO';
+
+        if (esRenovable) {
+          const grupoKey = String(cred?.id || `renovable-${codPkg || 'DEFAULT'}`);
+          if (renovablesPorCredito.has(grupoKey)) {
+            const existente = renovablesPorCredito.get(grupoKey);
+            existente.diplomadosDelSlot.push(dip);
+            if (!existente.dip?.completado && dip.completado) {
+              existente.dip = dip;
+            }
+          } else {
+            const nuevoSlot = {
+              dip,
+              diplomadosDelSlot: [dip],
+              codPkg,
+              pkgCfg,
+              esRenovable: true,
+              incluidoCip: Boolean(pkgCfg?.certCip),
+              incluidoMiami: Boolean(pkgCfg?.certInternacional),
+              incluidoDreambuilder: Boolean(pkgCfg?.dreambuilder),
+            };
+            renovablesPorCredito.set(grupoKey, nuevoSlot);
+            slots.push(nuevoSlot);
+          }
+        } else {
+          slots.push({
+            dip,
+            diplomadosDelSlot: [dip],
+            codPkg,
+            pkgCfg,
+            esRenovable: false,
+            incluidoCip: Boolean(pkgCfg?.certCip),
+            incluidoMiami: Boolean(pkgCfg?.certInternacional),
+            incluidoDreambuilder: Boolean(pkgCfg?.dreambuilder),
+          });
+        }
       });
+
+      return slots;
     }
 
+    const codPkgBase = String(paqueteUsuario || '').toUpperCase().trim();
+    const esRenovableBase = Boolean(configPaqueteEstudiante?.diplomadosRenovables) || codPkgBase === 'ILIMITADO';
     return [{
       dip: null,
+      diplomadosDelSlot: [],
+      codPkg: codPkgBase,
       pkgCfg: configPaqueteEstudiante,
+      esRenovable: esRenovableBase,
       incluidoCip: Boolean(configPaqueteEstudiante?.certCip),
       incluidoMiami: Boolean(configPaqueteEstudiante?.certInternacional),
       incluidoDreambuilder: Boolean(configPaqueteEstudiante?.dreambuilder),
@@ -1058,15 +1110,44 @@ function CertificadosContent() {
     }) || Boolean(configPaqueteEstudiante?.dreambuilder);
   }, [tieneActividadAcademica, slotsCertificadosAdicionales, pagosEstudiante, paquetesConfig, configPaqueteEstudiante]);
 
-  const totalCertificadosAdicionales = tieneActividadAcademica
-    ? (slotsCertificadosAdicionales.length * 2) + 1
-    : 0;
+  const totalCertificadosAdicionales = useMemo(() => {
+    if (!tieneActividadAcademica) return 0;
+    let total = slotsCertificadosAdicionales.length * 2 + (incluyeDreambuilderEstudiante ? 1 : 0);
+    slotsCertificadosAdicionales.forEach((slot) => {
+      if (!slot.esRenovable) return;
+      const dips = Array.isArray(slot.diplomadosDelSlot) ? slot.diplomadosDelSlot : [];
+      const tieneCipEmitido = certificadosEmitidosDb.some((c: any) =>
+        String(c.tipo || '').toUpperCase() === 'CIP' &&
+        c.plantilla_snapshot?.estado_tramite !== 'PENDIENTE' &&
+        (dips.some((d: any) => c.programa_titulo && sonProgramasEquivalentes(c.programa_titulo, d.titulo)) || slotsCertificadosAdicionales.length === 1)
+      );
+      const tieneMiamiEmitido = certificadosEmitidosDb.some((c: any) =>
+        String(c.tipo || '').toUpperCase() === 'MIAMI' &&
+        c.plantilla_snapshot?.estado_tramite !== 'PENDIENTE' &&
+        (dips.some((d: any) => c.programa_titulo && sonProgramasEquivalentes(c.programa_titulo, d.titulo)) || slotsCertificadosAdicionales.length === 1)
+      );
+      if (slot.incluidoCip && tieneCipEmitido) total += 1;
+      if (slot.incluidoMiami && tieneMiamiEmitido) total += 1;
+    });
+    return total;
+  }, [tieneActividadAcademica, slotsCertificadosAdicionales, incluyeDreambuilderEstudiante, certificadosEmitidosDb]);
+
   const dreambuilderUrl = process.env.NEXT_PUBLIC_DREAMBUILDER_URL ?? "https://dreambuilder.bluedrop.io/client/dreambuilder/?cl=program&lang=es";
 
-  const abrirModal = (tipo: 'CIP' | 'MIAMI', programaTitulo?: string) => {
+  const abrirModal = (
+    tipo: 'CIP' | 'MIAMI',
+    programaTitulo?: string,
+    opcionesDiplomados?: any[],
+    esRenovableModal = false
+  ) => {
     setTipoCertificacion(tipo);
+    const opciones = Array.isArray(opcionesDiplomados) ? opcionesDiplomados : [];
+    setModalOpcionesDiplomado(opciones);
+    setModalEsRenovable(esRenovableModal);
     if (programaTitulo) {
       setDiplomadoSeleccionado(programaTitulo);
+    } else if (opciones.length > 0) {
+      setDiplomadoSeleccionado(opciones[0].titulo);
     }
     setTerminosAceptados(false);
     setSolicitudEnviada(false);
@@ -1160,12 +1241,9 @@ function CertificadosContent() {
   const modularesBloqueadosCount = totalModularesCount - modularesHabilitadosCount;
   const totalCursosCount = certificadosCursos.length;
 
-  // Solo mostrar en Diplomas generales los diplomados con al menos 1 módulo aprobado o con diploma completo/habilitable
+  // Mostrar en Diplomas generales todos los diplomados matriculados del estudiante (incluyendo recién inscritos en progreso)
   const diplomadosVisibles = useMemo(
-    () =>
-      diplomadosProgreso.filter(
-        d => d.completado || d.bloqueadoPorCuota || d.modularesAprobados >= 1
-      ),
+    () => diplomadosProgreso,
     [diplomadosProgreso]
   );
 
@@ -1202,26 +1280,26 @@ function CertificadosContent() {
       badge: diplomadosVisibles.length + totalModularesCount + totalCursosCount + totalCertificadosAdicionales,
     };
 
-    const tieneDiplomaCompleto = diplomadosVisibles.some(
-      d => d.completado || d.bloqueadoPorCuota
-    );
-    const tieneAlgunModular = totalModularesCount > 0 || diplomadosVisibles.length > 0;
-
-    if (tieneDiplomaCompleto) {
-      return [tabDiplomas, tabModulares, tabCursos, tabConvenios, tabTodos];
-    }
-    if (tieneAlgunModular) {
-      return [tabModulares, tabDiplomas, tabCursos, tabConvenios, tabTodos];
-    }
-    return [tabCursos, tabModulares, tabDiplomas, tabConvenios, tabTodos];
-  }, [diplomadosVisibles, totalModularesCount, totalCursosCount, incluyeDreambuilderEstudiante]);
+    return [tabDiplomas, tabModulares, tabCursos, tabConvenios, tabTodos];
+  }, [diplomadosVisibles, totalModularesCount, totalCursosCount, totalCertificadosAdicionales]);
 
   useEffect(() => {
-    if (!loading && !tabInicialAplicadaRef.current && tabsOrdenadas.length > 0) {
+    if (!loading && !tabInicialAplicadaRef.current) {
       tabInicialAplicadaRef.current = true;
-      setTabActiva(tabsOrdenadas[0].id);
+      const tieneDiplomaCompleto = diplomadosVisibles.some(
+        d => d.completado || d.bloqueadoPorCuota
+      );
+      const tieneAlgunModular = totalModularesCount > 0 || diplomadosVisibles.length > 0;
+
+      if (tieneDiplomaCompleto) {
+        setTabActiva('DIPLOMAS');
+      } else if (tieneAlgunModular) {
+        setTabActiva('MODULARES');
+      } else {
+        setTabActiva('CURSOS_TALLERES');
+      }
     }
-  }, [loading, tabsOrdenadas]);
+  }, [loading, diplomadosVisibles, totalModularesCount]);
 
   if (loading) {
     return (
@@ -1298,11 +1376,11 @@ function CertificadosContent() {
                 esOscuro ? 'bg-slate-900/60 border-slate-800 text-slate-400' : 'bg-white border-slate-200 text-slate-500'
               }`}>
                 <GraduationCap className="size-10 mx-auto text-amber-400 mb-3 opacity-60" />
-                <p className={`text-sm font-bold ${esOscuro ? 'text-slate-200' : 'text-slate-800'}`}>
-                  Aún no tienes diplomas generales en progreso
+                <p className={`text-sm font-bold text-balance ${esOscuro ? 'text-slate-200' : 'text-slate-800'}`}>
+                  Aún no tienes diplomas generales disponibles
                 </p>
-                <p className="text-xs mt-1 max-w-md mx-auto">
-                  Cuando apruebes tu primer módulo de un diplomado, aquí podrás ver el avance hacia tu Diploma general.
+                <p className="text-xs mt-1 max-w-md mx-auto text-balance">
+                  Aprueba todos los módulos de tu diplomado para habilitar tu diploma general.
                 </p>
               </div>
             ) : (
@@ -1367,8 +1445,8 @@ function CertificadosContent() {
                       <div className="p-5 flex-1 flex flex-col justify-between gap-4">
                         <div className="space-y-2.5">
                           <div className="flex items-center justify-between gap-2">
-                            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/60 shadow-2xs">
-                              <CheckCircle2 className="size-3 shrink-0 text-emerald-600 dark:text-emerald-400" /> Habilitado
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-600 text-white shadow-xs">
+                              <CheckCircle2 className="size-3 shrink-0" /> Habilitado
                             </span>
                             {formatearNotaCertificado(dip.promedio) && (
                               <span className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 font-bold px-2 py-0.5 rounded-lg text-[11px] tabular-nums shrink-0">
@@ -1382,7 +1460,7 @@ function CertificadosContent() {
                           <div className={`text-[11px] space-y-1 ${esOscuro ? 'text-slate-400' : 'text-slate-500'}`}>
                             {filasDip.map((fila) => (
                               <p key={fila.label} className={fila.mono ? 'tabular-nums truncate' : 'truncate'}>
-                                {fila.label}: {fila.value}
+                                <span className={`font-bold ${esOscuro ? 'text-slate-300' : 'text-slate-700'}`}>{fila.label}:</span> {fila.value}
                               </p>
                             ))}
                           </div>
@@ -1430,8 +1508,13 @@ function CertificadosContent() {
                     bloqueadoPorCuota: true,
                   });
                   /* DIPLOMA APROBADO ACADÉMICAMENTE, BLOQUEADO POR CUOTA PENDIENTE */
+                  const overlayKeyDipBloq = `dip-bloq-${dip.id}`;
                   return (
-                    <div key={dip.id} className={`rounded-2xl overflow-hidden relative flex flex-col justify-between transition-all border ${esOscuro ? 'bg-slate-900/80 border-slate-800' : 'bg-white border-slate-200 shadow-sm'}`}>
+                    <div
+                      key={dip.id}
+                      onClick={() => setTarjetaOverlayId(prev => prev === overlayKeyDipBloq ? null : overlayKeyDipBloq)}
+                      className={`rounded-2xl overflow-hidden relative flex flex-col justify-between transition-all border cursor-pointer ${esOscuro ? 'bg-slate-900/80 border-slate-800' : 'bg-white border-slate-200 shadow-sm'}`}
+                    >
                       <CertificadoMiniatura
                         tipo="DIPLOMA"
                         orientacion={modeloDip.orientacion}
@@ -1444,14 +1527,17 @@ function CertificadosContent() {
                         diseno={modeloDip.disenoCoordenadas}
                         incluyeQr={modeloDip.incluyeQr !== false}
                         bloqueadoPorCuota={true}
+                        overlayVisible={tarjetaOverlayId === overlayKeyDipBloq}
+                        overlayMensaje="Este certificado se habilitará automáticamente al completar el pago de tus cuotas."
+                        onOverlayAutoHide={() => setTarjetaOverlayId(prev => prev === overlayKeyDipBloq ? null : prev)}
                         esOscuro={esOscuro}
                       />
 
                       <div className="p-5 flex-1 flex flex-col justify-between gap-4">
                         <div className="space-y-2.5">
                           <div className="flex items-center justify-between gap-2">
-                            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-purple-600 border border-purple-400/30 text-white shadow-xs">
-                              <Lock className="size-3 shrink-0" /> Bloqueado por cuota
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-purple-600 text-white shadow-xs">
+                              <Lock className="size-3 shrink-0" /> Bloqueado
                             </span>
                             {formatearNotaCertificado(dip.promedio) && (
                               <span className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 font-bold px-2 py-0.5 rounded-lg text-[11px] tabular-nums shrink-0">
@@ -1465,13 +1551,9 @@ function CertificadosContent() {
                           <div className={`text-[11px] space-y-1 ${esOscuro ? 'text-slate-400' : 'text-slate-500'}`}>
                             {filasDipBloq.map((fila) => (
                               <p key={fila.label} className={fila.mono ? 'tabular-nums truncate' : 'truncate'}>
-                                {fila.label}: {fila.value}
+                                <span className={`font-bold ${esOscuro ? 'text-slate-300' : 'text-slate-700'}`}>{fila.label}:</span> {fila.value}
                               </p>
                             ))}
-                          </div>
-
-                          <div className={`p-2.5 rounded-xl border text-[11px] leading-snug ${esOscuro ? 'bg-purple-950/30 border-purple-500/30 text-purple-200' : 'bg-purple-50 border-purple-200 text-purple-800'}`}>
-                            Se habilitará al completar tus cuotas ({reglasCertificados.cuotasPagadas} de {reglasCertificados.cuotasTotales} cuotas registradas).
                           </div>
                         </div>
 
@@ -1479,9 +1561,9 @@ function CertificadosContent() {
                           href={whatsappCuotaDipUrl}
                           target="_blank"
                           rel="noopener noreferrer"
+                          onClick={(e) => e.stopPropagation()}
                           className="w-full text-xs font-bold px-4 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white shadow-sm shadow-purple-600/20 transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer"
                         >
-                          <Lock className="w-3.5 h-3.5" />
                           <span>Pagar cuota</span>
                           <ArrowRight className="w-3.5 h-3.5" />
                         </a>
@@ -1490,43 +1572,56 @@ function CertificadosContent() {
                   );
                 }
 
-                /* DIPLOMA EN PROGRESO (FALTAN MÓDULOS POR APROBAR — SIN MINIATURA PARA EVITAR RUIDO VISUAL) */
+                /* DIPLOMA EN PROGRESO (MINIATURA DIFUMINADA UNIFORME, SIN DATOS LISTADOS) */
+                const overlayKeyDipProg = `dip-prog-${dip.id}`;
                 return (
-                  <div key={dip.id} className={`border rounded-2xl p-5 relative overflow-hidden flex flex-col justify-between gap-4 ${esOscuro ? 'bg-slate-900/80 border-slate-800' : 'bg-white border-slate-200 shadow-sm'}`}>
-                    <div className="space-y-3">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-600 text-white shadow-xs">
-                          <Clock className="size-3 shrink-0" /> En progreso
-                        </span>
-                        <span className={`text-[11px] font-bold px-2 py-0.5 rounded-lg border tabular-nums ${esOscuro ? 'bg-slate-800 text-slate-300 border-slate-700' : 'bg-slate-100 text-slate-700 border-slate-200'}`}>
-                          {dip.modularesAprobados} / {dip.modularesTotales} módulos
-                        </span>
-                      </div>
-                      <h3 title={limpiarTituloDiplomado(dip.titulo)} className={`text-sm font-bold uppercase leading-snug text-balance line-clamp-2 min-h-[2.45rem] ${esOscuro ? 'text-white' : 'text-slate-900'}`}>
-                        {limpiarTituloDiplomado(dip.titulo)}
-                      </h3>
-                      
-                      <div className="pt-1">
-                        <div className="flex justify-between text-xs font-bold mb-1.5">
-                          <span className={esOscuro ? 'text-slate-400' : 'text-slate-600'}>Avance de Módulos</span>
-                          <span className="text-amber-500 font-bold">{Math.round((dip.modularesAprobados / dip.modularesTotales) * 100)}%</span>
-                        </div>
-                        <div className={`w-full h-2.5 rounded-full overflow-hidden ${esOscuro ? 'bg-slate-800' : 'bg-slate-200'}`}>
-                          <div 
-                            className="bg-amber-500 h-full rounded-full transition-all duration-500" 
-                            style={{ width: `${(dip.modularesAprobados / dip.modularesTotales) * 100}%` }}
-                          />
-                        </div>
-                      </div>
-                    </div>
+                  <div
+                    key={dip.id}
+                    onClick={() => setTarjetaOverlayId(prev => prev === overlayKeyDipProg ? null : overlayKeyDipProg)}
+                    className={`border rounded-2xl overflow-hidden relative flex flex-col justify-between transition-all cursor-pointer ${esOscuro ? 'bg-slate-900/80 border-slate-800' : 'bg-white border-slate-200 shadow-sm'}`}
+                  >
+                    <CertificadoMiniatura
+                      tipo="DIPLOMA"
+                      orientacion={modeloDip.orientacion}
+                      estudiante=""
+                      programa={dip.titulo}
+                      horas=""
+                      fecha=""
+                      codigo=""
+                      imagenFondoUrl={modeloDip.imagenFondoUrl}
+                      diseno={modeloDip.disenoCoordenadas}
+                      incluyeQr={false}
+                      difuminado={true}
+                      overlayVisible={tarjetaOverlayId === overlayKeyDipProg}
+                      overlayMensaje="Aprueba todos los módulos del diplomado para habilitar tu diploma."
+                      onOverlayAutoHide={() => setTarjetaOverlayId(prev => prev === overlayKeyDipProg ? null : prev)}
+                      esOscuro={esOscuro}
+                    />
 
-                    <p className="text-[11px] text-amber-400/90 font-medium flex items-center gap-1.5 pt-2">
-                      <AlertTriangle className="size-3.5 shrink-0" />
-                      {(() => {
-                        const faltantes = Math.max(1, dip.modularesTotales - dip.modularesAprobados);
-                        return `Aprueba ${faltantes} ${faltantes === 1 ? 'módulo adicional' : 'módulos adicionales'} para desbloquear tu diploma.`;
-                      })()}
-                    </p>
+                    <div className="p-5 flex-1 flex flex-col justify-between gap-4">
+                      <div className="space-y-2.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-600 text-white shadow-xs">
+                            <Clock className="size-3 shrink-0" /> En progreso
+                          </span>
+                        </div>
+                        <h3 title={limpiarTituloDiplomado(dip.titulo)} className={`text-sm font-bold uppercase leading-snug text-balance line-clamp-2 min-h-[2.45rem] ${esOscuro ? 'text-white' : 'text-slate-900'}`}>
+                          {limpiarTituloDiplomado(dip.titulo)}
+                        </h3>
+                        <p className={`text-xs leading-relaxed ${esOscuro ? 'text-slate-400' : 'text-slate-600'}`}>
+                          Diploma general que acredita la culminación exitosa de todos los módulos y evaluaciones del programa de especialización.
+                        </p>
+                      </div>
+
+                      <Link
+                        href="/dashboard/diplomados"
+                        onClick={(e) => e.stopPropagation()}
+                        className="w-full font-bold py-2.5 px-4 rounded-xl transition-all flex items-center justify-center gap-1.5 text-xs bg-amber-600 hover:bg-amber-700 text-white shadow-sm cursor-pointer"
+                      >
+                        <span>Ir a mis diplomados</span>
+                        <ArrowRight className="w-3.5 h-3.5" />
+                      </Link>
+                    </div>
                   </div>
                 );
               })}
@@ -1556,11 +1651,11 @@ function CertificadosContent() {
                 esOscuro ? 'bg-slate-900/60 border-slate-800 text-slate-400' : 'bg-white border-slate-200 text-slate-500'
               }`}>
                 <FileText className="size-10 mx-auto text-indigo-400 mb-3 opacity-60" />
-                <p className={`text-sm font-bold ${esOscuro ? 'text-slate-200' : 'text-slate-800'}`}>
+                <p className={`text-sm font-bold text-balance ${esOscuro ? 'text-slate-200' : 'text-slate-800'}`}>
                   Aún no cuentas con certificados modulares emitidos
                 </p>
-                <p className="text-xs mt-1 max-w-md mx-auto">
-                  Completa y aprueba las evaluaciones de los módulos de tu diplomado para obtener tu primera certificación modular (PAE).
+                <p className="text-xs mt-1 max-w-md mx-auto text-balance">
+                  Completa y aprueba las evaluaciones de los módulos de tu diplomado para obtener tu certificación modular.
                 </p>
               </div>
             ) : (
@@ -1616,14 +1711,16 @@ function CertificadosContent() {
                             bloqueadoPorCuota: Boolean(cert.bloqueadoPorCuota),
                           });
 
+                          const overlayKeyMod = `mod-${cert.id}`;
                           return (
                             <div
                               key={cert.id}
+                              onClick={cert.bloqueadoPorCuota ? () => setTarjetaOverlayId(prev => prev === overlayKeyMod ? null : overlayKeyMod) : undefined}
                               className={`rounded-2xl overflow-hidden border flex flex-col justify-between transition-all ${
                                 cert.bloqueadoPorCuota
                                   ? esOscuro
-                                    ? 'bg-slate-900/80 border-slate-800'
-                                    : 'bg-white border-slate-200 shadow-sm'
+                                    ? 'bg-slate-900/80 border-slate-800 cursor-pointer'
+                                    : 'bg-white border-slate-200 shadow-sm cursor-pointer'
                                   : esOscuro
                                     ? 'bg-slate-900/80 border-slate-800 hover:border-indigo-500/40'
                                     : 'bg-white border-slate-200 hover:border-indigo-300 shadow-sm'
@@ -1642,6 +1739,9 @@ function CertificadosContent() {
                                 diseno={modeloMod.disenoCoordenadas}
                                 incluyeQr={modeloMod.incluyeQr !== false}
                                 bloqueadoPorCuota={cert.bloqueadoPorCuota}
+                                overlayVisible={Boolean(cert.bloqueadoPorCuota) && tarjetaOverlayId === overlayKeyMod}
+                                overlayMensaje={cert.bloqueadoPorCuota ? 'Este certificado se habilitará automáticamente al completar el pago de tus cuotas.' : undefined}
+                                onOverlayAutoHide={() => setTarjetaOverlayId(prev => prev === overlayKeyMod ? null : prev)}
                                 onPreview={cert.bloqueadoPorCuota ? undefined : abrirPreviewMod}
                                 esOscuro={esOscuro}
                               />
@@ -1651,11 +1751,11 @@ function CertificadosContent() {
                                   <div className="flex items-center justify-between gap-2">
                                     {cert.bloqueadoPorCuota ? (
                                       <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-purple-600 text-white shadow-xs">
-                                        <Lock className="size-3 shrink-0" /> Bloqueado por cuota
+                                        <Lock className="size-3 shrink-0" /> Bloqueado
                                       </span>
                                     ) : (
-                                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/60 shadow-2xs">
-                                        <CheckCircle2 className="size-3 shrink-0 text-emerald-600 dark:text-emerald-400" /> Habilitado
+                                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-600 text-white shadow-xs">
+                                        <CheckCircle2 className="size-3 shrink-0" /> Habilitado
                                       </span>
                                     )}
 
@@ -1673,20 +1773,10 @@ function CertificadosContent() {
                                   <div className={`text-[11px] space-y-1 ${esOscuro ? 'text-slate-400' : 'text-slate-500'}`}>
                                     {filasMod.map((fila) => (
                                       <p key={fila.label} className={fila.mono ? 'tabular-nums truncate' : 'truncate'}>
-                                        {fila.label}: {fila.value}
+                                        <span className={`font-bold ${esOscuro ? 'text-slate-300' : 'text-slate-700'}`}>{fila.label}:</span> {fila.value}
                                       </p>
                                     ))}
                                   </div>
-
-                                  {cert.bloqueadoPorCuota && (
-                                    <p className={`text-[11px] font-semibold p-2.5 rounded-xl border leading-snug ${
-                                      esOscuro
-                                        ? 'bg-purple-950/30 border-purple-500/25 text-purple-300'
-                                        : 'bg-purple-50 border-purple-200 text-purple-800'
-                                    }`}>
-                                      Se habilitará automáticamente con tu cuota {cert.cuotaRequerida} de {reglasCertificados.cuotasTotales}.
-                                    </p>
-                                  )}
                                 </div>
 
                                 {cert.bloqueadoPorCuota ? (
@@ -1694,9 +1784,9 @@ function CertificadosContent() {
                                     href={whatsappCuotaModUrl}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="w-full inline-flex items-center justify-center gap-1.5 bg-purple-600 hover:bg-purple-700 text-white px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all shadow-sm shadow-purple-600/20 cursor-pointer"
+                                    onClick={(e) => e.stopPropagation()}
+                                    className="w-full inline-flex items-center justify-center gap-1.5 bg-purple-600 hover:bg-purple-700 text-white px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all shadow-sm cursor-pointer"
                                   >
-                                    <Lock className="w-3.5 h-3.5" />
                                     <span>Pagar cuota</span>
                                     <ArrowRight className="w-3.5 h-3.5" />
                                   </a>
@@ -1763,11 +1853,11 @@ function CertificadosContent() {
                 esOscuro ? 'bg-slate-900/60 border-slate-800 text-slate-400' : 'bg-white border-slate-200 text-slate-500'
               }`}>
                 <BookOpen className="size-10 mx-auto text-emerald-400 mb-3 opacity-60" />
-                <p className={`text-sm font-bold ${esOscuro ? 'text-slate-200' : 'text-slate-800'}`}>
+                <p className={`text-sm font-bold text-balance ${esOscuro ? 'text-slate-200' : 'text-slate-800'}`}>
                   Aún no tienes certificados de cursos o talleres habilitados
                 </p>
-                <p className="text-xs mt-1 max-w-md mx-auto">
-                  Completa tus cursos o talleres de regalo para habilitar automáticamente su certificado oficial.
+                <p className="text-xs mt-1 max-w-md mx-auto text-balance">
+                  Completa y aprueba tus cursos o talleres para habilitar automáticamente su certificado oficial.
                 </p>
               </div>
             ) : (
@@ -1825,8 +1915,8 @@ function CertificadosContent() {
                       <div className="p-5 flex-1 flex flex-col justify-between gap-4">
                         <div className="space-y-2.5">
                           <div className="flex items-center justify-between gap-2">
-                            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/60 shadow-2xs">
-                              <CheckCircle2 className="size-3 shrink-0 text-emerald-600 dark:text-emerald-400" /> Habilitado
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-600 text-white shadow-xs">
+                              <CheckCircle2 className="size-3 shrink-0" /> Habilitado
                             </span>
                             {formatearNotaCertificado(curso.nota) && (
                               <span className="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 font-bold px-2 py-0.5 rounded-lg text-[11px] tabular-nums shrink-0">
@@ -1842,7 +1932,7 @@ function CertificadosContent() {
                           <div className={`text-[11px] space-y-1 ${esOscuro ? 'text-slate-400' : 'text-slate-500'}`}>
                             {filasCurso.map((fila) => (
                               <p key={fila.label} className={fila.mono ? 'tabular-nums truncate' : 'truncate'}>
-                                {fila.label}: {fila.value}
+                                <span className={`font-bold ${esOscuro ? 'text-slate-300' : 'text-slate-700'}`}>{fila.label}:</span> {fila.value}
                               </p>
                             ))}
                           </div>
@@ -1907,7 +1997,7 @@ function CertificadosContent() {
                   Aún no cuentas con certificados adicionales habilitados
                 </h3>
                 <p className={`mt-2 max-w-md mx-auto text-sm text-balance ${esOscuro ? 'text-slate-400' : 'text-slate-500'}`}>
-                  Los convenios y certificaciones adicionales se muestran aquí cuando cuentas con un plan o programa activo que los incluya.
+                  Los convenios y certificaciones adicionales se muestran aquí cuando cuentas con un paquete activo que los incluya.
                 </p>
               </div>
             ) : (
@@ -1916,12 +2006,18 @@ function CertificadosContent() {
               {/* Tarjetas CIP y MIAMI acumuladas por cada crédito / diplomado */}
               {slotsCertificadosAdicionales.map((slot, slotIdx) => {
                 const dipSlot = slot.dip;
-                const tituloDipSlot = dipSlot?.titulo || diplomadosProgreso[0]?.titulo || 'DIPLOMADO';
-                const dipSlotElegible = Boolean(dipSlot?.completado && !dipSlot?.bloqueadoPorCuota);
+                const diplomadosDelSlot: any[] = Array.isArray(slot.diplomadosDelSlot) && slot.diplomadosDelSlot.length > 0
+                  ? slot.diplomadosDelSlot
+                  : (dipSlot ? [dipSlot] : []);
+                const diplomadosElegiblesSlot = diplomadosDelSlot.filter((d: any) => d.completado && !d.bloqueadoPorCuota);
+                const tituloDipSlot = diplomadosElegiblesSlot[0]?.titulo || dipSlot?.titulo || diplomadosProgreso[0]?.titulo || 'DIPLOMADO';
+                const dipSlotElegible = diplomadosElegiblesSlot.length > 0;
 
                 const buscarCertPorTipoYDiplomado = (tipoBuscado: 'CIP' | 'MIAMI') => {
                   const delTipo = certificadosEmitidosDb.filter((c: any) => String(c.tipo || '').toUpperCase() === tipoBuscado);
-                  const porPrograma = delTipo.find((c: any) => c.programa_titulo && sonProgramasEquivalentes(c.programa_titulo, tituloDipSlot));
+                  const porPrograma = delTipo.find((c: any) =>
+                    c.programa_titulo && diplomadosDelSlot.some((d: any) => sonProgramasEquivalentes(c.programa_titulo, d.titulo))
+                  );
                   if (porPrograma) return porPrograma;
                   if (slotsCertificadosAdicionales.length === 1) return delTipo[0] || null;
                   return null;
@@ -1931,15 +2027,13 @@ function CertificadosContent() {
                 const cipPendiente = Boolean(certCipDb && certCipDb.plantilla_snapshot?.estado_tramite === 'PENDIENTE');
                 const cipEmitido = Boolean(certCipDb && certCipDb.plantilla_snapshot?.estado_tramite !== 'PENDIENTE');
                 const cipPdfUrl = certCipDb?.plantilla_snapshot?.archivo_pdf_url || null;
-                const modeloCip = cipEmitido
-                  ? resolverModeloParaCertificado({
-                      tipo: 'CIP',
-                      titulo: certCipDb.programa_titulo || tituloDipSlot,
-                      codigo: certCipDb.codigo_verificacion,
-                      horas: certCipDb.horas_lectivas,
-                      modelo_id: certCipDb.plantilla_snapshot?.modelo_id
-                    })
-                  : null;
+                const modeloCip = resolverModeloParaCertificado({
+                  tipo: 'CIP',
+                  titulo: certCipDb?.programa_titulo || tituloDipSlot,
+                  codigo: certCipDb?.codigo_verificacion,
+                  horas: certCipDb?.horas_lectivas,
+                  modelo_id: certCipDb?.plantilla_snapshot?.modelo_id
+                });
 
                 const certMiamiDb = buscarCertPorTipoYDiplomado('MIAMI');
                 const miamiPendiente = Boolean(certMiamiDb && certMiamiDb.plantilla_snapshot?.estado_tramite === 'PENDIENTE');
@@ -1948,89 +2042,109 @@ function CertificadosContent() {
                 const miamiModulosEn: string[] = Array.isArray(certMiamiDb?.plantilla_snapshot?.modulos_en)
                   ? certMiamiDb.plantilla_snapshot.modulos_en
                   : (certMiamiDb?.modulo_titulo ? [certMiamiDb.modulo_titulo] : []);
-                const modeloMiami = miamiEmitido
-                  ? resolverModeloParaCertificado({
-                      tipo: 'MIAMI',
-                      titulo: certMiamiDb.programa_titulo || tituloDipSlot,
-                      codigo: certMiamiDb.codigo_verificacion,
-                      horas: certMiamiDb.horas_lectivas,
-                      modelo_id: certMiamiDb.plantilla_snapshot?.modelo_id
-                    })
-                  : null;
+                const modeloMiami = resolverModeloParaCertificado({
+                  tipo: 'MIAMI',
+                  titulo: certMiamiDb?.programa_titulo || tituloDipSlot,
+                  codigo: certMiamiDb?.codigo_verificacion,
+                  horas: certMiamiDb?.horas_lectivas,
+                  modelo_id: certMiamiDb?.plantilla_snapshot?.modelo_id
+                });
+
+                const dipEnProgresoSlot = !dipSlotElegible && diplomadosDelSlot.some((d: any) => !d.completado && !d.bloqueadoPorCuota);
+                const dipBloqueadoPorCuotaSlot = !dipSlotElegible && !dipEnProgresoSlot && diplomadosDelSlot.some((d: any) => d.bloqueadoPorCuota);
 
                 const waCipUrl = `https://wa.me/51980694497?text=${encodeURIComponent(`Hola, deseo información de costos para adquirir el Certificado CIP del diplomado: ${limpiarTituloDiplomado(tituloDipSlot)}.`)}`;
-                const waMiamiUrl = `https://wa.me/51980694497?text=${encodeURIComponent(`Hola, deseo información de costos para adquirir la Triple Certificación Internacional (Miami) del diplomado: ${limpiarTituloDiplomado(tituloDipSlot)}.`)}`;
+                const waMiamiUrl = `https://wa.me/51980694497?text=${encodeURIComponent(`Hola, deseo información de costos para adquirir la Certificación Internacional (Miami) del diplomado: ${limpiarTituloDiplomado(tituloDipSlot)}.`)}`;
+                const waCuotaSlotUrl = `https://wa.me/51980694497?text=${encodeURIComponent(`Hola EDUMIN, deseo orientación para regularizar mis cuotas de ${limpiarTituloDiplomado(tituloDipSlot)} y habilitar mi certificación.`)}`;
+
+                const overlayKeyCip = `cip-${dipSlot?.id || slotIdx}`;
+                const overlayMsgCip = cipPendiente
+                  ? 'Tu solicitud fue recibida y está en proceso de validación y emisión.'
+                  : !slot.incluidoCip
+                    ? 'Esta certificación no está incluida en tu paquete actual. Puedes adquirirla de forma adicional.'
+                    : dipEnProgresoSlot
+                      ? 'Aprueba todos los módulos del diplomado para poder solicitar esta certificación.'
+                      : dipBloqueadoPorCuotaSlot
+                        ? 'Este certificado se habilitará automáticamente al completar el pago de tus cuotas.'
+                        : 'Tu diplomado está completo. Haz clic en el botón inferior para solicitar tu certificado.';
+
+                const overlayKeyMiami = `miami-${dipSlot?.id || slotIdx}`;
+                const overlayMsgMiami = miamiPendiente
+                  ? 'Tu solicitud fue recibida y está en proceso de validación y emisión.'
+                  : !slot.incluidoMiami
+                    ? 'Esta certificación no está incluida en tu paquete actual. Puedes adquirirla de forma adicional.'
+                    : dipEnProgresoSlot
+                      ? 'Aprueba todos los módulos del diplomado para poder solicitar esta certificación.'
+                      : dipBloqueadoPorCuotaSlot
+                        ? 'Este certificado se habilitará automáticamente al completar el pago de tus cuotas.'
+                        : 'Tu diplomado está completo. Haz clic en el botón inferior para solicitar tu certificado.';
 
                 return (
                 <Fragment key={`slot-${dipSlot?.id || slotIdx}`}>
-                <div className={`rounded-2xl overflow-hidden border flex flex-col justify-between transition-all ${
-                  (dipSlotElegible || cipEmitido)
-                    ? (esOscuro 
-                        ? 'bg-slate-900/80 border-slate-800 hover:border-indigo-500/40' 
-                        : 'bg-white border-slate-200 hover:border-indigo-300 shadow-sm')
-                    : (esOscuro 
-                        ? 'bg-slate-950/60 border-slate-800/80' 
-                        : 'bg-slate-50/80 border-slate-200 shadow-2xs')
-                }`}>
-                  {cipEmitido && !cipPdfUrl && modeloCip && (
-                    <CertificadoMiniatura
-                      tipo="CIP"
-                      orientacion={modeloCip.orientacion || 'horizontal'}
-                      estudiante={modeloCip.estudiante_nombre || nombreEstudianteCompleto || 'ESTUDIANTE EDUMIN'}
-                      programa={certCipDb.programa_titulo || diplomadosProgreso[0]?.titulo || 'DIPLOMADO'}
-                      horas={certCipDb.horas_lectivas || '325 horas académicas'}
-                      fecha={certCipDb.fecha_emision}
-                      codigo={certCipDb.codigo_verificacion || 'EDUMIN'}
-                      imagenFondoUrl={modeloCip.imagenFondoUrl}
-                      diseno={modeloCip.disenoCoordenadas}
-                      incluyeQr={modeloCip.incluyeQr !== false}
-                      onPreview={() => abrirVistaPrevia({
-                        titulo: certCipDb.programa_titulo || 'Certificación CIP',
-                        subtitulo: 'Colegio de Ingenieros del Perú (CIP)',
-                        fecha: certCipDb.fecha_emision || new Date().toISOString().split('T')[0],
-                        codigo: certCipDb.codigo_verificacion,
-                        horas: certCipDb.horas_lectivas,
-                        modelo_id: modeloCip.modelo_id,
-                        tipo: 'CIP'
-                      })}
-                      esOscuro={esOscuro}
-                    />
-                  )}
-
-                  {cipEmitido && cipPdfUrl && (
-                    <div className="p-4 bg-gradient-to-br from-indigo-950 via-slate-900 to-slate-950 text-white border-b border-slate-800 flex items-center justify-between">
-                      <div className="flex items-center gap-2.5">
-                        <ShieldCheck className="w-6 h-6 text-emerald-400 shrink-0" />
-                        <div>
-                          <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400 block">PDF Oficial Emitido</span>
-                          <span className="text-xs font-mono font-bold text-white/90">{certCipDb.codigo_verificacion}</span>
-                        </div>
-                      </div>
-                    </div>
-                  )}
+                {/* Tarjeta CIP */}
+                <div
+                  onClick={!cipEmitido ? () => setTarjetaOverlayId(prev => prev === overlayKeyCip ? null : overlayKeyCip) : undefined}
+                  className={`rounded-2xl overflow-hidden border flex flex-col justify-between transition-all ${
+                    !cipEmitido ? 'cursor-pointer ' : ''
+                  }${
+                    esOscuro
+                      ? 'bg-slate-900/80 border-slate-800 hover:border-indigo-500/40'
+                      : 'bg-white border-slate-200 hover:border-indigo-300 shadow-sm'
+                  }`}
+                >
+                  <CertificadoMiniatura
+                    tipo="CIP"
+                    orientacion={modeloCip.orientacion || 'horizontal'}
+                    estudiante={cipEmitido ? (modeloCip.estudiante_nombre || nombreEstudianteCompleto || 'ESTUDIANTE EDUMIN') : ''}
+                    programa={cipEmitido ? (certCipDb.programa_titulo || diplomadosProgreso[0]?.titulo || 'DIPLOMADO') : tituloDipSlot}
+                    horas={cipEmitido ? (certCipDb.horas_lectivas || '325 horas académicas') : ''}
+                    fecha={cipEmitido ? certCipDb.fecha_emision : ''}
+                    codigo={cipEmitido ? (certCipDb.codigo_verificacion || 'EDUMIN') : ''}
+                    imagenFondoUrl={modeloCip.imagenFondoUrl}
+                    diseno={modeloCip.disenoCoordenadas}
+                    incluyeQr={cipEmitido && !cipPdfUrl ? modeloCip.incluyeQr !== false : false}
+                    difuminado={!cipEmitido}
+                    overlayVisible={!cipEmitido && tarjetaOverlayId === overlayKeyCip}
+                    overlayMensaje={!cipEmitido ? overlayMsgCip : undefined}
+                    onOverlayAutoHide={() => setTarjetaOverlayId(prev => prev === overlayKeyCip ? null : prev)}
+                    onPreview={cipEmitido && !cipPdfUrl ? () => abrirVistaPrevia({
+                      titulo: certCipDb.programa_titulo || 'Certificación CIP',
+                      subtitulo: 'Colegio de Ingenieros del Perú (CIP)',
+                      fecha: certCipDb.fecha_emision || new Date().toISOString().split('T')[0],
+                      codigo: certCipDb.codigo_verificacion,
+                      horas: certCipDb.horas_lectivas,
+                      modelo_id: modeloCip.modelo_id,
+                      tipo: 'CIP'
+                    }) : undefined}
+                    esOscuro={esOscuro}
+                  />
 
                   <div className="p-5 flex-1 flex flex-col justify-between gap-4">
                     <div className="space-y-2.5">
                       <div className="flex items-center justify-between gap-2">
                         {cipEmitido ? (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/60 shadow-2xs">
-                            <CheckCircle2 className="size-3 text-emerald-600 dark:text-emerald-400" /> Habilitado
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-600 text-white shadow-xs">
+                            <CheckCircle2 className="size-3" /> Habilitado
                           </span>
                         ) : cipPendiente ? (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border border-amber-200/80 dark:border-amber-800/60">
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-sky-600 text-white shadow-xs">
                             <Clock className="size-3" /> En trámite
                           </span>
                         ) : !slot.incluidoCip ? (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-600 text-white shadow-xs">
                             Adicional
                           </span>
-                        ) : dipSlotElegible ? (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800/60">
-                            Por solicitar
+                        ) : dipEnProgresoSlot ? (
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-600 text-white shadow-xs">
+                            <Clock className="size-3" /> En progreso
+                          </span>
+                        ) : dipBloqueadoPorCuotaSlot ? (
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-purple-600 text-white shadow-xs">
+                            <Lock className="size-3" /> Bloqueado
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-600 text-white shadow-xs">
-                            <Lock className="size-3" /> Bloqueado
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-sky-600 text-white shadow-xs">
+                            <Clock className="size-3" /> Por solicitar
                           </span>
                         )}
                         {cipEmitido && formatearNotaCertificado(certCipDb?.nota_final ?? dipSlot?.promedio) && (
@@ -2044,8 +2158,8 @@ function CertificadosContent() {
                       </h3>
                       {cipEmitido ? (
                         <div className={`text-[11px] space-y-1 ${esOscuro ? 'text-slate-400' : 'text-slate-500'}`}>
-                          <p className="font-semibold text-slate-700 dark:text-slate-300 truncate">
-                            Diplomado: {limpiarTituloDiplomado(certCipDb.programa_titulo || tituloDipSlot)}
+                          <p className="truncate">
+                            <span className={`font-bold ${esOscuro ? 'text-slate-300' : 'text-slate-700'}`}>Diplomado:</span> {limpiarTituloDiplomado(certCipDb.programa_titulo || tituloDipSlot)}
                           </p>
                           {obtenerMetadatosTarjeta({
                             modelo: modeloCip || undefined,
@@ -2054,34 +2168,21 @@ function CertificadosContent() {
                             codigo: certCipDb.codigo_verificacion || '',
                           }).map((fila) => (
                             <p key={fila.label} className={fila.mono ? 'tabular-nums truncate' : 'truncate'}>
-                              {fila.label}: {fila.value}
+                              <span className={`font-bold ${esOscuro ? 'text-slate-300' : 'text-slate-700'}`}>{fila.label}:</span> {fila.value}
                             </p>
                           ))}
                         </div>
                       ) : (
-                        <>
-                          {dipSlot && (
-                            <p className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 truncate">
-                              Diplomado: {limpiarTituloDiplomado(tituloDipSlot)}
-                            </p>
-                          )}
-                          <p className={`text-xs leading-relaxed ${esOscuro ? 'text-slate-400' : 'text-slate-600'}`}>
-                            Acreditación respaldada institucionalmente por el CIP para validar tus horas lectivas y especialización profesional.
-                          </p>
-                          {slot.incluidoCip && !dipSlotElegible && !cipPendiente && (
-                            <p className="text-[11px] text-amber-500 mt-2 font-medium flex items-center gap-1.5 bg-amber-500/10 p-2 rounded-xl border border-amber-500/20">
-                              <AlertTriangle className="size-3.5 shrink-0" />
-                              Requisito: completa y regulariza tu diplomado.
-                            </p>
-                          )}
-                        </>
+                        <p className={`text-xs leading-relaxed ${esOscuro ? 'text-slate-400' : 'text-slate-600'}`}>
+                          Acreditación respaldada institucionalmente por el CIP para validar tus horas lectivas y especialización profesional.
+                        </p>
                       )}
                     </div>
 
                     <div className="flex items-center gap-2 pt-1">
                       {cipEmitido ? (
                         <>
-                          {!cipPdfUrl && modeloCip && (
+                          {!cipPdfUrl && (
                             <button
                               onClick={() => abrirVistaPrevia({
                                 titulo: certCipDb.programa_titulo || 'Certificación CIP',
@@ -2144,112 +2245,127 @@ function CertificadosContent() {
                           )}
                         </>
                       ) : cipPendiente ? (
-                      <button
-                        disabled
-                        className={`w-full font-bold py-2.5 rounded-xl border flex items-center justify-center gap-2 text-xs cursor-not-allowed ${
-                          esOscuro ? 'bg-slate-800 text-slate-400 border-slate-700' : 'bg-slate-100 text-slate-500 border-slate-200'
-                        }`}
-                      >
-                        <Clock className="w-4 h-4" /> Solicitud en revisión
-                      </button>
-                    ) : !slot.incluidoCip ? (
-                      <a
-                        href={waCipUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 px-3.5 rounded-xl transition-all shadow-sm flex items-center justify-center gap-2 text-xs cursor-pointer"
-                      >
-                        <Share2 className="w-4 h-4" /> Adquirir certificación (WhatsApp)
-                      </a>
-                    ) : (
-                      <button
-                        onClick={() => abrirModal('CIP', tituloDipSlot)}
-                        disabled={!dipSlotElegible}
-                        className={`w-full font-bold py-2.5 rounded-xl transition-all flex items-center justify-center gap-2 text-xs ${
-                          dipSlotElegible
-                            ? 'bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm cursor-pointer'
-                            : `${esOscuro ? 'bg-slate-800 text-slate-500 border-slate-700' : 'bg-slate-100 text-slate-400 border-slate-200'} cursor-not-allowed border`
-                        }`}
-                      >
-                        <ShieldCheck className="w-4 h-4" /> 
-                        {dipSlotElegible ? 'Solicitar Certificación CIP' : 'Disponible al completar diplomado'}
-                      </button>
-                    )}
+                        <button
+                          disabled
+                          className={`w-full font-bold py-2.5 rounded-xl border flex items-center justify-center gap-2 text-xs cursor-not-allowed ${
+                            esOscuro ? 'bg-slate-800 text-slate-400 border-slate-700' : 'bg-slate-100 text-slate-500 border-slate-200'
+                          }`}
+                        >
+                          <FileSearch className="w-4 h-4" /> Solicitud en revisión
+                        </button>
+                      ) : !slot.incluidoCip ? (
+                        <a
+                          href={waCipUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={(e) => e.stopPropagation()}
+                          className="w-full bg-slate-800 hover:bg-slate-900 dark:bg-slate-700 dark:hover:bg-slate-600 text-white font-bold py-2.5 px-3.5 rounded-xl transition-all shadow-sm flex items-center justify-center gap-1.5 text-xs cursor-pointer"
+                        >
+                          <span>Adquirir certificación</span>
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </a>
+                      ) : dipEnProgresoSlot ? (
+                        <Link
+                          href="/dashboard/diplomados"
+                          onClick={(e) => e.stopPropagation()}
+                          className="w-full bg-amber-600 hover:bg-amber-700 text-white font-bold py-2.5 px-4 rounded-xl transition-all shadow-sm flex items-center justify-center gap-1.5 text-xs cursor-pointer"
+                        >
+                          <span>Ir a mis diplomados</span>
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </Link>
+                      ) : dipBloqueadoPorCuotaSlot ? (
+                        <a
+                          href={waCuotaSlotUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={(e) => e.stopPropagation()}
+                          className="w-full bg-purple-600 hover:bg-purple-700 text-white font-bold py-2.5 px-4 rounded-xl transition-all shadow-sm flex items-center justify-center gap-1.5 text-xs cursor-pointer"
+                        >
+                          <span>Pagar cuota</span>
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </a>
+                      ) : (
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            abrirModal('CIP', tituloDipSlot, diplomadosElegiblesSlot, Boolean(slot.esRenovable));
+                          }}
+                          className="w-full font-bold py-2.5 rounded-xl transition-all flex items-center justify-center gap-1.5 text-xs bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm cursor-pointer"
+                        >
+                          <Send className="w-3.5 h-3.5" />
+                          <span>Solicitar certificación CIP</span>
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>
 
                 {/* Tarjeta MIAMI */}
-                <div className={`rounded-2xl overflow-hidden border flex flex-col justify-between transition-all ${
-                  (dipSlotElegible || miamiEmitido)
-                    ? (esOscuro 
-                        ? 'bg-slate-900/80 border-slate-800 hover:border-indigo-500/40' 
-                        : 'bg-white border-slate-200 hover:border-indigo-300 shadow-sm')
-                    : (esOscuro 
-                        ? 'bg-slate-950/60 border-slate-800/80' 
-                        : 'bg-slate-50/80 border-slate-200 shadow-2xs')
-                }`}>
-                  {miamiEmitido && !miamiPdfUrl && modeloMiami && (
-                    <CertificadoMiniatura
-                      tipo="MIAMI"
-                      orientacion={modeloMiami.orientacion || 'horizontal'}
-                      estudiante={modeloMiami.estudiante_nombre || nombreEstudianteCompleto || 'ESTUDIANTE EDUMIN'}
-                      programa={certMiamiDb.programa_titulo || diplomadosProgreso[0]?.titulo || 'DIPLOMADO'}
-                      modulo={miamiModulosEn[0] || certMiamiDb.modulo_titulo || undefined}
-                      horas={certMiamiDb.horas_lectivas || '108 horas académicas'}
-                      fecha={certMiamiDb.fecha_emision}
-                      codigo={certMiamiDb.codigo_verificacion || 'EDUMIN'}
-                      imagenFondoUrl={modeloMiami.imagenFondoUrl}
-                      diseno={modeloMiami.disenoCoordenadas}
-                      incluyeQr={modeloMiami.incluyeQr !== false}
-                      onPreview={() => abrirVistaPrevia({
-                        titulo: certMiamiDb.programa_titulo || 'Certificación MIAMI',
-                        subtitulo: miamiModulosEn[0] || 'San Ignacio University (Miami, FL)',
-                        fecha: certMiamiDb.fecha_emision || new Date().toISOString().split('T')[0],
-                        codigo: certMiamiDb.codigo_verificacion,
-                        horas: certMiamiDb.horas_lectivas,
-                        modelo_id: modeloMiami.modelo_id,
-                        modulosEn: miamiModulosEn,
-                        tipo: 'MIAMI'
-                      })}
-                      esOscuro={esOscuro}
-                    />
-                  )}
-
-                  {miamiEmitido && miamiPdfUrl && (
-                    <div className="p-4 bg-gradient-to-br from-indigo-950 via-slate-900 to-slate-950 text-white border-b border-slate-800 flex items-center justify-between">
-                      <div className="flex items-center gap-2.5">
-                        <Globe className="w-6 h-6 text-emerald-400 shrink-0" />
-                        <div>
-                          <span className="text-[10px] font-bold uppercase tracking-wider text-emerald-400 block">PDF Oficial Emitido</span>
-                          <span className="text-xs font-mono font-bold text-white/90">{certMiamiDb.codigo_verificacion}</span>
-                        </div>
-                      </div>
-                    </div>
-                  )}
+                <div
+                  onClick={!miamiEmitido ? () => setTarjetaOverlayId(prev => prev === overlayKeyMiami ? null : overlayKeyMiami) : undefined}
+                  className={`rounded-2xl overflow-hidden border flex flex-col justify-between transition-all ${
+                    !miamiEmitido ? 'cursor-pointer ' : ''
+                  }${
+                    esOscuro
+                      ? 'bg-slate-900/80 border-slate-800 hover:border-indigo-500/40'
+                      : 'bg-white border-slate-200 hover:border-indigo-300 shadow-sm'
+                  }`}
+                >
+                  <CertificadoMiniatura
+                    tipo="MIAMI"
+                    orientacion={modeloMiami.orientacion || 'horizontal'}
+                    estudiante={miamiEmitido ? (modeloMiami.estudiante_nombre || nombreEstudianteCompleto || 'ESTUDIANTE EDUMIN') : ''}
+                    programa={miamiEmitido ? (certMiamiDb.programa_titulo || diplomadosProgreso[0]?.titulo || 'DIPLOMADO') : tituloDipSlot}
+                    modulo={miamiEmitido ? (miamiModulosEn[0] || certMiamiDb.modulo_titulo || undefined) : undefined}
+                    horas={miamiEmitido ? (certMiamiDb.horas_lectivas || '108 horas académicas') : ''}
+                    fecha={miamiEmitido ? certMiamiDb.fecha_emision : ''}
+                    codigo={miamiEmitido ? (certMiamiDb.codigo_verificacion || 'EDUMIN') : ''}
+                    imagenFondoUrl={modeloMiami.imagenFondoUrl}
+                    diseno={modeloMiami.disenoCoordenadas}
+                    incluyeQr={miamiEmitido && !miamiPdfUrl ? modeloMiami.incluyeQr !== false : false}
+                    difuminado={!miamiEmitido}
+                    overlayVisible={!miamiEmitido && tarjetaOverlayId === overlayKeyMiami}
+                    overlayMensaje={!miamiEmitido ? overlayMsgMiami : undefined}
+                    onOverlayAutoHide={() => setTarjetaOverlayId(prev => prev === overlayKeyMiami ? null : prev)}
+                    onPreview={miamiEmitido && !miamiPdfUrl ? () => abrirVistaPrevia({
+                      titulo: certMiamiDb.programa_titulo || 'Certificación MIAMI',
+                      subtitulo: miamiModulosEn[0] || 'San Ignacio University (Miami, Florida)',
+                      fecha: certMiamiDb.fecha_emision || new Date().toISOString().split('T')[0],
+                      codigo: certMiamiDb.codigo_verificacion,
+                      horas: certMiamiDb.horas_lectivas,
+                      modelo_id: modeloMiami.modelo_id,
+                      modulosEn: miamiModulosEn,
+                      tipo: 'MIAMI'
+                    }) : undefined}
+                    esOscuro={esOscuro}
+                  />
 
                   <div className="p-5 flex-1 flex flex-col justify-between gap-4">
                     <div className="space-y-2.5">
                       <div className="flex items-center justify-between gap-2">
                         {miamiEmitido ? (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/60 shadow-2xs">
-                            <CheckCircle2 className="size-3 text-emerald-600 dark:text-emerald-400" /> Habilitado
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-600 text-white shadow-xs">
+                            <CheckCircle2 className="size-3" /> Habilitado
                           </span>
                         ) : miamiPendiente ? (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-50 dark:bg-amber-950/50 text-amber-700 dark:text-amber-300 border border-amber-200/80 dark:border-amber-800/60">
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-sky-600 text-white shadow-xs">
                             <Clock className="size-3" /> En trámite
                           </span>
                         ) : !slot.incluidoMiami ? (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-600 text-white shadow-xs">
                             Adicional
                           </span>
-                        ) : dipSlotElegible ? (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200/80 dark:border-indigo-800/60">
-                            Por solicitar
+                        ) : dipEnProgresoSlot ? (
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-600 text-white shadow-xs">
+                            <Clock className="size-3" /> En progreso
+                          </span>
+                        ) : dipBloqueadoPorCuotaSlot ? (
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-purple-600 text-white shadow-xs">
+                            <Lock className="size-3" /> Bloqueado
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-600 text-white shadow-xs">
-                            <Lock className="size-3" /> Bloqueado
+                          <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-sky-600 text-white shadow-xs">
+                            <Clock className="size-3" /> Por solicitar
                           </span>
                         )}
                         {miamiEmitido && formatearNotaCertificado(certMiamiDb?.nota_final ?? dipSlot?.promedio) && (
@@ -2259,13 +2375,13 @@ function CertificadosContent() {
                         )}
                       </div>
                       <h3 className={`text-sm font-bold uppercase leading-snug text-balance line-clamp-2 min-h-[2.45rem] ${esOscuro ? 'text-white' : 'text-slate-900'}`}>
-                        San Ignacio University (Miami, FL)
+                        San Ignacio University (Miami, Florida)
                       </h3>
 
                       {miamiEmitido ? (
                         <div className={`text-[11px] space-y-1 ${esOscuro ? 'text-slate-400' : 'text-slate-500'}`}>
-                          <p className="font-semibold text-slate-700 dark:text-slate-300 truncate">
-                            Diplomado: {limpiarTituloDiplomado(certMiamiDb.programa_titulo || tituloDipSlot)}
+                          <p className="truncate">
+                            <span className={`font-bold ${esOscuro ? 'text-slate-300' : 'text-slate-700'}`}>Diplomado:</span> {limpiarTituloDiplomado(certMiamiDb.programa_titulo || tituloDipSlot)}
                           </p>
                           {obtenerMetadatosTarjeta({
                             modelo: modeloMiami || undefined,
@@ -2275,39 +2391,25 @@ function CertificadosContent() {
                             esDiploma: true,
                           }).map((fila) => (
                             <p key={fila.label} className={fila.mono ? 'tabular-nums truncate' : 'truncate'}>
-                              {fila.label}: {fila.value}
+                              <span className={`font-bold ${esOscuro ? 'text-slate-300' : 'text-slate-700'}`}>{fila.label}:</span> {fila.value}
                             </p>
                           ))}
                         </div>
                       ) : (
-                        <>
-                          {dipSlot && (
-                            <p className="text-[11px] font-semibold text-indigo-600 dark:text-indigo-400 truncate">
-                              Diplomado: {limpiarTituloDiplomado(tituloDipSlot)}
-                            </p>
-                          )}
-                          <p className={`text-xs leading-relaxed ${esOscuro ? 'text-slate-400' : 'text-slate-600'}`}>
-                            Certificación académica internacional expedida desde EE.UU. con validez global en tu programa de alta especialización.
-                          </p>
-
-                          {slot.incluidoMiami && !dipSlotElegible && !miamiPendiente && (
-                            <p className="text-[11px] text-amber-500 mt-2 font-medium flex items-center gap-1.5 bg-amber-500/10 p-2 rounded-xl border border-amber-500/20">
-                              <AlertTriangle className="size-3.5 shrink-0" />
-                              Requisito: completa y regulariza tu diplomado.
-                            </p>
-                          )}
-                        </>
+                        <p className={`text-xs leading-relaxed ${esOscuro ? 'text-slate-400' : 'text-slate-600'}`}>
+                          Certificación académica internacional expedida desde EE.UU. con validez global en tu programa de alta especialización.
+                        </p>
                       )}
                     </div>
 
                     <div className="flex items-center gap-2 pt-1">
                       {miamiEmitido ? (
                         <>
-                          {!miamiPdfUrl && modeloMiami && (
+                          {!miamiPdfUrl && (
                             <button
                               onClick={() => abrirVistaPrevia({
                                 titulo: certMiamiDb.programa_titulo || 'Certificación MIAMI',
-                                subtitulo: miamiModulosEn[0] || 'San Ignacio University (Miami, FL)',
+                                subtitulo: miamiModulosEn[0] || 'San Ignacio University (Miami, Florida)',
                                 fecha: certMiamiDb.fecha_emision || new Date().toISOString().split('T')[0],
                                 codigo: certMiamiDb.codigo_verificacion,
                                 horas: certMiamiDb.horas_lectivas,
@@ -2369,95 +2471,235 @@ function CertificadosContent() {
                           )}
                         </>
                       ) : miamiPendiente ? (
-                      <button
-                        disabled
-                        className={`w-full font-bold py-2.5 rounded-xl border flex items-center justify-center gap-2 text-xs cursor-not-allowed ${
-                          esOscuro ? 'bg-slate-800 text-slate-400 border-slate-700' : 'bg-slate-100 text-slate-500 border-slate-200'
-                        }`}
-                      >
-                        <Clock className="w-4 h-4" /> Solicitud en revisión
-                      </button>
-                    ) : !slot.incluidoMiami ? (
-                      <a
-                        href={waMiamiUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 px-3.5 rounded-xl transition-all shadow-sm flex items-center justify-center gap-2 text-xs cursor-pointer"
-                      >
-                        <Share2 className="w-4 h-4" /> Adquirir certificación (WhatsApp)
-                      </a>
-                    ) : dipSlotElegible ? (
-                      <button
-                        onClick={() => abrirModal('MIAMI', tituloDipSlot)}
-                        className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 rounded-xl transition-all shadow-sm flex items-center justify-center gap-2 text-xs cursor-pointer"
-                      >
-                        <Globe className="w-4 h-4" /> Solicitar Certificación MIAMI
-                      </button>
-                    ) : (
-                      <button
-                        disabled
-                        className={`w-full font-bold py-2.5 rounded-xl border flex items-center justify-center gap-2 text-xs cursor-not-allowed ${
-                          esOscuro ? 'bg-slate-800 text-slate-500 border-slate-700' : 'bg-slate-100 text-slate-400 border-slate-200'
-                        }`}
-                      >
-                        <Globe className="w-4 h-4" /> Disponible al completar diplomado
-                      </button>
-                    )}
+                        <button
+                          disabled
+                          className={`w-full font-bold py-2.5 rounded-xl border flex items-center justify-center gap-2 text-xs cursor-not-allowed ${
+                            esOscuro ? 'bg-slate-800 text-slate-400 border-slate-700' : 'bg-slate-100 text-slate-500 border-slate-200'
+                          }`}
+                        >
+                          <FileSearch className="w-4 h-4" /> Solicitud en revisión
+                        </button>
+                      ) : !slot.incluidoMiami ? (
+                        <a
+                          href={waMiamiUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={(e) => e.stopPropagation()}
+                          className="w-full bg-slate-800 hover:bg-slate-900 dark:bg-slate-700 dark:hover:bg-slate-600 text-white font-bold py-2.5 px-3.5 rounded-xl transition-all shadow-sm flex items-center justify-center gap-1.5 text-xs cursor-pointer"
+                        >
+                          <span>Adquirir certificación</span>
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </a>
+                      ) : dipEnProgresoSlot ? (
+                        <Link
+                          href="/dashboard/diplomados"
+                          onClick={(e) => e.stopPropagation()}
+                          className="w-full bg-amber-600 hover:bg-amber-700 text-white font-bold py-2.5 px-4 rounded-xl transition-all shadow-sm flex items-center justify-center gap-1.5 text-xs cursor-pointer"
+                        >
+                          <span>Ir a mis diplomados</span>
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </Link>
+                      ) : dipBloqueadoPorCuotaSlot ? (
+                        <a
+                          href={waCuotaSlotUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={(e) => e.stopPropagation()}
+                          className="w-full bg-purple-600 hover:bg-purple-700 text-white font-bold py-2.5 px-4 rounded-xl transition-all shadow-sm flex items-center justify-center gap-1.5 text-xs cursor-pointer"
+                        >
+                          <span>Pagar cuota</span>
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </a>
+                      ) : (
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            abrirModal('MIAMI', tituloDipSlot, diplomadosElegiblesSlot, Boolean(slot.esRenovable));
+                          }}
+                          className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 rounded-xl transition-all shadow-sm flex items-center justify-center gap-1.5 text-xs cursor-pointer"
+                        >
+                          <Send className="w-3.5 h-3.5" />
+                          <span>Solicitar certificación internacional</span>
+                        </button>
+                      )}
                     </div>
                   </div>
                 </div>
+
+                {/* Tarjeta extra Adicional CIP si el paquete es de diplomados renovables y ya tiene su CIP incluido habilitado */}
+                {slot.esRenovable && slot.incluidoCip && cipEmitido && (() => {
+                  const overlayKeyCipExtra = `cip-extra-${dipSlot?.id || slotIdx}`;
+                  return (
+                    <div
+                      onClick={() => setTarjetaOverlayId(prev => prev === overlayKeyCipExtra ? null : overlayKeyCipExtra)}
+                      className={`rounded-2xl overflow-hidden border flex flex-col justify-between transition-all cursor-pointer ${
+                        esOscuro
+                          ? 'bg-slate-900/80 border-slate-800 hover:border-indigo-500/40'
+                          : 'bg-white border-slate-200 hover:border-indigo-300 shadow-sm'
+                      }`}
+                    >
+                      <CertificadoMiniatura
+                        tipo="CIP"
+                        orientacion={modeloCip.orientacion || 'horizontal'}
+                        estudiante=""
+                        programa={tituloDipSlot}
+                        horas=""
+                        fecha=""
+                        codigo=""
+                        imagenFondoUrl={modeloCip.imagenFondoUrl}
+                        diseno={modeloCip.disenoCoordenadas}
+                        incluyeQr={false}
+                        difuminado={true}
+                        overlayVisible={tarjetaOverlayId === overlayKeyCipExtra}
+                        overlayMensaje="Ya usaste el beneficio CIP incluido en tu paquete. Puedes adquirir una certificación adicional para otro diplomado."
+                        onOverlayAutoHide={() => setTarjetaOverlayId(prev => prev === overlayKeyCipExtra ? null : prev)}
+                        esOscuro={esOscuro}
+                      />
+                      <div className="p-5 flex-1 flex flex-col justify-between gap-4">
+                        <div className="space-y-2.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-600 text-white shadow-xs">
+                              Adicional
+                            </span>
+                          </div>
+                          <h3 className={`text-sm font-bold uppercase leading-snug text-balance line-clamp-2 min-h-[2.45rem] ${esOscuro ? 'text-white' : 'text-slate-900'}`}>
+                            Colegio de Ingenieros del Perú (CIP)
+                          </h3>
+                          <p className={`text-xs leading-relaxed ${esOscuro ? 'text-slate-400' : 'text-slate-600'}`}>
+                            Acreditación respaldada institucionalmente por el CIP para validar tus horas lectivas y especialización profesional.
+                          </p>
+                        </div>
+                        <a
+                          href={waCipUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={(e) => e.stopPropagation()}
+                          className="w-full bg-slate-800 hover:bg-slate-900 dark:bg-slate-700 dark:hover:bg-slate-600 text-white font-bold py-2.5 px-3.5 rounded-xl transition-all shadow-sm flex items-center justify-center gap-1.5 text-xs cursor-pointer"
+                        >
+                          <span>Adquirir certificación</span>
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </a>
+                      </div>
+                    </div>
+                  );
+                })()}
+
+                {/* Tarjeta extra Adicional MIAMI si el paquete es de diplomados renovables y ya tiene su MIAMI incluido habilitado */}
+                {slot.esRenovable && slot.incluidoMiami && miamiEmitido && (() => {
+                  const overlayKeyMiamiExtra = `miami-extra-${dipSlot?.id || slotIdx}`;
+                  return (
+                    <div
+                      onClick={() => setTarjetaOverlayId(prev => prev === overlayKeyMiamiExtra ? null : overlayKeyMiamiExtra)}
+                      className={`rounded-2xl overflow-hidden border flex flex-col justify-between transition-all cursor-pointer ${
+                        esOscuro
+                          ? 'bg-slate-900/80 border-slate-800 hover:border-indigo-500/40'
+                          : 'bg-white border-slate-200 hover:border-indigo-300 shadow-sm'
+                      }`}
+                    >
+                      <CertificadoMiniatura
+                        tipo="MIAMI"
+                        orientacion={modeloMiami.orientacion || 'horizontal'}
+                        estudiante=""
+                        programa={tituloDipSlot}
+                        horas=""
+                        fecha=""
+                        codigo=""
+                        imagenFondoUrl={modeloMiami.imagenFondoUrl}
+                        diseno={modeloMiami.disenoCoordenadas}
+                        incluyeQr={false}
+                        difuminado={true}
+                        overlayVisible={tarjetaOverlayId === overlayKeyMiamiExtra}
+                        overlayMensaje="Ya usaste el beneficio internacional incluido en tu paquete. Puedes adquirir una certificación adicional para otro diplomado."
+                        onOverlayAutoHide={() => setTarjetaOverlayId(prev => prev === overlayKeyMiamiExtra ? null : prev)}
+                        esOscuro={esOscuro}
+                      />
+                      <div className="p-5 flex-1 flex flex-col justify-between gap-4">
+                        <div className="space-y-2.5">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-600 text-white shadow-xs">
+                              Adicional
+                            </span>
+                          </div>
+                          <h3 className={`text-sm font-bold uppercase leading-snug text-balance line-clamp-2 min-h-[2.45rem] ${esOscuro ? 'text-white' : 'text-slate-900'}`}>
+                            San Ignacio University (Miami, Florida)
+                          </h3>
+                          <p className={`text-xs leading-relaxed ${esOscuro ? 'text-slate-400' : 'text-slate-600'}`}>
+                            Certificación académica internacional expedida desde EE.UU. con validez global en tu programa de alta especialización.
+                          </p>
+                        </div>
+                        <a
+                          href={waMiamiUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={(e) => e.stopPropagation()}
+                          className="w-full bg-slate-800 hover:bg-slate-900 dark:bg-slate-700 dark:hover:bg-slate-600 text-white font-bold py-2.5 px-3.5 rounded-xl transition-all shadow-sm flex items-center justify-center gap-1.5 text-xs cursor-pointer"
+                        >
+                          <span>Adquirir certificación</span>
+                          <ArrowRight className="w-3.5 h-3.5" />
+                        </a>
+                      </div>
+                    </div>
+                  );
+                })()}
                 </Fragment>
                 );
               })}
 
-              {/* Tarjeta Dreambuilder (habilitada si algún paquete la incluye; si no, botón WhatsApp para adquirir) */}
-              <div className={`rounded-2xl overflow-hidden border flex flex-col justify-between transition-all ${
-                esOscuro 
-                  ? 'bg-slate-900/80 border-slate-800 hover:border-indigo-500/40' 
-                  : 'bg-white border-slate-200 hover:border-indigo-300 shadow-sm'
-              }`}>
-                <div className="p-5 space-y-2.5">
-                  <div className="flex justify-between items-start">
-                    {incluyeDreambuilderEstudiante ? (
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-50 dark:bg-emerald-950/50 text-emerald-700 dark:text-emerald-300 border border-emerald-200/80 dark:border-emerald-800/60 shadow-2xs">
-                        <CheckCircle2 className="size-3 text-emerald-600 dark:text-emerald-400" /> Habilitado
-                      </span>
-                    ) : (
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700">
-                        Adicional
-                      </span>
-                    )}
+              {/* Tarjeta DreamBuilder (solo visible si el paquete del estudiante la incluye) */}
+              {incluyeDreambuilderEstudiante && (
+                <div className={`rounded-2xl overflow-hidden border flex flex-col justify-between transition-all ${
+                  esOscuro
+                    ? 'bg-slate-900/80 border-slate-800 hover:border-indigo-500/40'
+                    : 'bg-white border-slate-200 hover:border-indigo-300 shadow-sm'
+                }`}>
+                  {/* Miniatura referencial DreamBuilder sobre fondo neutro uniforme */}
+                  <div className={`relative w-full h-48 sm:h-52 border-b flex items-center justify-center p-3 overflow-hidden transition-colors ${
+                    esOscuro ? 'bg-slate-950/75 border-slate-800/90' : 'bg-slate-100/85 border-slate-200/80'
+                  }`}>
+                    <div className="h-full aspect-[297/210] max-w-full bg-white text-slate-900 rounded-md shadow-md border border-slate-200/70 p-3 flex flex-col justify-between relative overflow-hidden">
+                      <div className="absolute top-0 inset-x-0 h-1.5 bg-gradient-to-r from-sky-600 via-amber-500 to-rose-600" />
+                      <div className="flex items-center justify-between pt-1">
+                        <span className="text-[7px] font-extrabold tracking-widest text-sky-800 uppercase">DREAMBUILDER</span>
+                        <span className="text-[6px] font-bold text-amber-600">ASU</span>
+                      </div>
+                      <div className="text-center space-y-1 my-auto">
+                        <p className="text-[6px] uppercase tracking-widest text-slate-400">Certificate of Completion</p>
+                        <p className="text-[9px] font-extrabold text-slate-900 uppercase">PROGRAMA DREAMBUILDER</p>
+                        <p className="text-[6px] text-slate-500">Arizona State University &amp; Freeport-McMoRan</p>
+                      </div>
+                      <div className="flex items-end justify-between">
+                        <span className="text-[6px] text-slate-400">Portal externo oficial</span>
+                        <span className="text-[6px] font-bold text-sky-700">Referencial</span>
+                      </div>
+                    </div>
                   </div>
-                  <h3 className={`text-sm font-bold uppercase leading-snug text-balance line-clamp-2 min-h-[2.45rem] ${esOscuro ? 'text-white' : 'text-slate-900'}`}>
-                    Programa Dreambuilder (Thunderbird School)
-                  </h3>
-                  <p className={`text-xs leading-relaxed ${esOscuro ? 'text-slate-400' : 'text-slate-600'}`}>
-                    Acreditación en gestión empresarial y emprendimiento internacional respaldada por la Universidad de Arizona y Freeport-McMoRan.
-                  </p>
-                </div>
 
-                <div className="p-5 pt-0">
-                  {incluyeDreambuilderEstudiante ? (
+                  <div className="p-5 flex-1 flex flex-col justify-between gap-4">
+                    <div className="space-y-2.5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-600 text-white shadow-xs">
+                          <CheckCircle2 className="size-3" /> Habilitado
+                        </span>
+                      </div>
+                      <h3 className={`text-sm font-bold uppercase leading-snug text-balance line-clamp-2 min-h-[2.45rem] ${esOscuro ? 'text-white' : 'text-slate-900'}`}>
+                        Programa DreamBuilder
+                      </h3>
+                      <p className={`text-xs leading-relaxed ${esOscuro ? 'text-slate-400' : 'text-slate-600'}`}>
+                        Acreditación en gestión empresarial y emprendimiento internacional respaldada por la Universidad de Arizona y Freeport-McMoRan.
+                      </p>
+                    </div>
+
                     <a
                       href={dreambuilderUrl}
                       target="_blank"
                       rel="noopener noreferrer"
                       className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 rounded-xl transition-all shadow-sm flex items-center justify-center gap-2 text-xs cursor-pointer"
                     >
-                      <Rocket className="w-4 h-4" /> Ingresar al portal y certificarme
+                      <Rocket className="w-4 h-4" /> Ingresar al portal
                     </a>
-                  ) : (
-                    <a
-                      href="https://wa.me/51980694497?text=Hola%2C%20deseo%20informaci%C3%B3n%20de%20costos%20para%20adquirir%20la%20certificaci%C3%B3n%20del%20Programa%20Dreambuilder."
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-2.5 px-3.5 rounded-xl transition-all shadow-sm flex items-center justify-center gap-2 text-xs cursor-pointer"
-                    >
-                      <Share2 className="w-4 h-4" /> Adquirir certificación (WhatsApp)
-                    </a>
-                  )}
+                  </div>
                 </div>
-              </div>
+              )}
 
             </div>
             )}
@@ -2541,12 +2783,9 @@ function CertificadosContent() {
                 <div className="w-full flex flex-col items-center p-3 sm:p-4 shrink max-h-[70vh] overflow-y-auto space-y-5">
                   {modalVistaPrevia.tipo === 'MIAMI' && Array.isArray(modalVistaPrevia.modulosEn) && modalVistaPrevia.modulosEn.length > 0 ? (
                     modalVistaPrevia.modulosEn.slice(0, 3).map((modEn: string, idxHoja: number) => (
-                      <div key={idxHoja} className="w-full flex flex-col items-center gap-2">
-                        <span className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full ${esOscuro ? 'bg-slate-800 text-slate-300' : 'bg-slate-100 text-slate-600'}`}>
-                          Hoja {idxHoja + 1} de {Math.min(3, modalVistaPrevia.modulosEn!.length)}
-                        </span>
+                      <div key={idxHoja} className="w-full flex flex-col items-center">
                         <div
-                          className="mx-auto flex items-center justify-center"
+                          className="relative mx-auto flex items-center justify-center"
                           style={{
                             width: esVerticalModal
                               ? 'min(86vw, calc((76vh - 110px) * 210 / 297), 460px)'
@@ -2568,6 +2807,9 @@ function CertificadosContent() {
                             incluyeQr={modeloActivo?.incluyeQr !== false}
                             className="!shadow-xl !rounded-lg"
                           />
+                          <span className="absolute bottom-3 left-1/2 -translate-x-1/2 z-10 pointer-events-none shadow-md text-[11px] font-bold px-3 py-0.5 rounded-full bg-slate-900/80 text-white border border-white/15 backdrop-blur-xs">
+                            Hoja {idxHoja + 1} de {Math.min(3, modalVistaPrevia.modulosEn!.length)}
+                          </span>
                         </div>
                       </div>
                     ))
@@ -2748,20 +2990,20 @@ function CertificadosContent() {
 
                     <div>
                       <label className={`block text-xs font-bold mb-1 ${esOscuro ? 'text-slate-300' : 'text-slate-700'}`}>Diplomado aplicado</label>
-                      {paqueteUsuario === 'ILIMITADO' || diplomadosProgreso.length > 1 ? (
+                      {modalEsRenovable && modalOpcionesDiplomado.length > 1 ? (
                         <select
                           value={diplomadoSeleccionado}
                           onChange={(e) => setDiplomadoSeleccionado(e.target.value)}
                           disabled={tieneSolicitudRectificacionPendiente}
                           className={`w-full border rounded-xl px-4 py-2.5 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-indigo-600 disabled:opacity-60 ${esOscuro ? 'bg-slate-950 border-slate-800 text-white' : 'bg-slate-50 border-slate-200 text-slate-800'}`}
                         >
-                          {diplomadosProgreso.map((dip: any) => (
+                          {modalOpcionesDiplomado.map((dip: any) => (
                             <option key={dip.id} value={dip.titulo}>{dip.titulo}</option>
                           ))}
                         </select>
                       ) : (
                         <div className={boxClass}>
-                          <span className="truncate">{diplomadosProgreso[0]?.titulo || 'GEOMETALURGIA'}</span>
+                          <span className="truncate">{diplomadoSeleccionado || modalOpcionesDiplomado[0]?.titulo || diplomadosProgreso[0]?.titulo || 'DIPLOMADO'}</span>
                         </div>
                       )}
                     </div>
