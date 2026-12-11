@@ -353,7 +353,7 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
         e.preventDefault();
         e.stopPropagation();
         setZoomEditor((prev) =>
-          Math.min(3, Math.max(0.5, Number((prev - e.deltaY * 0.0025).toFixed(2))))
+          Math.min(5, Math.max(0.5, Number((prev - e.deltaY * 0.0025).toFixed(2))))
         );
       }
     };
@@ -367,7 +367,7 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
         const newDist = Math.hypot(dx, dy);
         const ratio = newDist / Math.max(1, pinchZoomRef.current.dist);
         setZoomEditor(
-          Math.min(3, Math.max(0.5, Number((pinchZoomRef.current.startZoom * ratio).toFixed(2))))
+          Math.min(5, Math.max(0.5, Number((pinchZoomRef.current.startZoom * ratio).toFixed(2))))
         );
       }
     };
@@ -2077,7 +2077,7 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                         <AvanzaCertificateRenderer
                           tipo={modelo.tipo}
                           orientacion={modelo.orientacion || 'horizontal'}
-                          estudiante="QUISPE RAMOS, JUAN CARLOS"
+                          estudiante="Quispe Ramos, Juan Carlos"
                           programa={
                             modelo.recursoAsignadoNombre && modelo.asignacionAlcance === 'PRODUCTO_ESPECIFICO'
                               ? modelo.recursoAsignadoNombre
@@ -2100,8 +2100,8 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                           horas={modelo.horas || (modelo.tipo === 'MODULAR' ? '108 horas académicas' : '325 horas académicas y 13 créditos')}
                           codigo="EDM-2026-A4"
                           fecha="2026-10-20"
-                          fechaInicio="2026-08-20"
-                          fechaFin="2026-10-20"
+                          fechaInicio="2026-09-12"
+                          fechaFin="2026-12-11"
                           imagenFondoUrl={modelo.imagenFondoUrl}
                           incluyeQr={modelo.disenoCoordenadas?.qr?.visible !== undefined ? Boolean(modelo.disenoCoordenadas.qr.visible) : (modelo.incluyeQr !== false)}
                           diseno={modelo.disenoCoordenadas}
@@ -3365,7 +3365,7 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                               return itm?.creditos !== undefined && itm?.creditos !== null ? itm.creditos : (editorTipo === 'MODULAR' ? '4' : editorTipo === 'DIPLOMA' ? '13' : undefined);
                             })(),
                             fecha: new Date().toISOString().split('T')[0],
-                            fechaInicio: new Date(Date.now() - 60 * 86400000).toISOString().split('T')[0],
+                            fechaInicio: '2026-09-12',
                             fechaFin: new Date().toISOString().split('T')[0],
                             codigo: 'HNYNXT2',
                             imagenFondoUrl: editorImagenFondo,
@@ -3604,7 +3604,7 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                       </span>
                       <button
                         type="button"
-                        onClick={() => setZoomEditor((z) => Math.min(3, Number((z + 0.25).toFixed(2))))}
+                        onClick={() => setZoomEditor((z) => Math.min(5, Number((z + 0.25).toFixed(2))))}
                         className="px-2 py-0.5 bg-slate-800 hover:bg-slate-700 text-slate-200 rounded-lg text-xs font-bold cursor-pointer"
                         title="Acercar"
                       >
@@ -3679,7 +3679,7 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                               horas={horasDin}
                               creditos={credsDin}
                               fecha={new Date().toISOString().split('T')[0]}
-                              fechaInicio={new Date(Date.now() - 60 * 86400000).toISOString().split('T')[0]}
+                              fechaInicio="2026-09-12"
                               fechaFin={new Date().toISOString().split('T')[0]}
                               codigo="HNYNXT2"
                           imagenFondoUrl={editorImagenFondo}
@@ -4185,7 +4185,7 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                       modulo={(modeloParaPrevisualizar.tipo === 'MODULAR' || modeloParaPrevisualizar.tipo === 'MIAMI') ? moduloSimuladoEnModal : undefined}
                       horas={resolverHorasSimuladasModal(modeloParaPrevisualizar, programaSimuladoEnModal, moduloSimuladoEnModal)}
                       fecha={new Date().toISOString().split('T')[0]}
-                      fechaInicio={new Date(Date.now() - 60 * 86400000).toISOString().split('T')[0]}
+                      fechaInicio="2026-09-12"
                       fechaFin={new Date().toISOString().split('T')[0]}
                       codigo="HNYNXT2"
                       imagenFondoUrl={modeloParaPrevisualizar.imagenFondoUrl}
@@ -4214,13 +4214,13 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                       await descargarCertificadoA4Pdf({
                         tipo: modeloParaPrevisualizar.tipo,
                         orientacion: modeloParaPrevisualizar.orientacion || 'horizontal',
-                        estudiante: 'QUISPE RAMOS, JUAN CARLOS',
+                        estudiante: 'Quispe Ramos, Juan Carlos',
                         programa: programaSimuladoEnModal,
                         modulo: (modeloParaPrevisualizar.tipo === 'MODULAR' || modeloParaPrevisualizar.tipo === 'MIAMI') ? moduloSimuladoEnModal : undefined,
                         modulosEn: modulosEnModalPdf && modulosEnModalPdf.length > 0 ? modulosEnModalPdf : (modeloParaPrevisualizar.tipo === 'MIAMI' ? [moduloSimuladoEnModal] : undefined),
                         horas: resolverHorasSimuladasModal(modeloParaPrevisualizar, programaSimuladoEnModal, moduloSimuladoEnModal),
                         fecha: new Date().toISOString().split('T')[0],
-                        fechaInicio: new Date(Date.now() - 60 * 86400000).toISOString().split('T')[0],
+                        fechaInicio: '2026-09-12',
                         fechaFin: new Date().toISOString().split('T')[0],
                         codigo: 'HNYNXT2',
                         imagenFondoUrl: modeloParaPrevisualizar.imagenFondoUrl,
