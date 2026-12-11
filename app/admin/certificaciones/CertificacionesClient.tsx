@@ -4180,7 +4180,7 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                     <AvanzaCertificateRenderer
                       tipo={modeloParaPrevisualizar.tipo}
                       orientacion={modeloParaPrevisualizar.orientacion || 'horizontal'}
-                      estudiante="QUISPE RAMOS, JUAN CARLOS"
+                      estudiante="Quispe Ramos, Juan Carlos"
                       programa={programaSimuladoEnModal}
                       modulo={(modeloParaPrevisualizar.tipo === 'MODULAR' || modeloParaPrevisualizar.tipo === 'MIAMI') ? moduloSimuladoEnModal : undefined}
                       horas={resolverHorasSimuladasModal(modeloParaPrevisualizar, programaSimuladoEnModal, moduloSimuladoEnModal)}
