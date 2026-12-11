@@ -18,7 +18,8 @@ import {
   resolverTextoHorasCreditos,
   resolverTextoHoras,
   resolverTextoCreditos,
-  dividirTextoProgramaEnLineas
+  dividirTextoProgramaEnLineas,
+  resolverEstiloEstudianteEfectivo
 } from '@/components/certificates/AvanzaCertificateRenderer';
 import QRCode from 'qrcode';
 import { generarUrlQRValidacion } from '@/lib/utils/certificateUtils';
@@ -379,6 +380,7 @@ async function renderizarCertificadoAJpeg(data: CertificadoPdfData): Promise<{
 
   const esDiploma = String(data.tipo).toUpperCase() === 'DIPLOMA';
   const rawEstudiante = (data.estudiante || 'Quispe Ramos, Juan Carlos').trim();
+  cfg.estudiante = resolverEstiloEstudianteEfectivo(data.tipo, rawEstudiante, cfg.estudiante, orientacion);
   const nombreEstudiante = formatearNombreSegunEstilo(rawEstudiante, cfg.estudiante.formatoNombre);
 
   const progClean = (data.programa || '')

@@ -263,6 +263,43 @@ export function formatearNombreSegunEstilo(
 }
 
 /**
+ * Detecta si el nombre completo recibido desde Supabase está completamente en mayúsculas.
+ */
+export function esNombreCompletoTodoMayusculas(nombre?: string | null): boolean {
+  if (!nombre) return false;
+  const limpio = nombre.trim();
+  return /[A-ZÁÉÍÓÚÜÑ]/.test(limpio) && !/[a-záéíóúüñ]/.test(limpio);
+}
+
+/**
+ * Regla interna exclusiva para certificados CIP:
+ * Si el nombre completo del estudiante viene todo en mayúsculas desde Supabase,
+ * usa Bodoni Moda regular (sin negrita, cursiva ni subrayado), reduce 20 pt al tamaño
+ * original y suma 0.4 cm a la posición Y de la plantilla.
+ */
+export function resolverEstiloEstudianteEfectivo(
+  tipo: string,
+  estudianteRaw: string,
+  elemEstudiante: PosicionElemento,
+  orientacion: 'horizontal' | 'vertical' = 'horizontal'
+): PosicionElemento {
+  if (String(tipo).toUpperCase() !== 'CIP' || !esNombreCompletoTodoMayusculas(estudianteRaw)) {
+    return elemEstudiante;
+  }
+  const altoA4Cm = orientacion === 'vertical' ? 29.7 : 21.0;
+  const deltaYPct = (0.4 / altoA4Cm) * 100;
+  return {
+    ...elemEstudiante,
+    fuente: 'serif-bodoni-moda',
+    negrita: false,
+    cursiva: false,
+    subrayado: false,
+    tamanoFuente: Math.max(8, (elemEstudiante.tamanoFuente || 36) - 20),
+    y: Math.min(100, Number(((elemEstudiante.y ?? 32) + deltaYPct).toFixed(4)))
+  };
+}
+
+/**
  * Resuelve la redacción de horas y créditos según la configuración del certificado:
  * - 'horas-y-creditos': Horas y créditos juntos
  * - 'solo-horas': Únicamente horas
@@ -799,6 +836,7 @@ export default function AvanzaCertificateRenderer({
 
   // Formateo del nombre según preferencia (Apellidos, Nombres | Nombres y Apellidos | Mayúsculas)
   const nombreRaw = (estudiante || 'Quispe Ramos, Juan Carlos').trim();
+  cfg.estudiante = resolverEstiloEstudianteEfectivo(tipo, nombreRaw, cfg.estudiante, orientacion);
   const nombreEstudiante = formatearNombreSegunEstilo(nombreRaw, cfg.estudiante.formatoNombre);
 
   // Redacción de Horas (variable independiente)

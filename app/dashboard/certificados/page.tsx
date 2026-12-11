@@ -207,6 +207,8 @@ function CertificadoMiniatura({
   modulo,
   horas,
   fecha,
+  fechaInicio,
+  fechaFin,
   codigo,
   imagenFondoUrl,
   diseno,
@@ -226,6 +228,8 @@ function CertificadoMiniatura({
   modulo?: string | null;
   horas?: string;
   fecha?: string;
+  fechaInicio?: string;
+  fechaFin?: string;
   codigo: string;
   imagenFondoUrl?: string | null;
   diseno?: React.ComponentProps<typeof AvanzaCertificateRenderer>['diseno'];
@@ -268,6 +272,8 @@ function CertificadoMiniatura({
           modulo={modulo}
           horas={horas}
           fecha={fecha}
+          fechaInicio={fechaInicio}
+          fechaFin={fechaFin}
           codigo={aplicarBlur ? 'EDUMIN-BLOQUEADO' : codigo}
           imagenFondoUrl={imagenFondoUrl}
           diseno={diseno}
@@ -467,6 +473,8 @@ function CertificadosContent() {
     subtitulo: string;
     categoria?: string;
     fecha: string;
+    fechaInicio?: string;
+    fechaFin?: string;
     codigo: string;
     horas?: string;
     modelo_id?: string;
@@ -964,6 +972,8 @@ function CertificadosContent() {
     subtitulo?: string;
     horas?: string;
     fecha: string;
+    fechaInicio?: string;
+    fechaFin?: string;
     codigo: string;
     modelo_id?: string;
   }) => {
@@ -1193,6 +1203,8 @@ function CertificadosContent() {
     subtitulo: string;
     categoria?: string;
     fecha: string;
+    fechaInicio?: string;
+    fechaFin?: string;
     codigo: string;
     horas?: string;
     modelo_id?: string;
@@ -2099,6 +2111,8 @@ function CertificadosContent() {
                     programa={cipEmitido ? (certCipDb.programa_titulo || diplomadosProgreso[0]?.titulo || 'DIPLOMADO') : tituloDipSlot}
                     horas={cipEmitido ? (certCipDb.horas_lectivas || '325 horas académicas') : ''}
                     fecha={cipEmitido ? certCipDb.fecha_emision : ''}
+                    fechaInicio={cipEmitido ? certCipDb.plantilla_snapshot?.fechaInicio : undefined}
+                    fechaFin={cipEmitido ? certCipDb.plantilla_snapshot?.fechaFin : undefined}
                     codigo={cipEmitido ? (certCipDb.codigo_verificacion || 'EDUMIN') : ''}
                     imagenFondoUrl={modeloCip.imagenFondoUrl}
                     diseno={modeloCip.disenoCoordenadas}
@@ -2111,6 +2125,8 @@ function CertificadosContent() {
                       titulo: certCipDb.programa_titulo || 'Certificación CIP',
                       subtitulo: 'Colegio de Ingenieros del Perú (CIP)',
                       fecha: certCipDb.fecha_emision || new Date().toISOString().split('T')[0],
+                      fechaInicio: certCipDb.plantilla_snapshot?.fechaInicio,
+                      fechaFin: certCipDb.plantilla_snapshot?.fechaFin,
                       codigo: certCipDb.codigo_verificacion,
                       horas: certCipDb.horas_lectivas,
                       modelo_id: modeloCip.modelo_id,
@@ -2226,6 +2242,8 @@ function CertificadosContent() {
                                     programa: certCipDb.programa_titulo || 'DIPLOMADO',
                                     horas: certCipDb.horas_lectivas || '325 horas académicas',
                                     fecha: certCipDb.fecha_emision,
+                                    fechaInicio: certCipDb.plantilla_snapshot?.fechaInicio,
+                                    fechaFin: certCipDb.plantilla_snapshot?.fechaFin,
                                     codigo: cod,
                                     dni: docDni,
                                     orientacion: modeloCip?.orientacion || 'horizontal',
@@ -2747,6 +2765,8 @@ function CertificadosContent() {
                             modulosEn: modalVistaPrevia.modulosEn,
                             horas: modalVistaPrevia.horas || (modalVistaPrevia.tipo === 'Diplomado' ? '325 horas académicas y 13 créditos académicos' : (modalVistaPrevia.tipo === 'Modular' ? '108 horas académicas' : '24 horas académicas')),
                             fecha: modalVistaPrevia.fecha,
+                            fechaInicio: modalVistaPrevia.fechaInicio,
+                            fechaFin: modalVistaPrevia.fechaFin,
                             codigo: cod,
                             dni: docDni,
                             orientacion: orientacionFinal,
@@ -2831,6 +2851,8 @@ function CertificadosContent() {
                         modulo={modalVistaPrevia.tipo === 'Modular' ? modalVistaPrevia.titulo : (modalVistaPrevia.tipo === 'MIAMI' ? (modalVistaPrevia.modulosEn?.[0] || modalVistaPrevia.subtitulo) : undefined)}
                         horas={modalVistaPrevia.horas || (modalVistaPrevia.tipo === 'Diplomado' ? '325 horas académicas' : (modalVistaPrevia.tipo === 'Modular' ? '108 horas académicas' : '24 horas académicas'))}
                         fecha={modalVistaPrevia.fecha}
+                        fechaInicio={modalVistaPrevia.fechaInicio}
+                        fechaFin={modalVistaPrevia.fechaFin}
                         codigo={modalVistaPrevia.codigo}
                         imagenFondoUrl={modeloActivo?.imagenFondoUrl}
                         diseno={modeloActivo?.disenoCoordenadas}
