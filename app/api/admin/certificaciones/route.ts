@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { parseDiplomadosFromProfile, parseCursosFromProfile } from '@/lib/utils/profileParser';
-import { generarCodigoUnicoCertificado, formatearNombreCertificado, normalizarCodigoCertificado, capitalizarPalabras, formatearHorasModulo } from '@/lib/utils/certificateUtils';
+import { generarCodigoUnicoCertificado, formatearNombreCertificado, normalizarCodigoCertificado, capitalizarPalabras, formatearHorasModulo, calcularFechasCip } from '@/lib/utils/certificateUtils';
 import { obtenerModelosCertificados } from '@/lib/utils/modelosCertificados';
 
 async function obtenerModulosEnDiplomado(admin: any, programaTitulo?: string | null): Promise<string[]> {
@@ -23,6 +23,102 @@ async function obtenerModulosEnDiplomado(admin: any, programaTitulo?: string | n
   } catch {
     return [];
   }
+}
+
+function normalizarTextoCip(val?: string | null): string {
+  return String(val || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/^DIPLOMADO\s+(DE\s+ALTA\s+ESPECIALIZACION\s+)?EN\s+/i, '')
+    .toLowerCase()
+    .trim();
+}
+
+function extraerFechaCortaIso(raw?: string | null): string | null {
+  if (!raw || typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const m = trimmed.match(/^(\d{4}-\d{2}-\d{2})/);
+  return m ? m[1] : null;
+}
+
+function resolverDatosFechasCipDesdeRegistros(
+  profAlumno: any,
+  programaTitulo: string,
+  notasRows: any[]
+): { fechaInicioBase: string | null; fechaFinExamen: string | null; tieneExamenRegistrado: boolean } {
+  const targetNorm = normalizarTextoCip(programaTitulo);
+  const dips = profAlumno ? parseDiplomadosFromProfile(profAlumno) : [];
+  const dipMatch = dips.find((d: any) => {
+    const tNorm = normalizarTextoCip(d.titulo);
+    return tNorm === targetNorm || (targetNorm && (tNorm.includes(targetNorm) || targetNorm.includes(tNorm)));
+  });
+
+  const fechaInicioBase =
+    extraerFechaCortaIso(dipMatch?.fecha_inicio_clases) ||
+    extraerFechaCortaIso(dipMatch?.fecha_inscripcion) ||
+    extraerFechaCortaIso(dipMatch?.fecha) ||
+    extraerFechaCortaIso(profAlumno?.created_at) ||
+    null;
+
+  const notasDiplomado = (Array.isArray(notasRows) ? notasRows : []).filter((n: any) => {
+    const nomNorm = normalizarTextoCip(n.diplomado_nombre);
+    if (!targetNorm) return true;
+    return nomNorm === targetNorm || nomNorm.includes(targetNorm) || targetNorm.includes(nomNorm);
+  });
+
+  const poolNotas = notasDiplomado.length > 0 ? notasDiplomado : [];
+  let maxFechaMs = -1;
+  let fechaFinExamen: string | null = null;
+
+  for (const row of poolNotas) {
+    const metaTiempo =
+      row?.respuestas && typeof row.respuestas === 'object' && !Array.isArray(row.respuestas)
+        ? (row.respuestas as any).__meta_tiempo
+        : null;
+    const rawFecha = row.fecha_fin || metaTiempo?.fecha_fin || row.updated_at || row.created_at || null;
+    if (!rawFecha) continue;
+    const ms = Date.parse(String(rawFecha));
+    if (!Number.isNaN(ms) && ms > maxFechaMs) {
+      maxFechaMs = ms;
+      fechaFinExamen = extraerFechaCortaIso(String(rawFecha));
+    }
+  }
+
+  return {
+    fechaInicioBase,
+    fechaFinExamen,
+    tieneExamenRegistrado: Boolean(fechaFinExamen)
+  };
+}
+
+async function resolverDatosFechasCip(
+  admin: any,
+  docAlumno: string,
+  programaTitulo: string,
+  profAlumnoOptional?: any
+): Promise<{ fechaInicioBase: string | null; fechaFinExamen: string | null; tieneExamenRegistrado: boolean }> {
+  let profAlumno = profAlumnoOptional;
+  if (!profAlumno && docAlumno) {
+    const { data } = await admin
+      .from('profiles')
+      .select('id, numero_documento, diplomados, created_at')
+      .eq('numero_documento', docAlumno)
+      .limit(1)
+      .maybeSingle();
+    profAlumno = data || null;
+  }
+
+  let notasRows: any[] = [];
+  if (docAlumno) {
+    const { data: notasData } = await admin
+      .from('notas_modulos')
+      .select('diplomado_nombre, diplomado_numero, fecha_fin, updated_at, respuestas')
+      .eq('numero_documento', docAlumno);
+    if (Array.isArray(notasData)) notasRows = notasData;
+  }
+
+  return resolverDatosFechasCipDesdeRegistros(profAlumno, programaTitulo, notasRows);
 }
 
 export async function GET(request?: Request) {
@@ -61,12 +157,45 @@ export async function GET(request?: Request) {
         .select('*')
         .order('created_at', { ascending: false });
       if (cData && cData.length > 0) {
+        const dnisCip = Array.from(
+          new Set(
+            cData
+              .filter((c: any) => String(c.tipo || '').toUpperCase() === 'CIP' && c.numero_documento)
+              .map((c: any) => String(c.numero_documento).trim())
+          )
+        );
+        const notasPorDni = new Map<string, any[]>();
+        if (dnisCip.length > 0) {
+          const { data: notasCipData } = await admin
+            .from('notas_modulos')
+            .select('numero_documento, diplomado_nombre, diplomado_numero, fecha_fin, updated_at, respuestas')
+            .in('numero_documento', dnisCip);
+          (notasCipData || []).forEach((n: any) => {
+            const k = String(n.numero_documento || '').trim();
+            if (!notasPorDni.has(k)) notasPorDni.set(k, []);
+            notasPorDni.get(k)!.push(n);
+          });
+        }
+        const profilePorDni = new Map<string, any>();
+        (profiles || []).forEach((p: any) => {
+          if (p.numero_documento) profilePorDni.set(String(p.numero_documento).trim(), p);
+        });
+
         cData.forEach(c => {
           const tipoUpper = String(c.tipo || '').toUpperCase();
           const snapshot = c.plantilla_snapshot || {};
           let esPendiente = false;
           if (tipoUpper === 'CIP' || tipoUpper === 'MIAMI' || tipoUpper === 'EXTERNA') {
             esPendiente = snapshot.estado_tramite === 'PENDIENTE' || c.estado === 'PENDIENTE';
+            const docKey = String(c.numero_documento || '').trim();
+            const datosCip = tipoUpper === 'CIP'
+              ? resolverDatosFechasCipDesdeRegistros(
+                  profilePorDni.get(docKey),
+                  c.programa_titulo || '',
+                  notasPorDni.get(docKey) || []
+                )
+              : null;
+
             solicitudes.push({
               id: c.id,
               estudiante: c.estudiante_nombre || c.nombre_estudiante || 'Estudiante',
@@ -78,7 +207,12 @@ export async function GET(request?: Request) {
               fecha: c.fecha_emision || (c.created_at ? String(c.created_at).split('T')[0] : ''),
               estado: esPendiente ? 'Pendiente' : 'Emitido',
               codigo: c.codigo_verificacion,
-              archivo_pdf_url: snapshot.archivo_pdf_url || null
+              archivo_pdf_url: snapshot.archivo_pdf_url || null,
+              ...(datosCip ? {
+                fechaInicioBase: datosCip.fechaInicioBase,
+                fechaFinExamen: datosCip.fechaFinExamen,
+                tieneExamenRegistrado: datosCip.tieneExamenRegistrado
+              } : {})
             });
           }
 
@@ -465,7 +599,7 @@ export async function POST(request: Request) {
 
         const { data: profDoc } = await admin
           .from('profiles')
-          .select('tipo_documento, numero_documento')
+          .select('id, tipo_documento, numero_documento, diplomados, created_at')
           .eq('numero_documento', dni)
           .limit(1)
           .maybeSingle();
@@ -475,6 +609,14 @@ export async function POST(request: Request) {
         let modulosEnFinal = Array.isArray(snapshotFinal.modulos_en) ? snapshotFinal.modulos_en : undefined;
         if (String(tipo || '').toUpperCase() === 'MIAMI' && (!modulosEnFinal || modulosEnFinal.length === 0)) {
           modulosEnFinal = await obtenerModulosEnDiplomado(admin, programa);
+        }
+
+        let fechasCipManual: { fechaInicio: string; fechaFin: string } | null = null;
+        if (String(tipo || '').toUpperCase() === 'CIP') {
+          const datosCip = await resolverDatosFechasCip(admin, profDoc?.numero_documento || dni, programa, profDoc);
+          const fechaFinBase = body.fechaFinCip || datosCip.fechaFinExamen || fechaEmision;
+          const calc = calcularFechasCip(datosCip.fechaInicioBase, fechaFinBase);
+          fechasCipManual = { fechaInicio: calc.fechaInicio, fechaFin: calc.fechaFin };
         }
 
         const { data: certInsertado, error: errInsert } = await admin
@@ -494,6 +636,7 @@ export async function POST(request: Request) {
             plantilla_snapshot: {
               ...snapshotFinal,
               ...(modulosEnFinal && modulosEnFinal.length > 0 ? { modulos_en: modulosEnFinal } : {}),
+              ...(fechasCipManual ? fechasCipManual : {}),
               modelo_id: modelo_id || snapshotFinal.modelo_id || 'mod-avanza-dip',
               horas: horasLectivas,
               estado_tramite: 'EMITIDO'
@@ -642,7 +785,7 @@ export async function POST(request: Request) {
 
       const [{ data: profAlumno }, { data: catDips }] = await Promise.all([
         docAlumno
-          ? admin.from('profiles').select('id, nombres, apellidos, diplomados').eq('numero_documento', docAlumno).limit(1).maybeSingle()
+          ? admin.from('profiles').select('id, nombres, apellidos, diplomados, created_at').eq('numero_documento', docAlumno).limit(1).maybeSingle()
           : Promise.resolve({ data: null }),
         admin.from('diplomados_y_cursos').select('id, codigo, titulo, horas, creditos')
       ]);
@@ -715,6 +858,14 @@ export async function POST(request: Request) {
             moduloTituloFinal = modulosEn[0];
           }
         }
+      }
+
+      if (tipoCert === 'CIP') {
+        const datosCip = await resolverDatosFechasCip(admin, docAlumno, programaTitulo, profAlumno);
+        const fechaFinBase = body.fechaFinCip || datosCip.fechaFinExamen || fechaHoy;
+        const calcCip = calcularFechasCip(datosCip.fechaInicioBase, fechaFinBase);
+        snapshotNuevo.fechaInicio = calcCip.fechaInicio;
+        snapshotNuevo.fechaFin = calcCip.fechaFin;
       }
 
       await admin

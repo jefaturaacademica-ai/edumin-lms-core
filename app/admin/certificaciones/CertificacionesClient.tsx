@@ -31,7 +31,7 @@ import AvanzaCertificateRenderer, {
   resolverTextoCreditos
 } from '@/components/certificates/AvanzaCertificateRenderer';
 import { descargarCertificadoA4Pdf, optimizarImagenFondo } from '@/lib/utils/certificatePdf';
-import { formatearHorasModulo } from '@/lib/utils/certificateUtils';
+import { formatearHorasModulo, calcularFechasCip } from '@/lib/utils/certificateUtils';
 
 export interface ModeloCertificado {
   id: string;
@@ -267,6 +267,7 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
   const [archivoPdf, setArchivoPdf] = useState<File | null>(null);
   const [modoAprobacionCip, setModoAprobacionCip] = useState<'PLANTILLA' | 'PDF'>('PLANTILLA');
   const [modeloAprobacionId, setModeloAprobacionId] = useState<string>('');
+  const [fechaFinCipModal, setFechaFinCipModal] = useState<string>('');
   const [enviandoAprobacionCip, setEnviandoAprobacionCip] = useState(false);
 
   // Modal para registro directo de certificación externa (sin requerir solicitud de alumno)
@@ -459,6 +460,11 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
     return '325 horas académicas y 13 créditos académicos';
   };
 
+  const getBaseElementoDefault = (campo: keyof DisenoCoordenadas): PosicionElemento => {
+    const base = editorOrientacion === 'vertical' ? DISENO_DEFAULT_VERTICAL : DISENO_DEFAULT_HORIZONTAL;
+    return (base[campo] || DISENO_DEFAULT_HORIZONTAL.fecha) as PosicionElemento;
+  };
+
   const actualizarPosicionElemento = (
     campo: keyof DisenoCoordenadas,
     cambios: Partial<PosicionElemento>
@@ -466,7 +472,8 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
     setEditorDisenoCoordenadas(prev => ({
       ...prev,
       [campo]: {
-        ...prev[campo],
+        ...getBaseElementoDefault(campo),
+        ...(prev[campo] || {}),
         ...cambios
       }
     }));
@@ -513,7 +520,7 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
     deltaY: number
   ) => {
     setEditorDisenoCoordenadas(prev => {
-      const act = prev[campo];
+      const act = prev[campo] || getBaseElementoDefault(campo);
       const nuevoX = Math.max(0, Math.min(100, Math.round((act.x + deltaX) * 10) / 10));
       const nuevoY = Math.max(0, Math.min(100, Math.round((act.y + deltaY) * 10) / 10));
       return {
@@ -1139,7 +1146,14 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
         return;
       }
     }
-    const coordsFinales = modelo.disenoCoordenadas || (modelo.orientacion === 'vertical' ? { ...DISENO_DEFAULT_VERTICAL } : { ...DISENO_DEFAULT_HORIZONTAL });
+    const baseOrient = modelo.orientacion === 'vertical' ? DISENO_DEFAULT_VERTICAL : DISENO_DEFAULT_HORIZONTAL;
+    const rawCoords = modelo.disenoCoordenadas || { ...baseOrient };
+    const coordsFinales: DisenoCoordenadas = {
+      ...baseOrient,
+      ...rawCoords,
+      fechaInicio: { ...baseOrient.fechaInicio!, ...(rawCoords.fechaInicio || {}) },
+      fechaFin: { ...baseOrient.fechaFin!, ...(rawCoords.fechaFin || {}) }
+    };
     setModeloSeleccionadoId(modelo.id);
     actualizarUrlModelo(modelo.id);
     setEditorNombre(modelo.nombre);
@@ -1181,6 +1195,8 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
       horas: { ...DISENO_DEFAULT_HORIZONTAL.horas, visible: false, anchoMaximoCm: undefined, anchoMaximo: undefined },
       creditos: { ...DISENO_DEFAULT_HORIZONTAL.creditos, visible: false, anchoMaximoCm: undefined, anchoMaximo: undefined },
       fecha: { ...DISENO_DEFAULT_HORIZONTAL.fecha, visible: false },
+      fechaInicio: { ...DISENO_DEFAULT_HORIZONTAL.fechaInicio!, visible: false },
+      fechaFin: { ...DISENO_DEFAULT_HORIZONTAL.fechaFin!, visible: false },
       codigo: { ...DISENO_DEFAULT_HORIZONTAL.codigo, visible: false },
       qr: { ...DISENO_DEFAULT_HORIZONTAL.qr, visible: false }
     };
@@ -1540,7 +1556,8 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
           codigoQr: undefined,
           modo: modoAprobacionCip,
           archivo_pdf_url: archivoPdfUrl,
-          modelo_id: modeloAprobacionId || undefined
+          modelo_id: modeloAprobacionId || undefined,
+          ...(solicitudSeleccionada.tipoRaw === 'CIP' && fechaFinCipModal ? { fechaFinCip: fechaFinCipModal } : {})
         })
       });
       const data = await res.json();
@@ -2083,6 +2100,8 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                           horas={modelo.horas || (modelo.tipo === 'MODULAR' ? '108 horas académicas' : '325 horas académicas y 13 créditos')}
                           codigo="EDM-2026-A4"
                           fecha="2026-10-20"
+                          fechaInicio="2026-08-20"
+                          fechaFin="2026-10-20"
                           imagenFondoUrl={modelo.imagenFondoUrl}
                           incluyeQr={modelo.disenoCoordenadas?.qr?.visible !== undefined ? Boolean(modelo.disenoCoordenadas.qr.visible) : (modelo.incluyeQr !== false)}
                           diseno={modelo.disenoCoordenadas}
@@ -2301,6 +2320,9 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                         const nuevoTipo = e.target.value as any;
                         setEditorTipo(nuevoTipo);
                         setProgramaSimuladoPrueba('');
+                        if (nuevoTipo !== 'CIP' && (elementoSeleccionado === 'fechaInicio' || elementoSeleccionado === 'fechaFin')) {
+                          setElementoSeleccionado('estudiante');
+                        }
                       }}
                       className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-indigo-600"
                     >
@@ -2489,9 +2511,56 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                       })}
                     </div>
 
+                    {editorTipo === 'CIP' && (
+                      <div className="p-2 bg-amber-50/70 dark:bg-amber-950/20 rounded-xl border border-amber-200/80 dark:border-amber-800/60 space-y-1.5">
+                        <p className="text-[10px] font-bold text-amber-800 dark:text-amber-300 px-1">
+                          Campos especiales CIP (sin prefijo)
+                        </p>
+                        <div className="grid grid-cols-2 gap-1.5">
+                          {[
+                            { key: 'fechaInicio', label: 'Fecha inicio' },
+                            { key: 'fechaFin', label: 'Fecha fin' }
+                          ].map((item) => {
+                            const elemCfg = editorDisenoCoordenadas[item.key as keyof DisenoCoordenadas] || getBaseElementoDefault(item.key as keyof DisenoCoordenadas);
+                            const estaVisible = elemCfg.visible !== false;
+                            const esSeleccionado = elementoSeleccionado === item.key;
+                            return (
+                              <div
+                                key={item.key}
+                                onClick={() => setElementoSeleccionado(item.key as keyof DisenoCoordenadas)}
+                                className={`flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer select-none ${
+                                  esSeleccionado
+                                    ? 'bg-indigo-600 text-white shadow-sm ring-1 ring-indigo-500'
+                                    : 'bg-white dark:bg-slate-800/80 text-slate-700 dark:text-slate-300 hover:bg-amber-100/60 dark:hover:bg-slate-700 border border-amber-200/70 dark:border-slate-700/60'
+                                }`}
+                                title={`Seleccionar ${item.label} para editar`}
+                              >
+                                <span className="truncate flex-1">{item.label}</span>
+                                <button
+                                  type="button"
+                                  onClick={(e) => {
+                                    e.stopPropagation();
+                                    actualizarPosicionElemento(item.key as keyof DisenoCoordenadas, { visible: !estaVisible });
+                                  }}
+                                  className={`p-1 rounded-md transition cursor-pointer shrink-0 ml-1 ${
+                                    esSeleccionado
+                                      ? (estaVisible ? 'text-white hover:bg-indigo-700' : 'text-indigo-200 hover:bg-indigo-700 opacity-60')
+                                      : (estaVisible ? 'text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/50' : 'text-slate-400 dark:text-slate-500 hover:bg-slate-200 dark:hover:bg-slate-700 opacity-50')
+                                  }`}
+                                  title={estaVisible ? 'Visible en este certificado (clic para ocultar)' : 'Oculto (clic para activar)'}
+                                >
+                                  {estaVisible ? <Eye className={`w-3.5 h-3.5 ${esSeleccionado ? 'text-white' : 'text-slate-600 dark:text-slate-300'}`} /> : <EyeOff className={`w-3.5 h-3.5 ${esSeleccionado ? 'text-white/60' : 'text-slate-400 dark:text-slate-500'}`} />}
+                                </button>
+                              </div>
+                            );
+                          })}
+                        </div>
+                      </div>
+                    )}
+
                     {/* Controles para la variable seleccionada */}
                     {(() => {
-                      const act = editorDisenoCoordenadas[elementoSeleccionado];
+                      const act = editorDisenoCoordenadas[elementoSeleccionado] || getBaseElementoDefault(elementoSeleccionado);
                       return (
                         <div className="space-y-3 pt-1">
 
@@ -2947,6 +3016,41 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                             </div>
                           )}
 
+                          {/* Configuración especial CIP: Fecha inicio y Fecha fin sin prefijo */}
+                          {(elementoSeleccionado === 'fechaInicio' || elementoSeleccionado === 'fechaFin') && (
+                            <div className="p-2.5 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 space-y-2">
+                              <div>
+                                <label className="block text-[10px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                                  Formato de la fecha:
+                                </label>
+                                <select
+                                  value={act.formatoFecha || 'larga'}
+                                  onChange={(e) => actualizarPosicionElemento(elementoSeleccionado, { formatoFecha: e.target.value as FormatoFechaCertificado })}
+                                  className="w-full px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-bold text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-indigo-600"
+                                >
+                                  <option value="larga">Completa (Ej: 20 de octubre de 2026)</option>
+                                  <option value="corta">Corta Numérica (Ej: 20/10/2026)</option>
+                                  <option value="mes-ano">Solo Mes y Año (Ej: Octubre de 2026)</option>
+                                  <option value="mes-ano-en">Mes en inglés y año (Ej: December, 2026)</option>
+                                </select>
+                              </div>
+
+                              <div className="p-2 bg-slate-50 dark:bg-slate-800/70 rounded-lg border border-slate-100 dark:border-slate-700/60">
+                                <span className="text-[10px] text-slate-400 block font-bold mb-0.5">Resultado en el certificado (sin prefijo):</span>
+                                <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                                  &quot;{formatearFechaSegunEstilo(new Date().toISOString().split('T')[0], act.formatoFecha || 'larga')}&quot;
+                                </span>
+                              </div>
+
+                              <div className="pt-1.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[10px] text-slate-500">
+                                <span>Ancho:</span>
+                                <span className="font-semibold px-2 py-0.5 bg-slate-100 dark:bg-slate-800 rounded text-indigo-600 dark:text-indigo-400">
+                                  Automático (según contenido)
+                                </span>
+                              </div>
+                            </div>
+                          )}
+
                           {/* Variable independiente: Créditos */}
                           {elementoSeleccionado === 'creditos' && (
                             <div className="p-2.5 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 space-y-2.5">
@@ -3020,6 +3124,41 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                             </div>
                           )}
 
+                          {/* Configuración especial CIP: Fecha inicio y Fecha fin sin prefijo */}
+                          {(elementoSeleccionado === 'fechaInicio' || elementoSeleccionado === 'fechaFin') && (
+                            <div className="p-2.5 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 space-y-2">
+                              <div>
+                                <label className="block text-[10px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                                  Formato de la fecha:
+                                </label>
+                                <select
+                                  value={act.formatoFecha || 'larga'}
+                                  onChange={(e) => actualizarPosicionElemento(elementoSeleccionado, { formatoFecha: e.target.value as FormatoFechaCertificado })}
+                                  className="w-full px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-bold text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-indigo-600"
+                                >
+                                  <option value="larga">Completa (Ej: 20 de octubre de 2026)</option>
+                                  <option value="corta">Corta Numérica (Ej: 20/10/2026)</option>
+                                  <option value="mes-ano">Solo Mes y Año (Ej: Octubre de 2026)</option>
+                                  <option value="mes-ano-en">Mes en inglés y año (Ej: December, 2026)</option>
+                                </select>
+                              </div>
+
+                              <div className="p-2 bg-slate-50 dark:bg-slate-800/70 rounded-lg border border-slate-100 dark:border-slate-700/60">
+                                <span className="text-[10px] text-slate-400 block font-bold mb-0.5">Resultado en el certificado (sin prefijo):</span>
+                                <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                                  &quot;{formatearFechaSegunEstilo(new Date().toISOString().split('T')[0], act.formatoFecha || 'larga')}&quot;
+                                </span>
+                              </div>
+
+                              <div className="pt-1.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[10px] text-slate-500">
+                                <span>Ancho:</span>
+                                <span className="font-semibold px-2 py-0.5 bg-slate-100 dark:bg-slate-800 rounded text-indigo-600 dark:text-indigo-400">
+                                  Automático (según contenido)
+                                </span>
+                              </div>
+                            </div>
+                          )}
+
                           {/* Configuración especial: Fecha con Prefijo y Selector de Formato */}
                           {elementoSeleccionado === 'fecha' && (
                             <div className="p-2.5 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 space-y-2">
@@ -3068,6 +3207,41 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                             </div>
                           )}
 
+                          {/* Configuración especial CIP: Fecha inicio y Fecha fin sin prefijo */}
+                          {(elementoSeleccionado === 'fechaInicio' || elementoSeleccionado === 'fechaFin') && (
+                            <div className="p-2.5 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 space-y-2">
+                              <div>
+                                <label className="block text-[10px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                                  Formato de la fecha:
+                                </label>
+                                <select
+                                  value={act.formatoFecha || 'larga'}
+                                  onChange={(e) => actualizarPosicionElemento(elementoSeleccionado, { formatoFecha: e.target.value as FormatoFechaCertificado })}
+                                  className="w-full px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-bold text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-indigo-600"
+                                >
+                                  <option value="larga">Completa (Ej: 20 de octubre de 2026)</option>
+                                  <option value="corta">Corta Numérica (Ej: 20/10/2026)</option>
+                                  <option value="mes-ano">Solo Mes y Año (Ej: Octubre de 2026)</option>
+                                  <option value="mes-ano-en">Mes en inglés y año (Ej: December, 2026)</option>
+                                </select>
+                              </div>
+
+                              <div className="p-2 bg-slate-50 dark:bg-slate-800/70 rounded-lg border border-slate-100 dark:border-slate-700/60">
+                                <span className="text-[10px] text-slate-400 block font-bold mb-0.5">Resultado en el certificado (sin prefijo):</span>
+                                <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                                  &quot;{formatearFechaSegunEstilo(new Date().toISOString().split('T')[0], act.formatoFecha || 'larga')}&quot;
+                                </span>
+                              </div>
+
+                              <div className="pt-1.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[10px] text-slate-500">
+                                <span>Ancho:</span>
+                                <span className="font-semibold px-2 py-0.5 bg-slate-100 dark:bg-slate-800 rounded text-indigo-600 dark:text-indigo-400">
+                                  Automático (según contenido)
+                                </span>
+                              </div>
+                            </div>
+                          )}
+
                           {/* Configuración especial: Código alfanumérico limpio */}
                           {elementoSeleccionado === 'codigo' && (
                             <div className="p-2.5 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 space-y-2">
@@ -3087,6 +3261,41 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                               <div className="p-2 bg-emerald-50 dark:bg-emerald-950/40 rounded-lg border border-emerald-200 dark:border-emerald-800 text-[10px] text-emerald-800 dark:text-emerald-300 leading-snug">
                                 <span className="font-bold block">Texto puro y sin duplicados:</span>
                                 Se imprime como texto limpio sin cuadros de fondo. Los códigos se generan con algoritmo Crockford Base32 (34 mil millones de variantes) con índice UNIQUE garantizado en base de datos.
+                              </div>
+
+                              <div className="pt-1.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[10px] text-slate-500">
+                                <span>Ancho:</span>
+                                <span className="font-semibold px-2 py-0.5 bg-slate-100 dark:bg-slate-800 rounded text-indigo-600 dark:text-indigo-400">
+                                  Automático (según contenido)
+                                </span>
+                              </div>
+                            </div>
+                          )}
+
+                          {/* Configuración especial CIP: Fecha inicio y Fecha fin sin prefijo */}
+                          {(elementoSeleccionado === 'fechaInicio' || elementoSeleccionado === 'fechaFin') && (
+                            <div className="p-2.5 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 space-y-2">
+                              <div>
+                                <label className="block text-[10px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                                  Formato de la fecha:
+                                </label>
+                                <select
+                                  value={act.formatoFecha || 'larga'}
+                                  onChange={(e) => actualizarPosicionElemento(elementoSeleccionado, { formatoFecha: e.target.value as FormatoFechaCertificado })}
+                                  className="w-full px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-bold text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-indigo-600"
+                                >
+                                  <option value="larga">Completa (Ej: 20 de octubre de 2026)</option>
+                                  <option value="corta">Corta Numérica (Ej: 20/10/2026)</option>
+                                  <option value="mes-ano">Solo Mes y Año (Ej: Octubre de 2026)</option>
+                                  <option value="mes-ano-en">Mes en inglés y año (Ej: December, 2026)</option>
+                                </select>
+                              </div>
+
+                              <div className="p-2 bg-slate-50 dark:bg-slate-800/70 rounded-lg border border-slate-100 dark:border-slate-700/60">
+                                <span className="text-[10px] text-slate-400 block font-bold mb-0.5">Resultado en el certificado (sin prefijo):</span>
+                                <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                                  &quot;{formatearFechaSegunEstilo(new Date().toISOString().split('T')[0], act.formatoFecha || 'larga')}&quot;
+                                </span>
                               </div>
 
                               <div className="pt-1.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[10px] text-slate-500">
@@ -3231,6 +3440,8 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                               return itm?.creditos !== undefined && itm?.creditos !== null ? itm.creditos : (editorTipo === 'MODULAR' ? '4' : editorTipo === 'DIPLOMA' ? '13' : undefined);
                             })(),
                             fecha: new Date().toISOString().split('T')[0],
+                            fechaInicio: new Date(Date.now() - 60 * 86400000).toISOString().split('T')[0],
+                            fechaFin: new Date().toISOString().split('T')[0],
                             codigo: 'HNYNXT2',
                             imagenFondoUrl: editorImagenFondo,
                             incluyeQr: editorDisenoCoordenadas.qr.visible,
@@ -3543,6 +3754,8 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                               horas={horasDin}
                               creditos={credsDin}
                               fecha={new Date().toISOString().split('T')[0]}
+                              fechaInicio={new Date(Date.now() - 60 * 86400000).toISOString().split('T')[0]}
+                              fechaFin={new Date().toISOString().split('T')[0]}
                               codigo="HNYNXT2"
                           imagenFondoUrl={editorImagenFondo}
                           incluyeQr={editorDisenoCoordenadas.qr.visible}
@@ -3628,7 +3841,10 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                           <td className="py-4 px-4 text-right">
                             {s.estado === 'Pendiente' ? (
                               <button
-                                onClick={() => setSolicitudSeleccionada(s)}
+                                onClick={() => {
+                                  setSolicitudSeleccionada(s);
+                                  setFechaFinCipModal(s.fechaFinExamen || '');
+                                }}
                                 className="bg-indigo-600 hover:bg-indigo-700 text-white px-3.5 py-1.5 rounded-xl font-bold text-xs shadow-sm transition inline-flex items-center gap-1 cursor-pointer"
                               >
                                 <Award className="w-3.5 h-3.5" /> Asignar PDF y QR
@@ -4044,6 +4260,8 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                       modulo={(modeloParaPrevisualizar.tipo === 'MODULAR' || modeloParaPrevisualizar.tipo === 'MIAMI') ? moduloSimuladoEnModal : undefined}
                       horas={resolverHorasSimuladasModal(modeloParaPrevisualizar, programaSimuladoEnModal, moduloSimuladoEnModal)}
                       fecha={new Date().toISOString().split('T')[0]}
+                      fechaInicio={new Date(Date.now() - 60 * 86400000).toISOString().split('T')[0]}
+                      fechaFin={new Date().toISOString().split('T')[0]}
                       codigo="HNYNXT2"
                       imagenFondoUrl={modeloParaPrevisualizar.imagenFondoUrl}
                       incluyeQr={modeloParaPrevisualizar.disenoCoordenadas?.qr?.visible !== undefined ? Boolean(modeloParaPrevisualizar.disenoCoordenadas.qr.visible) : (modeloParaPrevisualizar.incluyeQr !== false)}
@@ -4077,6 +4295,8 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                         modulosEn: modulosEnModalPdf && modulosEnModalPdf.length > 0 ? modulosEnModalPdf : (modeloParaPrevisualizar.tipo === 'MIAMI' ? [moduloSimuladoEnModal] : undefined),
                         horas: resolverHorasSimuladasModal(modeloParaPrevisualizar, programaSimuladoEnModal, moduloSimuladoEnModal),
                         fecha: new Date().toISOString().split('T')[0],
+                        fechaInicio: new Date(Date.now() - 60 * 86400000).toISOString().split('T')[0],
+                        fechaFin: new Date().toISOString().split('T')[0],
                         codigo: 'HNYNXT2',
                         imagenFondoUrl: modeloParaPrevisualizar.imagenFondoUrl,
                         incluyeQr: modeloParaPrevisualizar.disenoCoordenadas?.qr?.visible !== undefined ? Boolean(modeloParaPrevisualizar.disenoCoordenadas.qr.visible) : (modeloParaPrevisualizar.incluyeQr !== false),
@@ -4576,6 +4796,8 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                       modulo={certificadoParaVer.modulo}
                       horas={certificadoParaVer.horas}
                       fecha={certificadoParaVer.fecha}
+                      fechaInicio={certificadoParaVer.plantilla_snapshot?.fechaInicio}
+                      fechaFin={certificadoParaVer.plantilla_snapshot?.fechaFin}
                       codigo={certificadoParaVer.codigo}
                       imagenFondoUrl={imagenFondoFinal}
                       incluyeQr={incluyeQrFinal}
@@ -4623,6 +4845,8 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                         modulosEn: Array.isArray(snapshot.modulos_en) ? snapshot.modulos_en : undefined,
                         horas: certificadoParaVer.horas,
                         fecha: certificadoParaVer.fecha,
+                        fechaInicio: snapshot.fechaInicio,
+                        fechaFin: snapshot.fechaFin,
                         codigo: certificadoParaVer.codigo,
                         dni: docDni,
                         imagenFondoUrl: imagenFondoFinal,
@@ -4763,6 +4987,67 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                   />
                 </div>
               )}
+
+              {solicitudSeleccionada.tipoRaw === 'CIP' && (() => {
+                const tieneExamen = Boolean(solicitudSeleccionada.tieneExamenRegistrado);
+                const fechaFinEfectiva = fechaFinCipModal || new Date().toISOString().split('T')[0];
+                const calcCip = calcularFechasCip(solicitudSeleccionada.fechaInicioBase, fechaFinEfectiva);
+                return (
+                  <div className="p-3.5 bg-amber-50/70 dark:bg-amber-950/20 border border-amber-200 dark:border-amber-800/60 rounded-2xl space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <span className="text-xs font-bold text-amber-900 dark:text-amber-300">
+                        Fechas del certificado CIP
+                      </span>
+                      <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
+                        tieneExamen
+                          ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300'
+                          : 'bg-amber-200/80 text-amber-900 dark:bg-amber-900/60 dark:text-amber-200'
+                      }`}>
+                        {tieneExamen ? 'Último examen detectado' : 'Sin examen registrado'}
+                      </span>
+                    </div>
+
+                    <div>
+                      <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
+                        Fecha de fin (último examen)
+                      </label>
+                      <input
+                        type="date"
+                        required
+                        value={fechaFinCipModal}
+                        onChange={(e) => setFechaFinCipModal(e.target.value)}
+                        className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-amber-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-indigo-600"
+                      />
+                      {!tieneExamen && (
+                        <p className="text-[10px] text-amber-800 dark:text-amber-300 mt-1">
+                          Este estudiante no registra exámenes en el diplomado. Elige manualmente la fecha de fin.
+                        </p>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-2 gap-2 pt-1 text-[11px]">
+                      <div className="p-2 bg-white/80 dark:bg-slate-900/60 rounded-xl border border-amber-100 dark:border-slate-800">
+                        <span className="block text-[10px] text-slate-500">Fecha de inicio calculada</span>
+                        <span className="font-bold text-slate-800 dark:text-slate-200 tabular-nums">
+                          {fechaFinCipModal ? calcCip.fechaInicio : '—'}
+                        </span>
+                      </div>
+                      <div className="p-2 bg-white/80 dark:bg-slate-900/60 rounded-xl border border-amber-100 dark:border-slate-800">
+                        <span className="block text-[10px] text-slate-500">Fecha de fin</span>
+                        <span className="font-bold text-slate-800 dark:text-slate-200 tabular-nums">
+                          {fechaFinCipModal || '—'}
+                        </span>
+                      </div>
+                    </div>
+
+                    {fechaFinCipModal && calcCip.ajustadaPorTresMeses && (
+                      <p className="text-[10px] text-amber-800 dark:text-amber-300">
+                        La diferencia superó los 3 meses calendario; la fecha de inicio se ajustó automáticamente a 12 semanas antes del último examen.
+                      </p>
+                    )}
+                  </div>
+                );
+              })()}
 
               <div className="pt-4 flex justify-end gap-3 border-t border-slate-100 dark:border-slate-800">
                 <button 

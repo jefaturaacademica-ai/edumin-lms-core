@@ -872,6 +872,7 @@ export async function PATCH(request: Request) {
             slug: matchedSlug,
             titulo: matchedTitle,
             avance: 0,
+            fecha_inscripcion: new Date().toISOString().split('T')[0],
             modulos: modulosList
           };
         });
@@ -1042,7 +1043,8 @@ export async function PATCH(request: Request) {
             tipo: esTallerItem ? 'TALLER' : 'CURSO',
             nota: 0,
             completado: false,
-            avance: 0
+            avance: 0,
+            fecha_inscripcion: new Date().toISOString().split('T')[0]
           };
         });
       }
@@ -1493,6 +1495,7 @@ export async function POST(request: Request) {
           slug: dipData?.slug || dipTitulo.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
           titulo: dipTitulo,
           avance: 0,
+          fecha_inscripcion: new Date().toISOString().split('T')[0],
           modulos: modulosList
         };
       });
@@ -1512,7 +1515,8 @@ export async function POST(request: Request) {
           duracion: tallerRegalo.duracion,
           horas: tallerRegalo.horas,
           tipo: 'TALLER',
-          esRegalo: true
+          esRegalo: true,
+          fecha_inscripcion: new Date().toISOString().split('T')[0]
         }
       ];
     }

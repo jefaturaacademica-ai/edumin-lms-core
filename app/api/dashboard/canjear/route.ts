@@ -232,12 +232,14 @@ export async function POST(request: Request) {
               { id: 'MÓDULO 03', codigo: 'MÓDULO 03', nombre: 'MÓDULO 03', nota: 0, completado: false }
             ];
 
+        const fechaHoyCanje = new Date().toISOString().split('T')[0];
         diplomadosNuevos.push({
           id: itemId,
           slug: itemId,
           titulo: tituloProg,
           avance: 0,
           completado: false,
+          fecha_inscripcion: fechaHoyCanje,
           modulos: modulosList
         });
       }
@@ -256,6 +258,7 @@ export async function POST(request: Request) {
       // Inyectar el taller de regalo incluido con este diplomado
       const taller = obtenerTallerParaDiplomado(tituloProg);
       if (taller && !cursosNuevos.some(c => c.id === taller.id || c.codigo === taller.codigo)) {
+        const fechaHoyTaller = new Date().toISOString().split('T')[0];
         cursosNuevos.push({
           id: taller.id,
           codigo: taller.codigo,
@@ -263,6 +266,7 @@ export async function POST(request: Request) {
           nota: 0,
           completado: false,
           avance: 0,
+          fecha_inscripcion: fechaHoyTaller,
           categoria: 'Talleres',
           duracion: taller.duracion,
           horas: '20',

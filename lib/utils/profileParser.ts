@@ -68,6 +68,8 @@ export interface DiplomadoJSON {
   modulos: ModuloJSON[];
   codigo?: string;
   fecha?: string;
+  fecha_inscripcion?: string;
+  fecha_inicio_clases?: string;
   horas?: string;
   promedio?: number;
   completado?: boolean;
@@ -85,6 +87,8 @@ export interface CursoJSON {
   duracion?: string;
   horas?: string;
   fecha?: string;
+  fecha_inscripcion?: string;
+  fecha_inicio_clases?: string;
   imagen?: string;
   tipo?: string;
   esRegalo?: boolean;

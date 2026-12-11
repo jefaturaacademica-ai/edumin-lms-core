@@ -622,6 +622,8 @@ export interface DisenoCoordenadas {
   horas: PosicionElemento;
   creditos: PosicionElemento;
   fecha: PosicionElemento;
+  fechaInicio?: PosicionElemento;
+  fechaFin?: PosicionElemento;
   codigo: PosicionElemento;
   qr: PosicionElemento;
 }
@@ -632,6 +634,8 @@ export const DISENO_DEFAULT_HORIZONTAL: DisenoCoordenadas = {
   horas: { x: 50, y: 61, alineacion: 'center', visible: true, fuente: 'sans-formal', textoPrefijo: '', sufijo: 'horas académicas', tamanoFuente: 12, color: '#000000' },
   creditos: { x: 50, y: 65, alineacion: 'center', visible: false, fuente: 'sans-formal', textoPrefijo: '', sufijo: 'créditos académicos', tamanoFuente: 12, color: '#000000' },
   fecha: { x: 86, y: 86, alineacion: 'right', visible: true, fuente: 'sans-formal', textoPrefijo: 'Fecha de emisión: ', formatoFecha: 'larga', tamanoFuente: 10, color: '#000000' },
+  fechaInicio: { x: 35, y: 74, alineacion: 'center', visible: false, fuente: 'sans-formal', formatoFecha: 'larga', tamanoFuente: 10, color: '#000000' },
+  fechaFin: { x: 65, y: 74, alineacion: 'center', visible: false, fuente: 'sans-formal', formatoFecha: 'larga', tamanoFuente: 10, color: '#000000' },
   codigo: { x: 86, y: 92, alineacion: 'right', visible: true, fuente: 'sans-formal', textoPrefijo: 'CÓD.: ', tamanoFuente: 11, color: '#000000', negrita: false },
   qr: { x: 82, y: 70, alineacion: 'right', tamano: 56, tamanoCm: 2.0, visible: true }
 };
@@ -642,6 +646,8 @@ export const DISENO_DEFAULT_VERTICAL: DisenoCoordenadas = {
   horas: { x: 50, y: 59, alineacion: 'center', visible: true, fuente: 'sans-formal', textoPrefijo: '', sufijo: 'horas académicas', tamanoFuente: 10, color: '#000000' },
   creditos: { x: 50, y: 63, alineacion: 'center', visible: false, fuente: 'sans-formal', textoPrefijo: '', sufijo: 'créditos académicos', tamanoFuente: 10, color: '#000000' },
   fecha: { x: 50, y: 85, alineacion: 'center', visible: true, fuente: 'sans-formal', textoPrefijo: 'Fecha de emisión: ', formatoFecha: 'larga', tamanoFuente: 10, color: '#000000' },
+  fechaInicio: { x: 32, y: 74, alineacion: 'center', visible: false, fuente: 'sans-formal', formatoFecha: 'larga', tamanoFuente: 10, color: '#000000' },
+  fechaFin: { x: 68, y: 74, alineacion: 'center', visible: false, fuente: 'sans-formal', formatoFecha: 'larga', tamanoFuente: 10, color: '#000000' },
   codigo: { x: 50, y: 91, alineacion: 'center', visible: true, fuente: 'sans-formal', textoPrefijo: 'CÓD.: ', tamanoFuente: 11, color: '#000000', negrita: false },
   qr: { x: 45, y: 72, alineacion: 'center', tamano: 56, tamanoCm: 2.0, visible: true }
 };
@@ -654,6 +660,8 @@ export interface AvanzaCertificateProps {
   horas?: string;
   creditos?: string | number;
   fecha?: string;
+  fechaInicio?: string;
+  fechaFin?: string;
   codigo: string;
   ciudad?: string;
   className?: string;
@@ -678,6 +686,8 @@ export default function AvanzaCertificateRenderer({
   horas,
   creditos,
   fecha,
+  fechaInicio,
+  fechaFin,
   codigo,
   ciudad = 'Arequipa',
   className = '',
@@ -746,6 +756,8 @@ export default function AvanzaCertificateRenderer({
     horas: { ...baseDefaults.horas, ...(diseno?.horas || {}) },
     creditos: { ...baseDefaults.creditos, ...(diseno?.creditos || {}) },
     fecha: { ...baseDefaults.fecha, ...(diseno?.fecha || {}) },
+    fechaInicio: { ...baseDefaults.fechaInicio!, ...(diseno?.fechaInicio || {}) },
+    fechaFin: { ...baseDefaults.fechaFin!, ...(diseno?.fechaFin || {}) },
     codigo: { ...baseDefaults.codigo, ...(diseno?.codigo || {}) },
     qr: { ...baseDefaults.qr, ...(diseno?.qr || {}) }
   };
@@ -886,24 +898,32 @@ export default function AvanzaCertificateRenderer({
     tamanoCreditosPt = Math.max(7, Number((tamanoBaseCredPt * (maxCredPt / anchoMedidoCredPt)).toFixed(1)));
   }
 
-  // 4. AJUSTE DE ANCHO Y ESCALA PARA FECHA (con prefijo y formato puro)
+  // 4. AJUSTE DE ANCHO Y ESCALA PARA FECHA (con prefijo y formato puro) y FECHAS CIP (sin prefijo)
+  const calcularEstiloFecha = (elemCfg: PosicionElemento, texto: string) => {
+    const basePt = elemCfg.tamanoFuente || 10;
+    const anchoCm = elemCfg.anchoMaximoCm || (esVertical ? 15.0 : 10.0);
+    const maxPt = (anchoCm / anchoA4Cm) * anchoA4Pt;
+    const medidoPt = medirAnchoTextoPt(texto, basePt, elemCfg.fuente, !!elemCfg.negrita, !!elemCfg.cursiva);
+    if (medidoPt > maxPt && maxPt > 0) {
+      return Math.max(7, Number((basePt * (maxPt / medidoPt)).toFixed(1)));
+    }
+    return basePt;
+  };
+
   const fechaPura = formatearFechaSegunEstilo(fecha, cfg.fecha.formatoFecha || 'larga');
   const prefijoFecha = cfg.fecha.textoPrefijo !== undefined ? cfg.fecha.textoPrefijo : 'Fecha de emisión: ';
   const textoFechaCompleto = `${prefijoFecha}${fechaPura}`.trim();
-  const tamanoBaseFechaPt = cfg.fecha.tamanoFuente || 10;
-  const anchoFechaCm = cfg.fecha.anchoMaximoCm || (esVertical ? 15.0 : 10.0);
-  const maxFechaPt = (anchoFechaCm / anchoA4Cm) * anchoA4Pt;
-  const anchoMedidoFechaPt = medirAnchoTextoPt(
-    textoFechaCompleto,
-    tamanoBaseFechaPt,
-    cfg.fecha.fuente,
-    !!cfg.fecha.negrita,
-    !!cfg.fecha.cursiva
-  );
-  let tamanoFechaPt = tamanoBaseFechaPt;
-  if (anchoMedidoFechaPt > maxFechaPt && maxFechaPt > 0) {
-    tamanoFechaPt = Math.max(7, Number((tamanoBaseFechaPt * (maxFechaPt / anchoMedidoFechaPt)).toFixed(1)));
-  }
+  const tamanoFechaPt = calcularEstiloFecha(cfg.fecha, textoFechaCompleto);
+
+  const fechasCipRender = (
+    [
+      { key: 'fechaInicio' as const, raw: fechaInicio, elem: cfg.fechaInicio! },
+      { key: 'fechaFin' as const, raw: fechaFin, elem: cfg.fechaFin! }
+    ]
+  ).map((item) => {
+    const texto = formatearFechaSegunEstilo(item.raw, item.elem.formatoFecha || 'larga');
+    return { ...item, texto, tamanoPt: calcularEstiloFecha(item.elem, texto) };
+  });
 
   // 5. AJUSTE DE ANCHO Y ESCALA PARA CÓDIGO ÚNICO (puro texto)
   const prefijoCodigo = cfg.codigo.textoPrefijo !== undefined ? cfg.codigo.textoPrefijo : 'CÓD.: ';
@@ -1318,6 +1338,56 @@ export default function AvanzaCertificateRenderer({
           </p>
         </div>
       )}
+
+      {/* 5B. FECHAS ESPECIALES CIP (INICIO Y FIN, SIN PREFIJO) */}
+      {fechasCipRender.map(({ key, elem, texto, tamanoPt }) => (
+        elem.visible ? (
+          <div
+            key={key}
+            onMouseDown={(e) => handleIniciarArrastre(key, e)}
+            onTouchStart={(e) => handleIniciarArrastre(key, e)}
+            onClick={(e) => {
+              e.stopPropagation();
+              if (onSeleccionarElemento) onSeleccionarElemento(key);
+            }}
+            className={`absolute z-20 ${modoArrastrable ? 'transition-all duration-150' : ''} flex items-center ${
+              modoArrastrable ? 'cursor-grab active:cursor-grabbing pointer-events-auto' : 'pointer-events-none'
+            } ${
+              elem.alineacion === 'center' ? 'justify-center text-center' :
+              elem.alineacion === 'right' ? 'justify-end text-right' : 'justify-start text-left'
+            } ${
+              elementoActivo === key
+                ? 'outline outline-2 outline-indigo-500 outline-offset-4 rounded-md bg-indigo-500/[0.04]'
+                : ''
+            }`}
+            style={{
+              left: `${elem.x}%`,
+              top: `${elem.y}%`,
+              width: 'max-content',
+              maxWidth: 'none',
+              transform: getTransformAuto(elem.alineacion),
+              textAlign: elem.alineacion,
+              fontFamily: obtenerFontFamily(elem.fuente, '"Segoe UI", Arial, sans-serif')
+            }}
+          >
+            <p
+              className="whitespace-nowrap inline-block"
+              style={{
+                fontFamily: obtenerFontFamily(elem.fuente, '"Segoe UI", Arial, sans-serif'),
+                fontSize: calcularTamanoCqw(tamanoPt, orientacion),
+                color: elem.color || '#000000',
+                fontWeight: elem.negrita ? 'bold' : 'normal',
+                fontStyle: elem.cursiva && fuenteSoportaCursiva(elem.fuente) ? 'italic' : 'normal',
+                textDecoration: elem.subrayado ? 'underline' : 'none',
+                lineHeight: 1,
+                textAlign: elem.alineacion
+              }}
+            >
+              {texto}
+            </p>
+          </div>
+        ) : null
+      ))}
 
       {/* 6. CÓDIGO ALFANUMÉRICO ÚNICO: Puro texto sin fondo de color */}
       {cfg.codigo.visible && (

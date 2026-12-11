@@ -79,7 +79,8 @@ export async function POST(request: Request) {
 
     const dipTitulo = diplomado_inicial ? String(diplomado_inicial).trim().toUpperCase() : 'DERECHO MINERO';
     const dipSlug = dipTitulo.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-    const diplomadosStr = `DIPLOMADOS_LIST|[{"id":"${dipSlug}","slug":"${dipSlug}","titulo":"${dipTitulo}","avance":0,"modulos":[]}]`;
+    const fechaInscripcionHoy = new Date().toISOString().split('T')[0];
+    const diplomadosStr = `DIPLOMADOS_LIST|[{"id":"${dipSlug}","slug":"${dipSlug}","titulo":"${dipTitulo}","avance":0,"fecha_inscripcion":"${fechaInscripcionHoy}","modulos":[]}]`;
 
     // 3. Crear el registro en profiles
     const { error: profileError } = await admin

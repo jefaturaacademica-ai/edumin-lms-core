@@ -33,6 +33,8 @@ export interface CertificadoPdfData {
   modulosEn?: string[];
   horas?: string;
   fecha?: string;
+  fechaInicio?: string;
+  fechaFin?: string;
   codigo: string;
   dni?: string;
   ciudad?: string;
@@ -371,6 +373,8 @@ async function renderizarCertificadoAJpeg(data: CertificadoPdfData): Promise<{
     horas: { ...baseDefaults.horas, ...(data.diseno?.horas || {}) },
     creditos: { ...baseDefaults.creditos, ...(data.diseno?.creditos || {}) },
     fecha: { ...baseDefaults.fecha, ...(data.diseno?.fecha || {}) },
+    fechaInicio: { ...baseDefaults.fechaInicio!, ...(data.diseno?.fechaInicio || {}) },
+    fechaFin: { ...baseDefaults.fechaFin!, ...(data.diseno?.fechaFin || {}) },
     codigo: { ...baseDefaults.codigo, ...(data.diseno?.codigo || {}) },
     qr: { ...baseDefaults.qr, ...(data.diseno?.qr || {}) }
   };
@@ -636,35 +640,48 @@ async function renderizarCertificadoAJpeg(data: CertificadoPdfData): Promise<{
     }
   }
 
-  // 5. Fecha de emisión con prefijo y formato puro configurable y auto-escala
-  if (cfg.fecha.visible) {
-    const fechaX = (cfg.fecha.x / 100) * canvasW;
-    const fechaY = (cfg.fecha.y / 100) * canvasH;
+  // 5. Fecha de emisión y fechas especiales CIP (fechaInicio / fechaFin sin prefijo)
+  const fechasParaPdf = [
+    { elem: cfg.fecha, texto: fechaTextoFinal },
+    {
+      elem: cfg.fechaInicio!,
+      texto: formatearFechaSegunEstilo(data.fechaInicio, cfg.fechaInicio?.formatoFecha || 'larga')
+    },
+    {
+      elem: cfg.fechaFin!,
+      texto: formatearFechaSegunEstilo(data.fechaFin, cfg.fechaFin?.formatoFecha || 'larga')
+    }
+  ];
+
+  for (const { elem, texto } of fechasParaPdf) {
+    if (!elem?.visible) continue;
+    const fechaX = (elem.x / 100) * canvasW;
+    const fechaY = (elem.y / 100) * canvasH;
     let maxFechaW = canvasW * ((isLandscape ? 10.0 : 15.0) / anchoA4Cm);
-    if (cfg.fecha.anchoMaximoCm && cfg.fecha.anchoMaximoCm > 0) {
-      maxFechaW = canvasW * (cfg.fecha.anchoMaximoCm / anchoA4Cm);
-    } else if (cfg.fecha.anchoMaximo) {
-      maxFechaW = canvasW * (cfg.fecha.anchoMaximo / 100);
+    if (elem.anchoMaximoCm && elem.anchoMaximoCm > 0) {
+      maxFechaW = canvasW * (elem.anchoMaximoCm / anchoA4Cm);
+    } else if (elem.anchoMaximo) {
+      maxFechaW = canvasW * (elem.anchoMaximo / 100);
     }
 
-    const fontFecha = obtenerFontFamily(cfg.fecha.fuente, '"Segoe UI", Arial, sans-serif');
-    const colorFecha = cfg.fecha.color || '#000000';
+    const fontFecha = obtenerFontFamily(elem.fuente, '"Segoe UI", Arial, sans-serif');
+    const colorFecha = elem.color || '#000000';
     let fontSizeFecha = calcularTamanoPxCanvas(
-      cfg.fecha.tamanoFuente || 10,
+      elem.tamanoFuente || 10,
       orientacion,
       canvasW
     );
 
     ctx.fillStyle = colorFecha;
-    ctx.font = buildCanvasFont(fontSizeFecha, fontFecha, !!cfg.fecha.negrita, !!cfg.fecha.cursiva && fuenteSoportaCursiva(cfg.fecha.fuente));
-    let measuredFechaW = ctx.measureText(fechaTextoFinal).width;
+    ctx.font = buildCanvasFont(fontSizeFecha, fontFecha, !!elem.negrita, !!elem.cursiva && fuenteSoportaCursiva(elem.fuente));
+    const measuredFechaW = ctx.measureText(texto).width;
     if (measuredFechaW > maxFechaW && maxFechaW > 0) {
       fontSizeFecha = Math.max(9, Math.floor(fontSizeFecha * (maxFechaW / measuredFechaW)));
-      ctx.font = buildCanvasFont(fontSizeFecha, fontFecha, !!cfg.fecha.negrita, !!cfg.fecha.cursiva && fuenteSoportaCursiva(cfg.fecha.fuente));
+      ctx.font = buildCanvasFont(fontSizeFecha, fontFecha, !!elem.negrita, !!elem.cursiva && fuenteSoportaCursiva(elem.fuente));
     }
 
-    ctx.textAlign = cfg.fecha.alineacion;
-    drawStyledText(ctx, fechaTextoFinal, fechaX, fechaY, fontSizeFecha, cfg.fecha.subrayado);
+    ctx.textAlign = elem.alineacion;
+    drawStyledText(ctx, texto, fechaX, fechaY, fontSizeFecha, elem.subrayado);
   }
 
   // 6. Código alfanumérico único: Puro texto con auto-escala

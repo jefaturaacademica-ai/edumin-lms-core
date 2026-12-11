@@ -259,3 +259,79 @@ export function formatearHorasModulo(
   const hrs = calcularHorasModuloNumero(moduloIndex, totalModulos, totalHorasDiplomado);
   return `${hrs} horas académicas`;
 }
+
+function parseUtcDateOnly(raw?: string | null): Date | null {
+  if (!raw || typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed) return null;
+  const match = trimmed.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  if (match) {
+    const y = Number(match[1]);
+    const m = Number(match[2]);
+    const d = Number(match[3]);
+    const dt = new Date(Date.UTC(y, m - 1, d));
+    return Number.isNaN(dt.getTime()) ? null : dt;
+  }
+  const parsed = new Date(trimmed);
+  if (Number.isNaN(parsed.getTime())) return null;
+  return new Date(Date.UTC(parsed.getUTCFullYear(), parsed.getUTCMonth(), parsed.getUTCDate()));
+}
+
+function formatUtcDateOnly(d: Date): string {
+  const y = d.getUTCFullYear();
+  const m = String(d.getUTCMonth() + 1).padStart(2, '0');
+  const day = String(d.getUTCDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+function restarMesesCalendarioUtc(fecha: Date, meses: number): Date {
+  const targetYear = fecha.getUTCFullYear();
+  const targetMonth = fecha.getUTCMonth() - meses;
+  const expectedMonth = ((targetMonth % 12) + 12) % 12;
+  const candidate = new Date(Date.UTC(targetYear, targetMonth, fecha.getUTCDate()));
+  if (candidate.getUTCMonth() !== expectedMonth) {
+    return new Date(Date.UTC(targetYear, targetMonth + 1, 0));
+  }
+  return candidate;
+}
+
+/**
+ * Calcula las fechas de inicio y fin para certificados CIP según la regla institucional:
+ * - Si la diferencia entre fechaInicioBase y fechaFinBase supera los 3 meses calendario,
+ *   la fecha de inicio se ajusta a `fechaFin - 12 semanas` (84 días).
+ * - Si no supera los 3 meses, se mantiene fechaInicioBase.
+ */
+export function calcularFechasCip(
+  fechaInicioBase?: string | null,
+  fechaFinBase?: string | null
+): { fechaInicio: string; fechaFin: string; ajustadaPorTresMeses: boolean } {
+  const hoyUtc = parseUtcDateOnly(new Date().toISOString())!;
+  const finDate = parseUtcDateOnly(fechaFinBase) || hoyUtc;
+  const inicioCandidate = parseUtcDateOnly(fechaInicioBase);
+
+  if (!inicioCandidate) {
+    const fallbackInicio = new Date(finDate.getTime() - 84 * 86400000);
+    return {
+      fechaInicio: formatUtcDateOnly(fallbackInicio),
+      fechaFin: formatUtcDateOnly(finDate),
+      ajustadaPorTresMeses: false
+    };
+  }
+
+  const limiteTresMeses = restarMesesCalendarioUtc(finDate, 3);
+  if (inicioCandidate.getTime() < limiteTresMeses.getTime()) {
+    const inicioAjustada = new Date(finDate.getTime() - 84 * 86400000);
+    return {
+      fechaInicio: formatUtcDateOnly(inicioAjustada),
+      fechaFin: formatUtcDateOnly(finDate),
+      ajustadaPorTresMeses: true
+    };
+  }
+
+  const inicioFinal = inicioCandidate.getTime() > finDate.getTime() ? finDate : inicioCandidate;
+  return {
+    fechaInicio: formatUtcDateOnly(inicioFinal),
+    fechaFin: formatUtcDateOnly(finDate),
+    ajustadaPorTresMeses: false
+  };
+}

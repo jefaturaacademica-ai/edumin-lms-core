@@ -125,6 +125,9 @@ export async function POST(request: Request) {
     // 3. Actualización Granular por Clase / Módulo para Diplomado
     let idxToUpdate = -1;
     if (esDiplomado && targetDip) {
+      if (!targetDip.fecha_inicio_clases) {
+        targetDip.fecha_inicio_clases = new Date().toISOString().split('T')[0];
+      }
       (targetDip as any).completadosMap = (targetDip as any).completadosMap || {};
 
       const keyTarget = claseId || moduloId;
@@ -183,6 +186,9 @@ export async function POST(request: Request) {
 
     } else if (targetCurso) {
       // Actualizar Curso
+      if (!targetCurso.fecha_inicio_clases) {
+        targetCurso.fecha_inicio_clases = new Date().toISOString().split('T')[0];
+      }
       (targetCurso as any).completadosMap = (targetCurso as any).completadosMap || {};
       const keyTarget = claseId || moduloId || sesionId;
       if (keyTarget) {
