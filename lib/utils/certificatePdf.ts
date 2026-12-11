@@ -250,10 +250,10 @@ async function renderizarCertificadoAJpeg(data: CertificadoPdfData): Promise<{
       await Promise.allSettled([
         document.fonts.load('bold 36px "Outfit"'),
         document.fonts.load('normal 24px "Outfit"'),
-        document.fonts.load('bold 36px "Montserrat"'),
-        document.fonts.load('normal 24px "Montserrat"'),
-        document.fonts.load('italic bold 36px "Montserrat"'),
-        document.fonts.load('italic normal 24px "Montserrat"'),
+        document.fonts.load('bold 36px "Bodoni Moda"'),
+        document.fonts.load('normal 24px "Bodoni Moda"'),
+        document.fonts.load('italic bold 36px "Bodoni Moda"'),
+        document.fonts.load('italic normal 24px "Bodoni Moda"'),
         document.fonts.load('bold 36px "Inter"'),
         document.fonts.load('normal 24px "Inter"'),
         document.fonts.load('italic bold 36px "Inter"'),
@@ -262,8 +262,6 @@ async function renderizarCertificadoAJpeg(data: CertificadoPdfData): Promise<{
         document.fonts.load('normal 24px "Lato"'),
         document.fonts.load('italic bold 36px "Lato"'),
         document.fonts.load('italic normal 24px "Lato"'),
-        document.fonts.load('bold 36px "Cinzel"'),
-        document.fonts.load('normal 24px "Cinzel"'),
         document.fonts.load('bold 36px "Playfair Display"'),
         document.fonts.load('normal 24px "Playfair Display"'),
         document.fonts.load('italic bold 36px "Playfair Display"'),
@@ -489,7 +487,7 @@ async function renderizarCertificadoAJpeg(data: CertificadoPdfData): Promise<{
       maxProgW = canvasW * (cfg.programa.anchoMaximo / 100);
     }
 
-    const fontProg = obtenerFontFamily(cfg.programa.fuente, '"Montserrat", "Segoe UI", Arial, sans-serif');
+    const fontProg = obtenerFontFamily(cfg.programa.fuente, '"Inter", "Segoe UI", Arial, sans-serif');
     const colorProg = cfg.programa.color || '#000000';
     const esNegritaProg = !!cfg.programa.negrita;
     const esCursivaProg = !!cfg.programa.cursiva && fuenteSoportaCursiva(cfg.programa.fuente);

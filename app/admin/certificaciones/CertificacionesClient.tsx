@@ -2719,7 +2719,7 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                                   <Type className="w-3 h-3 text-indigo-500" /> Fuente tipográfica:
                                 </label>
                                 <select
-                                  value={act.fuente || (elementoSeleccionado === 'estudiante' ? 'serif-institucional' : elementoSeleccionado === 'programa' ? 'sans-moderna' : 'sans-formal')}
+                                  value={act.fuente || (elementoSeleccionado === 'estudiante' ? 'serif-elegante' : 'sans-formal')}
                                   onChange={(e) => {
                                     const nuevaFuente = e.target.value as TipoFuenteCertificado;
                                     actualizarPosicionElemento(elementoSeleccionado, {
@@ -2736,7 +2736,7 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                                 <div className="mt-1 flex items-center justify-between px-2 py-1 bg-slate-50 dark:bg-slate-800/60 rounded-md border border-slate-100 dark:border-slate-700/60 text-[11px]">
                                   <span className="text-[10px] text-slate-400 font-medium">Muestra en vivo:</span>
                                   <span 
-                                    style={{ fontFamily: FUENTES_CERTIFICADO.find(f => f.id === (act.fuente || (elementoSeleccionado === 'estudiante' ? 'serif-institucional' : elementoSeleccionado === 'programa' ? 'sans-moderna' : 'sans-formal')))?.fontFamily }}
+                                    style={{ fontFamily: FUENTES_CERTIFICADO.find(f => f.id === (act.fuente || (elementoSeleccionado === 'estudiante' ? 'serif-elegante' : 'sans-formal')))?.fontFamily }}
                                     className="font-bold text-slate-900 dark:text-white"
                                   >
                                     Tipografía Oficial (Aa Bb Gg 123)
@@ -2779,7 +2779,7 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                                 </button>
 
                                 {(() => {
-                                  const fuenteAct = act.fuente || (elementoSeleccionado === 'estudiante' ? 'serif-institucional' : elementoSeleccionado === 'programa' ? 'sans-moderna' : 'sans-formal');
+                                  const fuenteAct = act.fuente || (elementoSeleccionado === 'estudiante' ? 'serif-elegante' : 'sans-formal');
                                   const permiteCursiva = fuenteSoportaCursiva(fuenteAct);
                                   const cursivaActiva = !!act.cursiva && permiteCursiva;
                                   return (
@@ -3016,40 +3016,7 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                             </div>
                           )}
 
-                          {/* Configuración especial CIP: Fecha inicio y Fecha fin sin prefijo */}
-                          {(elementoSeleccionado === 'fechaInicio' || elementoSeleccionado === 'fechaFin') && (
-                            <div className="p-2.5 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 space-y-2">
-                              <div>
-                                <label className="block text-[10px] font-bold text-slate-600 dark:text-slate-300 mb-1">
-                                  Formato de la fecha:
-                                </label>
-                                <select
-                                  value={act.formatoFecha || 'larga'}
-                                  onChange={(e) => actualizarPosicionElemento(elementoSeleccionado, { formatoFecha: e.target.value as FormatoFechaCertificado })}
-                                  className="w-full px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-bold text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-indigo-600"
-                                >
-                                  <option value="larga">Completa (Ej: 20 de octubre de 2026)</option>
-                                  <option value="corta">Corta Numérica (Ej: 20/10/2026)</option>
-                                  <option value="mes-ano">Solo Mes y Año (Ej: Octubre de 2026)</option>
-                                  <option value="mes-ano-en">Mes en inglés y año (Ej: December, 2026)</option>
-                                </select>
-                              </div>
-
-                              <div className="p-2 bg-slate-50 dark:bg-slate-800/70 rounded-lg border border-slate-100 dark:border-slate-700/60">
-                                <span className="text-[10px] text-slate-400 block font-bold mb-0.5">Resultado en el certificado (sin prefijo):</span>
-                                <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                                  &quot;{formatearFechaSegunEstilo(new Date().toISOString().split('T')[0], act.formatoFecha || 'larga')}&quot;
-                                </span>
-                              </div>
-
-                              <div className="pt-1.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[10px] text-slate-500">
-                                <span>Ancho:</span>
-                                <span className="font-semibold px-2 py-0.5 bg-slate-100 dark:bg-slate-800 rounded text-indigo-600 dark:text-indigo-400">
-                                  Automático (según contenido)
-                                </span>
-                              </div>
-                            </div>
-                          )}
+                          {/* Configuración especial CIP: Fecha inicio y Fecha fin sin prefijo (formato compartido) */}
 
                           {/* Variable independiente: Créditos */}
                           {elementoSeleccionado === 'creditos' && (
@@ -3124,40 +3091,7 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                             </div>
                           )}
 
-                          {/* Configuración especial CIP: Fecha inicio y Fecha fin sin prefijo */}
-                          {(elementoSeleccionado === 'fechaInicio' || elementoSeleccionado === 'fechaFin') && (
-                            <div className="p-2.5 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 space-y-2">
-                              <div>
-                                <label className="block text-[10px] font-bold text-slate-600 dark:text-slate-300 mb-1">
-                                  Formato de la fecha:
-                                </label>
-                                <select
-                                  value={act.formatoFecha || 'larga'}
-                                  onChange={(e) => actualizarPosicionElemento(elementoSeleccionado, { formatoFecha: e.target.value as FormatoFechaCertificado })}
-                                  className="w-full px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-bold text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-indigo-600"
-                                >
-                                  <option value="larga">Completa (Ej: 20 de octubre de 2026)</option>
-                                  <option value="corta">Corta Numérica (Ej: 20/10/2026)</option>
-                                  <option value="mes-ano">Solo Mes y Año (Ej: Octubre de 2026)</option>
-                                  <option value="mes-ano-en">Mes en inglés y año (Ej: December, 2026)</option>
-                                </select>
-                              </div>
-
-                              <div className="p-2 bg-slate-50 dark:bg-slate-800/70 rounded-lg border border-slate-100 dark:border-slate-700/60">
-                                <span className="text-[10px] text-slate-400 block font-bold mb-0.5">Resultado en el certificado (sin prefijo):</span>
-                                <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                                  &quot;{formatearFechaSegunEstilo(new Date().toISOString().split('T')[0], act.formatoFecha || 'larga')}&quot;
-                                </span>
-                              </div>
-
-                              <div className="pt-1.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[10px] text-slate-500">
-                                <span>Ancho:</span>
-                                <span className="font-semibold px-2 py-0.5 bg-slate-100 dark:bg-slate-800 rounded text-indigo-600 dark:text-indigo-400">
-                                  Automático (según contenido)
-                                </span>
-                              </div>
-                            </div>
-                          )}
+                          {/* Configuración especial CIP: Fecha inicio y Fecha fin sin prefijo (formato compartido) */}
 
                           {/* Configuración especial: Fecha con Prefijo y Selector de Formato */}
                           {elementoSeleccionado === 'fecha' && (
@@ -3207,40 +3141,64 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                             </div>
                           )}
 
-                          {/* Configuración especial CIP: Fecha inicio y Fecha fin sin prefijo */}
-                          {(elementoSeleccionado === 'fechaInicio' || elementoSeleccionado === 'fechaFin') && (
-                            <div className="p-2.5 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 space-y-2">
-                              <div>
-                                <label className="block text-[10px] font-bold text-slate-600 dark:text-slate-300 mb-1">
-                                  Formato de la fecha:
-                                </label>
-                                <select
-                                  value={act.formatoFecha || 'larga'}
-                                  onChange={(e) => actualizarPosicionElemento(elementoSeleccionado, { formatoFecha: e.target.value as FormatoFechaCertificado })}
-                                  className="w-full px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-bold text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-indigo-600"
-                                >
-                                  <option value="larga">Completa (Ej: 20 de octubre de 2026)</option>
-                                  <option value="corta">Corta Numérica (Ej: 20/10/2026)</option>
-                                  <option value="mes-ano">Solo Mes y Año (Ej: Octubre de 2026)</option>
-                                  <option value="mes-ano-en">Mes en inglés y año (Ej: December, 2026)</option>
-                                </select>
-                              </div>
+                          {/* Configuración especial CIP: formato único compartido para Fecha inicio y Fecha fin (sin prefijo) */}
+                          {(elementoSeleccionado === 'fechaInicio' || elementoSeleccionado === 'fechaFin') && (() => {
+                            const formatoCompartidoCip = (
+                              editorDisenoCoordenadas.fechaInicio?.formatoFecha ||
+                              editorDisenoCoordenadas.fechaFin?.formatoFecha ||
+                              'larga'
+                            ) as FormatoFechaCertificado;
+                            return (
+                              <div className="p-2.5 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 space-y-2">
+                                <div>
+                                  <label className="block text-[10px] font-bold text-slate-600 dark:text-slate-300 mb-1">
+                                    Formato de fecha (aplica a inicio y fin):
+                                  </label>
+                                  <select
+                                    value={formatoCompartidoCip}
+                                    onChange={(e) => {
+                                      const nuevoFormato = e.target.value as FormatoFechaCertificado;
+                                      setEditorDisenoCoordenadas(prev => ({
+                                        ...prev,
+                                        fechaInicio: {
+                                          ...getBaseElementoDefault('fechaInicio'),
+                                          ...(prev.fechaInicio || {}),
+                                          formatoFecha: nuevoFormato
+                                        },
+                                        fechaFin: {
+                                          ...getBaseElementoDefault('fechaFin'),
+                                          ...(prev.fechaFin || {}),
+                                          formatoFecha: nuevoFormato
+                                        }
+                                      }));
+                                    }}
+                                    className="w-full px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-bold text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-indigo-600"
+                                  >
+                                    <option value="larga">Completa (Ej: 20 de octubre de 2026)</option>
+                                    <option value="corta">Corta Numérica (Ej: 20/10/2026)</option>
+                                    <option value="mes-ano">Solo Mes y Año (Ej: Octubre de 2026)</option>
+                                    <option value="mes-ano-en">Mes en inglés y año (Ej: December, 2026)</option>
+                                  </select>
+                                </div>
 
-                              <div className="p-2 bg-slate-50 dark:bg-slate-800/70 rounded-lg border border-slate-100 dark:border-slate-700/60">
-                                <span className="text-[10px] text-slate-400 block font-bold mb-0.5">Resultado en el certificado (sin prefijo):</span>
-                                <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                                  &quot;{formatearFechaSegunEstilo(new Date().toISOString().split('T')[0], act.formatoFecha || 'larga')}&quot;
-                                </span>
-                              </div>
+                                <div className="p-2 bg-slate-50 dark:bg-slate-800/70 rounded-lg border border-slate-100 dark:border-slate-700/60">
+                                  <span className="text-[10px] text-slate-400 block font-bold mb-0.5">Resultado en el certificado (sin prefijo):</span>
+                                  <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                                    &quot;{formatearFechaSegunEstilo(new Date().toISOString().split('T')[0], formatoCompartidoCip)}&quot;
+                                  </span>
+                                </div>
 
-                              <div className="pt-1.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[10px] text-slate-500">
-                                <span>Ancho:</span>
-                                <span className="font-semibold px-2 py-0.5 bg-slate-100 dark:bg-slate-800 rounded text-indigo-600 dark:text-indigo-400">
-                                  Automático (según contenido)
-                                </span>
+                                <div className="pt-1.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[10px] text-slate-500">
+                                  <span>Ancho:</span>
+                                  <span className="font-semibold px-2 py-0.5 bg-slate-100 dark:bg-slate-800 rounded text-indigo-600 dark:text-indigo-400">
+                                    Automático (según contenido)
+                                  </span>
+                                </div>
                               </div>
-                            </div>
-                          )}
+                            );
+                          })()}
+
+                          {/* Configuración especial CIP: Fecha inicio y Fecha fin sin prefijo (formato compartido) */}
 
                           {/* Configuración especial: Código alfanumérico limpio */}
                           {elementoSeleccionado === 'codigo' && (
@@ -3272,40 +3230,7 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                             </div>
                           )}
 
-                          {/* Configuración especial CIP: Fecha inicio y Fecha fin sin prefijo */}
-                          {(elementoSeleccionado === 'fechaInicio' || elementoSeleccionado === 'fechaFin') && (
-                            <div className="p-2.5 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 space-y-2">
-                              <div>
-                                <label className="block text-[10px] font-bold text-slate-600 dark:text-slate-300 mb-1">
-                                  Formato de la fecha:
-                                </label>
-                                <select
-                                  value={act.formatoFecha || 'larga'}
-                                  onChange={(e) => actualizarPosicionElemento(elementoSeleccionado, { formatoFecha: e.target.value as FormatoFechaCertificado })}
-                                  className="w-full px-3 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-bold text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-indigo-600"
-                                >
-                                  <option value="larga">Completa (Ej: 20 de octubre de 2026)</option>
-                                  <option value="corta">Corta Numérica (Ej: 20/10/2026)</option>
-                                  <option value="mes-ano">Solo Mes y Año (Ej: Octubre de 2026)</option>
-                                  <option value="mes-ano-en">Mes en inglés y año (Ej: December, 2026)</option>
-                                </select>
-                              </div>
-
-                              <div className="p-2 bg-slate-50 dark:bg-slate-800/70 rounded-lg border border-slate-100 dark:border-slate-700/60">
-                                <span className="text-[10px] text-slate-400 block font-bold mb-0.5">Resultado en el certificado (sin prefijo):</span>
-                                <span className="text-xs font-semibold text-slate-700 dark:text-slate-300">
-                                  &quot;{formatearFechaSegunEstilo(new Date().toISOString().split('T')[0], act.formatoFecha || 'larga')}&quot;
-                                </span>
-                              </div>
-
-                              <div className="pt-1.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[10px] text-slate-500">
-                                <span>Ancho:</span>
-                                <span className="font-semibold px-2 py-0.5 bg-slate-100 dark:bg-slate-800 rounded text-indigo-600 dark:text-indigo-400">
-                                  Automático (según contenido)
-                                </span>
-                              </div>
-                            </div>
-                          )}
+                          {/* Configuración especial CIP: Fecha inicio y Fecha fin sin prefijo (formato compartido) */}
 
                           {/* Si es QR, control de tamaño en CM y relación 1:1 estricta */}
                           {elementoSeleccionado === 'qr' && (

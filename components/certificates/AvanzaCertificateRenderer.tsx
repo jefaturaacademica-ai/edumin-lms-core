@@ -8,14 +8,12 @@ import { generarUrlQRValidacion } from '@/lib/utils/certificateUtils';
 export type ElementoAlineacion = 'left' | 'center' | 'right';
 
 export type TipoFuenteCertificado = 
-  | 'serif-institucional' // Times New Roman, serif
   | 'serif-elegante'      // Georgia, serif
+  | 'serif-bodoni-moda'   // Bodoni Moda, Georgia, serif
   | 'serif-titular'       // Playfair Display, Georgia, serif
-  | 'serif-romana'        // Cinzel, serif (Romana Solemne para diplomas)
   | 'serif-cormorant'     // Cormorant Garamond, serif (Académica de Lujo)
   | 'serif-lora'          // Lora, Georgia, serif (Editorial Formal)
   | 'serif-roboto-slab'   // Roboto Slab, Georgia, serif (Slab Institucional)
-  | 'sans-moderna'        // Montserrat, Segoe UI, sans-serif
   | 'sans-formal'         // Inter, sans-serif
   | 'sans-lato'           // Lato, sans-serif
   | 'sans-open-sans'      // Open Sans, sans-serif (Humanista Clara)
@@ -39,15 +37,13 @@ export type FormatoNombreEstudiante = 'apellidos-nombres' | 'nombres-apellidos' 
 export type ModoHorasCreditos = 'horas-y-creditos' | 'solo-horas' | 'solo-creditos' | 'personalizado';
 
 export const FUENTES_CERTIFICADO = [
-  { id: 'serif-institucional', nombre: 'Times New Roman', fontFamily: '"Times New Roman", Times, Georgia, serif', soportaCursiva: true },
   { id: 'serif-elegante', nombre: 'Georgia', fontFamily: 'Georgia, "Times New Roman", serif', soportaCursiva: true },
+  { id: 'serif-bodoni-moda', nombre: 'Bodoni Moda', fontFamily: '"Bodoni Moda", Georgia, serif', soportaCursiva: true },
   { id: 'serif-titular', nombre: 'Playfair Display', fontFamily: '"Playfair Display", Georgia, serif', soportaCursiva: true },
-  { id: 'serif-romana', nombre: 'Cinzel', fontFamily: '"Cinzel", Georgia, "Times New Roman", serif', soportaCursiva: false },
   { id: 'serif-cormorant', nombre: 'Cormorant Garamond', fontFamily: '"Cormorant Garamond", Garamond, Georgia, serif', soportaCursiva: true },
   { id: 'serif-lora', nombre: 'Lora', fontFamily: '"Lora", Georgia, serif', soportaCursiva: true },
   { id: 'serif-roboto-slab', nombre: 'Roboto Slab', fontFamily: '"Roboto Slab", Georgia, serif', soportaCursiva: false },
   { id: 'sans-outfit', nombre: 'Outfit', fontFamily: '"Outfit", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif', soportaCursiva: false },
-  { id: 'sans-moderna', nombre: 'Montserrat', fontFamily: '"Montserrat", "Segoe UI", Arial, sans-serif', soportaCursiva: true },
   { id: 'sans-formal', nombre: 'Inter', fontFamily: '"Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif', soportaCursiva: true },
   { id: 'sans-lato', nombre: 'Lato', fontFamily: '"Lato", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif', soportaCursiva: true },
   { id: 'sans-open-sans', nombre: 'Open Sans', fontFamily: '"Open Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif', soportaCursiva: true },
@@ -629,8 +625,8 @@ export interface DisenoCoordenadas {
 }
 
 export const DISENO_DEFAULT_HORIZONTAL: DisenoCoordenadas = {
-  estudiante: { x: 7.9, y: 32, alineacion: 'center', visible: true, fuente: 'serif-institucional', formatoNombre: 'apellidos-nombres', anchoMaximoCm: 25.0, tamanoFuente: 36, color: '#000000', negrita: false, interlineado: 1.25 },
-  programa: { x: 7.1, y: 53.5, alineacion: 'center', visible: true, fuente: 'sans-moderna', anchoMaximoCm: 25.5, tamanoFuente: 22, color: '#000000', negrita: false, interlineado: 1.25, letterSpacing: 0 },
+  estudiante: { x: 7.9, y: 32, alineacion: 'center', visible: true, fuente: 'serif-elegante', formatoNombre: 'apellidos-nombres', anchoMaximoCm: 25.0, tamanoFuente: 36, color: '#000000', negrita: false, interlineado: 1.25 },
+  programa: { x: 7.1, y: 53.5, alineacion: 'center', visible: true, fuente: 'sans-formal', anchoMaximoCm: 25.5, tamanoFuente: 22, color: '#000000', negrita: false, interlineado: 1.25, letterSpacing: 0 },
   horas: { x: 50, y: 61, alineacion: 'center', visible: true, fuente: 'sans-formal', textoPrefijo: '', sufijo: 'horas académicas', tamanoFuente: 12, color: '#000000' },
   creditos: { x: 50, y: 65, alineacion: 'center', visible: false, fuente: 'sans-formal', textoPrefijo: '', sufijo: 'créditos académicos', tamanoFuente: 12, color: '#000000' },
   fecha: { x: 86, y: 86, alineacion: 'right', visible: true, fuente: 'sans-formal', textoPrefijo: 'Fecha de emisión: ', formatoFecha: 'larga', tamanoFuente: 10, color: '#000000' },
@@ -641,8 +637,8 @@ export const DISENO_DEFAULT_HORIZONTAL: DisenoCoordenadas = {
 };
 
 export const DISENO_DEFAULT_VERTICAL: DisenoCoordenadas = {
-  estudiante: { x: 6.0, y: 35, alineacion: 'center', visible: true, fuente: 'serif-institucional', formatoNombre: 'apellidos-nombres', anchoMaximoCm: 18.5, tamanoFuente: 30, color: '#000000', negrita: false, interlineado: 1.25 },
-  programa: { x: 6.0, y: 52, alineacion: 'center', visible: true, fuente: 'sans-moderna', anchoMaximoCm: 18.5, tamanoFuente: 18, color: '#000000', negrita: false, interlineado: 1.25, letterSpacing: 0 },
+  estudiante: { x: 6.0, y: 35, alineacion: 'center', visible: true, fuente: 'serif-elegante', formatoNombre: 'apellidos-nombres', anchoMaximoCm: 18.5, tamanoFuente: 30, color: '#000000', negrita: false, interlineado: 1.25 },
+  programa: { x: 6.0, y: 52, alineacion: 'center', visible: true, fuente: 'sans-formal', anchoMaximoCm: 18.5, tamanoFuente: 18, color: '#000000', negrita: false, interlineado: 1.25, letterSpacing: 0 },
   horas: { x: 50, y: 59, alineacion: 'center', visible: true, fuente: 'sans-formal', textoPrefijo: '', sufijo: 'horas académicas', tamanoFuente: 10, color: '#000000' },
   creditos: { x: 50, y: 63, alineacion: 'center', visible: false, fuente: 'sans-formal', textoPrefijo: '', sufijo: 'créditos académicos', tamanoFuente: 10, color: '#000000' },
   fecha: { x: 50, y: 85, alineacion: 'center', visible: true, fuente: 'sans-formal', textoPrefijo: 'Fecha de emisión: ', formatoFecha: 'larga', tamanoFuente: 10, color: '#000000' },
@@ -1145,7 +1141,7 @@ export default function AvanzaCertificateRenderer({
           <h3 
             className={`${tipoUpper === 'MIAMI' ? '' : 'uppercase '}font-black w-full`}
             style={{
-              fontFamily: obtenerFontFamily(cfg.programa.fuente, '"Montserrat", "Segoe UI", Arial, sans-serif'),
+              fontFamily: obtenerFontFamily(cfg.programa.fuente, '"Inter", "Segoe UI", Arial, sans-serif'),
               fontSize: calcularTamanoCqw(tamanoProgPt, orientacion),
               color: cfg.programa.color || '#000000',
               fontWeight: cfg.programa.negrita ? 'bold' : 'normal',
