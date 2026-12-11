@@ -5,6 +5,8 @@ import { cookies, headers } from "next/headers";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
 import { registrarConexionUsuario } from "@/lib/utils/conexiones";
+import { obtenerConfiguracionPaquetes } from "@/lib/services/paquetesService";
+import { evaluarVigenciaAccesoEstudiante } from "@/lib/utils/vigenciaPaquetes";
 
 export type UserRoleOption = {
   id: 'estudiante' | 'admin' | 'docente';
@@ -78,7 +80,7 @@ export async function loginWithDni(
   const admin = createAdminClient();
   const { data: profile, error: profileError } = await admin
     .from("profiles")
-    .select("id, email, numero_documento, tipo_documento, contrasena, roles, bloqueado, nombres, apellidos, paquete_adquirido, diplomados, cursos, foto_perfil")
+    .select("id, email, numero_documento, tipo_documento, contrasena, roles, bloqueado, nombres, apellidos, paquete_adquirido, diplomados, cursos, foto_perfil, created_at, cupos_creditos, prorroga_hasta")
     .eq("numero_documento", dni)
     .maybeSingle();
 
@@ -87,7 +89,16 @@ export async function loginWithDni(
   }
 
   if (profile.bloqueado) {
-    return { error: "Tu acceso ha sido bloqueado por el sistema. Por favor comunícate con administración." };
+    return { error: "Tu cuenta está desactivada. Por favor, comunícate con la institución." };
+  }
+
+  const [{ data: rawPagos }, paquetesMap] = await Promise.all([
+    admin.from("pagos").select("*").eq("numero_documento", dni),
+    obtenerConfiguracionPaquetes().catch(() => ({} as Record<string, any>)),
+  ]);
+  const vigenciaAcceso = evaluarVigenciaAccesoEstudiante(profile, rawPagos || [], Object.values(paquetesMap));
+  if (vigenciaAcceso.accesoRestringido) {
+    return { error: vigenciaAcceso.motivo || "Tu acceso ha sido restringido. Comunícate con la institución." };
   }
 
   // Verificar la contraseña proporcionada contra 'contrasena' (si existe) o contra el documento

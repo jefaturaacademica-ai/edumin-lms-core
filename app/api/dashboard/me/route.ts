@@ -13,6 +13,7 @@ import {
 import { getDiplomadoByTitleOrSlug } from '@/lib/data/diplomadosData';
 import { obtenerTallerParaDiplomado } from '@/lib/utils/tallerAsignado';
 import { calcularFechasVencimientoPorDefecto } from '@/lib/utils/fechasCuotas';
+import { evaluarVigenciaAccesoEstudiante } from '@/lib/utils/vigenciaPaquetes';
 import { registrarConexionUsuario } from '@/lib/utils/conexiones';
 
 async function resolverFotoPerfil(admin: any, profile: any): Promise<string | null> {
@@ -609,6 +610,7 @@ export async function GET(req: Request) {
     });
 
     const fotoPerfilAutenticado = await resolverFotoPerfil(admin, profile);
+    const accesoRestringido = evaluarVigenciaAccesoEstudiante(profile, rawPagos || [], Object.values(paquetesMap));
 
     return NextResponse.json({
       user,
@@ -629,7 +631,8 @@ export async function GET(req: Request) {
       solicitudes: [],
       releasedCredits: eduminCredits.diplomados.liberados,
       availableCredits: eduminCredits.diplomados.disponibles,
-      eduminCredits
+      eduminCredits,
+      accesoRestringido
     }, {
       headers: {
         'Cache-Control': 'no-store'

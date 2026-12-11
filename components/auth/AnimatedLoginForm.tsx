@@ -36,6 +36,7 @@ export function AnimatedLoginForm({ className = "" }: AnimatedLoginFormProps) {
   const [dniValue, setDniValue] = useState("");
   const [passwordValue, setPasswordValue] = useState("");
   const [infoMessage, setInfoMessage] = useState<string | null>(null);
+  const [urlErrorMessage, setUrlErrorMessage] = useState<string | null>(null);
 
   // Estados para Recuperación / Restablecimiento de Contraseña
   const [modoRecuperar, setModoRecuperar] = useState(false);
@@ -78,6 +79,14 @@ export function AnimatedLoginForm({ className = "" }: AnimatedLoginFormProps) {
 
     if (searchParams?.get("modo") === "invitado") {
       activarInvitado();
+    }
+    const errParam = searchParams?.get("error");
+    if (errParam === "cuenta_desactivada") {
+      setUrlErrorMessage("Tu cuenta está desactivada. Por favor, comunícate con la institución.");
+    } else if (errParam === "paquete_vencido") {
+      setUrlErrorMessage("El periodo de acceso de tu paquete ha finalizado. Comunícate con la institución para renovarlo.");
+    } else {
+      setUrlErrorMessage(null);
     }
 
     const handler = (e: any) => {
@@ -601,9 +610,9 @@ export function AnimatedLoginForm({ className = "" }: AnimatedLoginFormProps) {
         )}
 
         {/* Mensaje de Error */}
-        {state.error && (
+        {(state.error || urlErrorMessage) && (
           <p aria-live="polite" className="rounded-xl bg-rose-500/15 border border-rose-500/30 px-3 py-2 text-xs text-rose-300 leading-tight">
-            {state.error}
+            {state.error || urlErrorMessage}
           </p>
         )}
 

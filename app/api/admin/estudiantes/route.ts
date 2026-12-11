@@ -1695,3 +1695,110 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: err.message || 'Error inesperado' }, { status: 500 });
   }
 }
+
+export async function DELETE(request: Request) {
+  try {
+    const body = await request.json().catch(() => ({}));
+    const { studentId, numero_documento } = body as {
+      studentId?: string;
+      numero_documento?: string;
+    };
+
+    if (!studentId && !numero_documento) {
+      return NextResponse.json(
+        { error: 'Se requiere studentId o numero_documento para eliminar al estudiante.' },
+        { status: 400 }
+      );
+    }
+
+    const admin = createAdminClient();
+
+    let profileQuery = admin.from('profiles').select('id, numero_documento, nombres, apellidos, email, roles');
+    if (studentId) profileQuery = profileQuery.eq('id', studentId);
+    else profileQuery = profileQuery.eq('numero_documento', String(numero_documento).trim());
+
+    const { data: targetProfile, error: findErr } = await profileQuery.maybeSingle();
+    if (findErr || !targetProfile) {
+      return NextResponse.json({ error: 'Perfil de estudiante no encontrado.' }, { status: 404 });
+    }
+
+    const rolAdmin = String((targetProfile as any).roles?.administrativo || '').toUpperCase();
+    if (rolAdmin === 'SUPERADMIN' || rolAdmin === 'ADMIN') {
+      return NextResponse.json(
+        { error: 'No está permitido eliminar cuentas administrativas desde este módulo.' },
+        { status: 403 }
+      );
+    }
+
+    const targetId = targetProfile.id;
+    const targetDni = String(targetProfile.numero_documento || numero_documento || '').trim();
+
+    // Borrado total (Opción B): limpiar todas las tablas asociadas al estudiante
+    if (targetId) {
+      await admin.from('certificaciones').delete().eq('profile_id', targetId);
+    }
+    if (targetDni) {
+      await admin.from('certificaciones').delete().eq('numero_documento', targetDni);
+      await admin.from('notas_modulos').delete().eq('numero_documento', targetDni);
+      await admin.from('pagos').delete().eq('numero_documento', targetDni);
+    }
+    if (targetId) {
+      await admin.from('pagos').delete().eq('profile_id', targetId);
+      try {
+        await admin.from('matriculas').delete().eq('profile_id', targetId);
+      } catch {
+        // Tabla opcional
+      }
+      try {
+        await admin.from('solicitudes_datos').delete().eq('profile_id', targetId);
+      } catch {
+        // Tabla opcional
+      }
+    }
+    if (targetDni) {
+      try {
+        await admin.from('matriculas').delete().eq('numero_documento', targetDni);
+      } catch {
+        // Tabla opcional
+      }
+    }
+
+    // Eliminar perfil y usuario en Supabase Auth
+    const { error: delProfErr } = await admin.from('profiles').delete().eq('id', targetId);
+    if (delProfErr) {
+      return NextResponse.json(
+        { error: `Error al eliminar perfil en Supabase: ${delProfErr.message}` },
+        { status: 500 }
+      );
+    }
+
+    try {
+      await admin.auth.admin.deleteUser(targetId);
+    } catch (authDelErr) {
+      console.warn('Advertencia eliminando usuario de auth.users:', authDelErr);
+    }
+
+    try {
+      await admin.from('audit_logs').insert({
+        usuario_email: 'admin@edumin.pe',
+        accion: 'ESTUDIANTE_ELIMINADO_TOTAL_ADMIN',
+        detalles: {
+          profile_id: targetId,
+          numero_documento: targetDni,
+          estudiante: `${targetProfile.nombres || ''} ${targetProfile.apellidos || ''}`.trim(),
+          email: targetProfile.email || null,
+        },
+      });
+    } catch {
+      // ignore
+    }
+
+    return NextResponse.json({
+      success: true,
+      message: 'Perfil y registros del estudiante eliminados por completo.',
+    });
+  } catch (err: any) {
+    console.error('Error en DELETE /api/admin/estudiantes:', err);
+    return NextResponse.json({ error: err.message || 'Error inesperado al eliminar' }, { status: 500 });
+  }
+}

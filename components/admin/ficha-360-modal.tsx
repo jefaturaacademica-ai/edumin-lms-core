@@ -148,6 +148,9 @@ export default function Ficha360Modal({
   const [cambiandoEstadoCuenta, setCambiandoEstadoCuenta] = useState<boolean>(false);
   const [cuentaBloqueadaLocal, setCuentaBloqueadaLocal] = useState<boolean>(Boolean(alumnoSeleccionado?.bloqueado));
   const [mensajeCuenta, setMensajeCuenta] = useState<{ texto: string; tipo: 'exito' | 'error' } | null>(null);
+  const [mostrarConfirmarEliminar, setMostrarConfirmarEliminar] = useState<boolean>(false);
+  const [dniConfirmacionEliminar, setDniConfirmacionEliminar] = useState<string>('');
+  const [eliminandoPerfil, setEliminandoPerfil] = useState<boolean>(false);
 
   useEffect(() => {
     setFotoError(false);
@@ -156,6 +159,9 @@ export default function Ficha360Modal({
     setExigirCambioPassword(false);
     setMensajeCuenta(null);
     setCuentaBloqueadaLocal(Boolean(alumnoSeleccionado?.bloqueado));
+    setMostrarConfirmarEliminar(false);
+    setDniConfirmacionEliminar('');
+    setEliminandoPerfil(false);
   }, [alumnoSeleccionado?.id, alumnoSeleccionado?.bloqueado]);
 
   const supabasePublicUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || 'https://wluuomwkxywpfotbngwf.supabase.co';
@@ -3173,6 +3179,94 @@ export default function Ficha360Modal({
                       </span>
                     )}
                   </div>
+                </div>
+
+                {/* Bloque 4: Eliminar perfil del estudiante (Zona de peligro) */}
+                <div className="bg-rose-50/60 dark:bg-rose-950/20 border border-rose-200 dark:border-rose-900/60 rounded-2xl p-5 space-y-4">
+                  <div className="flex flex-wrap items-center justify-between gap-4">
+                    <div className="space-y-1 max-w-xl">
+                      <h4 className="text-sm font-bold text-rose-800 dark:text-rose-300 flex items-center gap-2">
+                        <Trash2 className="size-4 text-rose-600 dark:text-rose-400" />
+                        <span>Eliminar perfil del estudiante</span>
+                      </h4>
+                      <p className="text-xs text-rose-700/90 dark:text-rose-300/80 leading-relaxed">
+                        Esta acción es irreversible y elimina por completo la cuenta del estudiante en Supabase: acceso, perfil, diplomados, cursos, avances, notas de exámenes, pagos y certificados emitidos.
+                      </p>
+                    </div>
+                    {!mostrarConfirmarEliminar && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setMostrarConfirmarEliminar(true);
+                          setDniConfirmacionEliminar('');
+                        }}
+                        className="px-4 py-2.5 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white shadow-sm transition flex items-center gap-2 cursor-pointer shrink-0"
+                      >
+                        <Trash2 className="size-4" />
+                        <span>Eliminar perfil</span>
+                      </button>
+                    )}
+                  </div>
+
+                  {mostrarConfirmarEliminar && (
+                    <div className="p-4 bg-white dark:bg-slate-900 rounded-xl border border-rose-200 dark:border-rose-800 space-y-3">
+                      <p className="text-xs font-semibold text-slate-700 dark:text-slate-300">
+                        Para confirmar la eliminación total, escribe el número de documento del estudiante (<span className="font-black text-rose-600 dark:text-rose-400 tabular-nums">{dniEstudiante}</span>):
+                      </p>
+                      <div className="flex flex-col sm:flex-row gap-2">
+                        <input
+                          type="text"
+                          value={dniConfirmacionEliminar}
+                          onChange={(e) => setDniConfirmacionEliminar(e.target.value)}
+                          placeholder={`Escribe ${dniEstudiante}`}
+                          className="flex-1 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3.5 py-2 text-xs font-bold text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-rose-500"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMostrarConfirmarEliminar(false);
+                            setDniConfirmacionEliminar('');
+                          }}
+                          disabled={eliminandoPerfil}
+                          className="px-4 py-2 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition cursor-pointer"
+                        >
+                          Cancelar
+                        </button>
+                        <button
+                          type="button"
+                          disabled={eliminandoPerfil || !dniEstudiante || dniConfirmacionEliminar.trim() !== dniEstudiante}
+                          onClick={async () => {
+                            setEliminandoPerfil(true);
+                            setMensajeCuenta(null);
+                            try {
+                              const res = await fetch('/api/admin/estudiantes', {
+                                method: 'DELETE',
+                                headers: { 'Content-Type': 'application/json' },
+                                body: JSON.stringify({
+                                  studentId: alumnoSeleccionado.id,
+                                  numero_documento: dniEstudiante,
+                                }),
+                              });
+                              const data = await res.json().catch(() => ({}));
+                              if (!res.ok) throw new Error(data.error || 'No se pudo eliminar al estudiante.');
+                              onRefetchEstudiantes?.();
+                              onClose();
+                            } catch (err: any) {
+                              setMensajeCuenta({
+                                tipo: 'error',
+                                texto: err.message || 'Error al eliminar al estudiante.',
+                              });
+                              setEliminandoPerfil(false);
+                            }
+                          }}
+                          className="px-4 py-2 rounded-xl text-xs font-bold bg-rose-600 hover:bg-rose-700 text-white shadow-sm transition flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
+                        >
+                          {eliminandoPerfil ? <RefreshCw className="size-3.5 animate-spin" /> : <Trash2 className="size-3.5" />}
+                          <span>Confirmar eliminación total</span>
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
             );

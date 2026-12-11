@@ -31,6 +31,8 @@ type ProfileContextType = {
   fotoPerfil: string | null;
   debeCambiarPassword: boolean;
   tieneDeudaVencida: boolean;
+  cuentaDesactivada: boolean;
+  paqueteVencido: boolean;
   estadoDeuda: EvaluacionEstadoDeuda | null;
   cargando: boolean;
   actualizarFotoPerfil: (nuevaFoto: string | null) => void;
@@ -49,6 +51,8 @@ const ProfileContext = createContext<ProfileContextType>({
   fotoPerfil: null,
   debeCambiarPassword: false,
   tieneDeudaVencida: false,
+  cuentaDesactivada: false,
+  paqueteVencido: false,
   estadoDeuda: null,
   cargando: true,
   actualizarFotoPerfil: () => {},
@@ -66,6 +70,8 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
   const [fotoPerfil, setFotoPerfil] = useState<string | null>(null);
   const [debeCambiarPassword, setDebeCambiarPassword] = useState(false);
   const [tieneDeudaVencida, setTieneDeudaVencida] = useState(false);
+  const [cuentaDesactivada, setCuentaDesactivada] = useState(false);
+  const [paqueteVencido, setPaqueteVencido] = useState(false);
   const [estadoDeuda, setEstadoDeuda] = useState<EvaluacionEstadoDeuda | null>(null);
   const [cargando, setCargando] = useState(true);
 
@@ -117,6 +123,8 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
         const evDeuda = evaluarEstadoDeuda(profile, data.pagos || []);
         setTieneDeudaVencida(evDeuda.tieneDeudaVencida);
         setEstadoDeuda(evDeuda);
+        setCuentaDesactivada(Boolean(data?.accesoRestringido?.cuentaDesactivada ?? profile.bloqueado));
+        setPaqueteVencido(Boolean(data?.accesoRestringido?.paqueteVencido));
       } else {
         // Si no hay sesión válida
         setFotoPerfil(null);
@@ -238,6 +246,8 @@ export function ProfileProvider({ children }: { children: React.ReactNode }) {
       fotoPerfil,
       debeCambiarPassword,
       tieneDeudaVencida,
+      cuentaDesactivada,
+      paqueteVencido,
       estadoDeuda,
       cargando,
       actualizarFotoPerfil,

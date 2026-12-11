@@ -160,13 +160,6 @@ export function evaluarEstadoDeuda(profile?: any, pagos: any[] = []): Evaluacion
     profile.prorroga_hasta && !esFechaVencida(profile.prorroga_hasta)
   );
 
-  // Bloqueo manual / administrativo
-  if (profile.bloqueado && !tieneProrrogaActiva) {
-    result.tieneDeudaVencida = true;
-    result.estaAlDia = false;
-    result.motivoBloqueo = 'Cuenta bloqueada administrativamente por morosidad';
-  }
-
   const esContado = 
     profile.tipo_pago === 'CONTADO' ||
     String(profile.paquete_adquirido || '').toUpperCase().includes('CONTADO');

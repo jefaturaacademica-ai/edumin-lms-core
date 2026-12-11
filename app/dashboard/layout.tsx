@@ -7,7 +7,7 @@ import { Home, BookOpen, Award, LogOut, GraduationCap, Wallet, Menu, X, User, Lo
 import { createBrowserClient } from '@supabase/ssr';
 import { cerrarSesionUsuario } from '@/lib/auth/logout';
 import { ThemeProvider } from '@/context/theme-context';
-import { ProfileProvider, useProfile } from '@/context/profile-context';
+import { ProfileProvider, useProfile, limpiarSesionLocal } from '@/context/profile-context';
 import { UserProfileCard } from '@/components/navigation/UserProfileCard';
 import { ThemeMenuButton } from '@/components/navigation/ThemeMenuButton';
 import { ModalCambioPassword } from '@/components/auth/modal-cambio-password';
@@ -16,7 +16,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const { debeCambiarPassword, nombres, dni, marcarPasswordActualizada, tieneDeudaVencida } = useProfile();
+  const { debeCambiarPassword, nombres, dni, marcarPasswordActualizada, tieneDeudaVencida, cuentaDesactivada, paqueteVencido } = useProfile();
 
   const RUTAS_RESTRINGIDAS_SET = new Set([
     '/dashboard/diplomados',
@@ -40,6 +40,15 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
         router.replace('/login');
       }
     });
+
+    // Si la cuenta fue desactivada o el periodo del paquete venció, cerrar sesión y expulsar al login
+    if (cuentaDesactivada || paqueteVencido) {
+      limpiarSesionLocal();
+      supabase.auth.signOut().finally(() => {
+        router.replace(`/login?error=${cuentaDesactivada ? 'cuenta_desactivada' : 'paquete_vencido'}`);
+      });
+      return;
+    }
 
     // Si el estudiante tiene cuotas vencidas, restringir acceso a secciones académicas
     if (tieneDeudaVencida) {
@@ -65,7 +74,7 @@ function DashboardLayoutContent({ children }: { children: React.ReactNode }) {
     if (TITLES_MAP[pathname]) {
       document.title = `${TITLES_MAP[pathname]} | EDUMIN`;
     }
-  }, [pathname]);
+  }, [pathname, router, tieneDeudaVencida, cuentaDesactivada, paqueteVencido]);
 
   const handleLogout = async () => {
     await cerrarSesionUsuario(router);
