@@ -642,14 +642,15 @@ function CertificadosContent() {
   }, [perfilEstudiante, eduminCredits]);
 
   // Verifica si el crédito asociado a un diplomado específico ya está 100% pagado
-  const estaDiplomadoPagadoEnCreditos = (tituloDiplomado?: string | null): boolean => {
+  const estaDiplomadoPagadoEnCreditos = (tituloDiplomado?: string | null, dipIdx?: number): boolean => {
     if (reglasCertificados.sinRestriccionPago) return true;
     const creditos = (pagosEstudiante || []).filter((p: any) => p && !p.is_cargo_extra);
     if (creditos.length === 0 || !tituloDiplomado) return reglasCertificados.sinRestriccionPago;
 
-    const credAsociado = creditos.find(
+    const credPorPrograma = creditos.find(
       (p: any) => p.programa && sonProgramasEquivalentes(p.programa, tituloDiplomado)
     );
+    const credAsociado = credPorPrograma || (typeof dipIdx === 'number' && creditos[dipIdx] ? creditos[dipIdx] : null);
     if (!credAsociado) return reglasCertificados.sinRestriccionPago;
 
     const tieneCuotaPendiente = Array.isArray(credAsociado.cuotas)
@@ -681,7 +682,7 @@ function CertificadosContent() {
       // 1) Aprobar todos los módulos del diplomado
       // 2) Tener el crédito asociado al diplomado 100% pagado (sin deuda pendiente)
       const aprobadoAcademico = modularesAprobados >= modularesTotales || Boolean(certDbDip);
-      const programaSinRestriccion = estaDiplomadoPagadoEnCreditos(d.titulo);
+      const programaSinRestriccion = estaDiplomadoPagadoEnCreditos(d.titulo, idx);
       const bloqueadoPorCuota = aprobadoAcademico && !programaSinRestriccion;
       const completado = aprobadoAcademico && programaSinRestriccion;
 

@@ -589,6 +589,34 @@ export async function GET(req: Request) {
       ? pkgCfg
       : paquetesMap[effectivePkgKey];
 
+    // Si el estudiante tiene 2 o más contratos/paquetes en `pagos`, acumular sus créditos base de cursos y diplomados
+    const contratosPagos = (rawPagos || []).filter(
+      (pag: any) => pag && !pag.is_cargo_extra && !(typeof pag.metodo === 'string' && pag.metodo.startsWith('CARGO_EXTRA|'))
+    );
+    let cursosBaseAcumulado = Number(effectivePkgCfg?.creditosCursos ?? 0);
+    let diplomadosBaseAcumulado = Number(effectivePkgCfg?.creditosDiplomados ?? 0);
+    if (contratosPagos.length > 1) {
+      let sumCursos = 0;
+      let sumDiplomados = 0;
+      for (const pag of contratosPagos) {
+        let pkgNombreRow: string | null = pag.paquete || pag.paquete_adquirido || null;
+        if (typeof pag.metodo === 'string' && pag.metodo.startsWith('CREDITO_')) {
+          try {
+            const parsed = JSON.parse(pag.metodo.substring(pag.metodo.indexOf('|') + 1).trim());
+            pkgNombreRow = parsed.paquete || parsed.paquete_adquirido || pkgNombreRow;
+          } catch {}
+        }
+        const rowKey = String(pkgNombreRow || effectivePkgKey).toUpperCase().trim();
+        const rowCfg = paquetesMap[rowKey] || Object.values(paquetesMap).find(
+          (p: any) => String(p.id || '').toUpperCase() === rowKey || String(p.nombre || '').toUpperCase() === rowKey
+        ) || effectivePkgCfg;
+        sumCursos += Number(rowCfg?.creditosCursos ?? 0);
+        sumDiplomados += Number(rowCfg?.creditosDiplomados ?? 0);
+      }
+      if (sumCursos > 0) cursosBaseAcumulado = Math.max(cursosBaseAcumulado, sumCursos);
+      if (sumDiplomados > 0) diplomadosBaseAcumulado = Math.max(diplomadosBaseAcumulado, sumDiplomados);
+    }
+
     const paymentState = derivePaymentStateForCredits({
       pagos: rawPagos,
       profile,
@@ -605,8 +633,8 @@ export async function GET(req: Request) {
       creditosExtraDiplomados: cupos.diplomados.adicionales,
       creditosExtraCursos: cupos.cursos.adicionales,
       diplomadosRenovables: effectivePkgCfg?.diplomadosRenovables,
-      creditosDiplomadosBase: Math.max(Number(effectivePkgCfg?.creditosDiplomados ?? 0), cupos.diplomados.asignados),
-      creditosCursosBase: Math.max(Number(effectivePkgCfg?.creditosCursos ?? 0), cupos.cursos.asignados),
+      creditosDiplomadosBase: Math.max(diplomadosBaseAcumulado, cupos.diplomados.asignados),
+      creditosCursosBase: Math.max(cursosBaseAcumulado, cupos.cursos.asignados),
     });
 
     const fotoPerfilAutenticado = await resolverFotoPerfil(admin, profile);
