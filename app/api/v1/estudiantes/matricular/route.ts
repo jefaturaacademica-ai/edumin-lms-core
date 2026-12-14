@@ -78,23 +78,9 @@ export async function POST(request: Request) {
 
       const dipActuales: any[] = parseList(existente.diplomados, 'DIPLOMADOS_LIST|');
       const yaTieneDip = dipActuales.some((d) => String(d?.titulo || '').trim().toUpperCase() === dipTitulo);
-      if (yaTieneDip) {
-        return NextResponse.json({
-          success: false,
-          error: `El estudiante con documento ${numDoc} ya está matriculado en "${dipTitulo}" (ID: ${existente.id})`
-        }, { status: 409 });
-      }
-
-      dipActuales.push({
-        id: dipSlug,
-        slug: dipSlug,
-        titulo: dipTitulo,
-        avance: 0,
-        fecha_inscripcion: fechaInscripcionHoy,
-        modulos: []
-      });
 
       const cursosActuales: any[] = parseList(existente.cursos, 'CURSOS_LIST|');
+      let cursosAgregados = 0;
       for (const titulo of cursosArr) {
         const tUpper = titulo.toUpperCase();
         if (!cursosActuales.some((c) => String(c?.titulo || '').trim().toUpperCase() === tUpper)) {
@@ -105,8 +91,40 @@ export async function POST(request: Request) {
             avance: 0,
             fecha_inscripcion: fechaInscripcionHoy,
           });
+          cursosAgregados++;
         }
       }
+
+      if (yaTieneDip) {
+        if (cursosAgregados === 0) {
+          return NextResponse.json({
+            success: false,
+            error: `El estudiante con documento ${numDoc} ya está matriculado en "${dipTitulo}" (ID: ${existente.id})`
+          }, { status: 409 });
+        }
+
+        const { error: updCursosErr } = await admin
+          .from('profiles')
+          .update({ cursos: `CURSOS_LIST|${JSON.stringify(cursosActuales)}` })
+          .eq('id', existente.id);
+
+        if (updCursosErr) throw updCursosErr;
+
+        return NextResponse.json({
+          success: true,
+          message: `Se agregaron ${cursosAgregados} curso(s) faltante(s) al estudiante existente`,
+          estudiante: { id: existente.id, numero_documento: numDoc, cursos_agregados: cursosAgregados }
+        });
+      }
+
+      dipActuales.push({
+        id: dipSlug,
+        slug: dipSlug,
+        titulo: dipTitulo,
+        avance: 0,
+        fecha_inscripcion: fechaInscripcionHoy,
+        modulos: []
+      });
 
       const { error: updErr } = await admin
         .from('profiles')
