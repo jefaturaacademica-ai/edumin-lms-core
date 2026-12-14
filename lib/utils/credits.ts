@@ -104,11 +104,7 @@ export function calculateEduminCredits(params: {
       dipLiberados = bloquesDesbloqueados * baseDip;
       dipContratados = Math.max(dipContratados, dipLiberados);
 
-      if (esContado) {
-        curLiberados = baseCur;
-      } else {
-        curLiberados = baseCur > 0 ? Math.min(baseCur, Math.max(Math.min(5, baseCur), cuotasPagadas * 3)) : 0;
-      }
+      curLiberados = baseCur;
     }
   } else if (paquete === 'COMPLETO' || paquete === 'FULL') {
     const baseDip = Math.max(0, Number(params.creditosDiplomadosBase ?? 1));

@@ -730,14 +730,14 @@ export async function GET(req: Request) {
           liberados: totalDipLiberados,
           habilitados: totalDipHabilitados,
           consumidos: dipConsumidosTotal,
-          disponibles: Math.max(0, totalDipHabilitados - dipConsumidosTotal),
+          disponibles: Math.max(0, totalDipLiberados - dipConsumidosTotal),
         },
         cursos: {
           contratados: curFinalContratados,
           liberados: totalCurLiberados,
           habilitados: totalCurHabilitados,
           consumidos: curConsumidosTotal,
-          disponibles: Math.max(0, totalCurHabilitados - curConsumidosTotal),
+          disponibles: Math.max(0, totalCurLiberados - curConsumidosTotal),
         },
       };
     }
