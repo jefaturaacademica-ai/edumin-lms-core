@@ -22,6 +22,8 @@ export async function POST(request: Request) {
       telefono,
       paquete,
       diplomado_inicial,
+      cursos,
+      numero_cuotas,
       monto_total,
       cuota_inicial_pagada
     } = body;
@@ -41,18 +43,116 @@ export async function POST(request: Request) {
 
     const admin = createAdminClient();
 
+    const dipTitulo = diplomado_inicial ? String(diplomado_inicial).trim().toUpperCase() : 'DERECHO MINERO';
+    const dipSlug = dipTitulo.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    const fechaInscripcionHoy = new Date().toISOString().split('T')[0];
+
+    const cursosArr = Array.isArray(cursos)
+      ? cursos.map((c: unknown) => String(c || '').trim()).filter(Boolean)
+      : typeof cursos === 'string'
+        ? cursos.split(',').map((c) => c.trim()).filter(Boolean)
+        : [];
+
     // 1. Verificar si ya existe en profiles
     const { data: existente } = await admin
       .from('profiles')
-      .select('id, numero_documento')
+      .select('id, numero_documento, diplomados, cursos')
       .eq('numero_documento', numDoc)
       .maybeSingle();
 
+    const totalContrato = Number(monto_total) || 540;
+    const pagoInicial = Number(cuota_inicial_pagada) || 0;
+    const saldoPendiente = Math.max(0, totalContrato - pagoInicial);
+    const numCuotas = Math.min(6, Math.max(1, Number(numero_cuotas) || 3));
+    const cuotasArray = Array.from({ length: 6 }, (_, i) => {
+      if (i === 0) return String(pagoInicial);
+      if (i < numCuotas) return '0';
+      return 'no corresponde';
+    });
+
     if (existente) {
+      const parseList = (raw: unknown, prefix: string) => {
+        if (typeof raw !== 'string' || !raw.startsWith(prefix)) return [];
+        try { return JSON.parse(raw.slice(prefix.length)); } catch { return []; }
+      };
+
+      const dipActuales: any[] = parseList(existente.diplomados, 'DIPLOMADOS_LIST|');
+      const yaTieneDip = dipActuales.some((d) => String(d?.titulo || '').trim().toUpperCase() === dipTitulo);
+      if (yaTieneDip) {
+        return NextResponse.json({
+          success: false,
+          error: `El estudiante con documento ${numDoc} ya está matriculado en "${dipTitulo}" (ID: ${existente.id})`
+        }, { status: 409 });
+      }
+
+      dipActuales.push({
+        id: dipSlug,
+        slug: dipSlug,
+        titulo: dipTitulo,
+        avance: 0,
+        fecha_inscripcion: fechaInscripcionHoy,
+        modulos: []
+      });
+
+      const cursosActuales: any[] = parseList(existente.cursos, 'CURSOS_LIST|');
+      for (const titulo of cursosArr) {
+        const tUpper = titulo.toUpperCase();
+        if (!cursosActuales.some((c) => String(c?.titulo || '').trim().toUpperCase() === tUpper)) {
+          cursosActuales.push({
+            id: titulo.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+            slug: titulo.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+            titulo: tUpper,
+            avance: 0,
+            fecha_inscripcion: fechaInscripcionHoy,
+          });
+        }
+      }
+
+      const { error: updErr } = await admin
+        .from('profiles')
+        .update({
+          diplomados: `DIPLOMADOS_LIST|${JSON.stringify(dipActuales)}`,
+          ...(cursosActuales.length > 0 ? { cursos: `CURSOS_LIST|${JSON.stringify(cursosActuales)}` } : {}),
+        })
+        .eq('id', existente.id);
+
+      if (updErr) throw updErr;
+
+      const { count: pagosCount } = await admin
+        .from('pagos')
+        .select('id', { count: 'exact', head: true })
+        .eq('profile_id', existente.id);
+      const numCredito = (pagosCount || 0) + 1;
+
+      await admin.from('pagos').insert({
+        profile_id: existente.id,
+        numero_documento: numDoc,
+        monto: totalContrato,
+        metodo: `CREDITO_${numCredito}|${JSON.stringify({
+          num_credito: numCredito,
+          cuotas: cuotasArray,
+          total_pagado: pagoInicial,
+          total_deuda: saldoPendiente
+        })}`,
+        estado: saldoPendiente === 0 ? 'Pagado' : 'Pendiente'
+      });
+
       return NextResponse.json({
-        success: false,
-        error: `El estudiante con documento ${numDoc} ya se encuentra registrado con ID: ${existente.id}`
-      }, { status: 409 });
+        success: true,
+        message: `Nuevo programa "${dipTitulo}" agregado al estudiante existente vía API`,
+        estudiante: {
+          id: existente.id,
+          numero_documento: numDoc,
+          nombres: cleanNombres,
+          apellidos: cleanApellidos,
+          email: cleanEmail,
+          paquete_adquirido: cleanPaquete,
+          diplomado_inicial: dipTitulo,
+          total_facturado: totalContrato,
+          cuota_inicial_pagada: pagoInicial,
+          saldo_pendiente: saldoPendiente
+        }
+      });
     }
 
     // 2. Crear usuario en Supabase Auth (contraseña provisional = número de documento)
@@ -77,10 +177,17 @@ export async function POST(request: Request) {
       userId = authUser.user.id;
     }
 
-    const dipTitulo = diplomado_inicial ? String(diplomado_inicial).trim().toUpperCase() : 'DERECHO MINERO';
-    const dipSlug = dipTitulo.toLowerCase().replace(/[^a-z0-9]+/g, '-');
-    const fechaInscripcionHoy = new Date().toISOString().split('T')[0];
     const diplomadosStr = `DIPLOMADOS_LIST|[{"id":"${dipSlug}","slug":"${dipSlug}","titulo":"${dipTitulo}","avance":0,"fecha_inscripcion":"${fechaInscripcionHoy}","modulos":[]}]`;
+
+    const cursosSerialized = cursosArr.length > 0
+      ? `CURSOS_LIST|${JSON.stringify(cursosArr.map((titulo) => ({
+          id: titulo.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+          slug: titulo.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+          titulo: titulo.toUpperCase(),
+          avance: 0,
+          fecha_inscripcion: fechaInscripcionHoy,
+        })))}`
+      : null;
 
     // 3. Crear el registro en profiles
     const { error: profileError } = await admin
@@ -96,6 +203,7 @@ export async function POST(request: Request) {
         telefono: telefono ? String(telefono).trim() : '',
         paquete_adquirido: cleanPaquete,
         diplomados: diplomadosStr,
+        ...(cursosSerialized ? { cursos: cursosSerialized } : {}),
         cuotas_pagadas: cuota_inicial_pagada ? 1 : 0,
         bloqueado: false,
         created_at: new Date().toISOString()
@@ -104,11 +212,12 @@ export async function POST(request: Request) {
     if (profileError) throw profileError;
 
     // 4. Crear contrato inicial de crédito en tabla pagos
-    const totalContrato = Number(monto_total) || 540;
-    const pagoInicial = Number(cuota_inicial_pagada) || 0;
-    const saldoPendiente = Math.max(0, totalContrato - pagoInicial);
-
-    const metodoJson = `CREDITO_1|{"num_credito":1,"cuotas":["${pagoInicial}","0","0","no corresponde","no corresponde","no corresponde"],"total_pagado":${pagoInicial},"total_deuda":${saldoPendiente}}`;
+    const metodoJson = `CREDITO_1|${JSON.stringify({
+      num_credito: 1,
+      cuotas: cuotasArray,
+      total_pagado: pagoInicial,
+      total_deuda: saldoPendiente
+    })}`;
 
     await admin.from('pagos').insert({
       profile_id: userId,
