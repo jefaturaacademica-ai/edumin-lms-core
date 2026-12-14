@@ -17,7 +17,7 @@ import EditarCronogramaModal from '@/components/admin/editar-cronograma-modal';
 import Ficha360Modal from '@/components/admin/ficha-360-modal';
 import { EstudianteCompleto } from '@/lib/types/estudiante';
 import { PaqueteDefinicion } from '@/lib/types/paquetes';
-import { getClientCachedData, fetchWithClientCache } from '@/lib/utils/clientCache';
+import { getClientCachedData, setClientCachedData, fetchWithClientCache } from '@/lib/utils/clientCache';
 import { LISTA_PAISES, formatearCelularGuardar, tieneCodigoPaisCelular } from '@/lib/utils/paisesYRegiones';
 import { METODOS_PAGO, normalizarMetodoPago } from '@/lib/utils/metodosPago';
 import { filtrarNumeroDocumento, validarNumeroDocumento } from '@/lib/utils/documento';
@@ -340,7 +340,7 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
       const data = await res.json();
       if (res.ok && data.success) {
         setResultadoMasivo(data);
-        await cargarEstudiantes();
+        await cargarEstudiantes(true);
       } else {
         alert(data.error || 'Ocurrió un error al procesar el lote.');
       }
@@ -485,8 +485,10 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
   const cargarEstudiantes = async (forceRefresh = false) => {
     if (!estudiantes.length) setCargando(true);
     try {
-      const data = await fetchWithClientCache('/api/admin/estudiantes', { forceRefresh });
+      const url = forceRefresh ? '/api/admin/estudiantes?fresh=true' : '/api/admin/estudiantes';
+      const data = await fetchWithClientCache(url, { forceRefresh });
       if (data && Array.isArray(data.estudiantes)) {
+        if (forceRefresh) setClientCachedData('/api/admin/estudiantes', data);
         setEstudiantes(data.estudiantes);
         if (data.siguiente_recibo) setSiguienteRecibo(data.siguiente_recibo);
         setAlumnoSeleccionado((prev) => {
@@ -646,7 +648,7 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
         setNuevoTelefono('');
         setNuevoFechaNacimiento('');
 
-        await cargarEstudiantes();
+        await cargarEstudiantes(true);
 
         // Regresar a la pestaña directorio tras 2 segundos
         setTimeout(() => {
@@ -738,7 +740,7 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
           tipo: 'exito',
           webhookStatus: data.webhookStatus
         });
-        await cargarEstudiantes();
+        await cargarEstudiantes(true);
       } else {
         setMensaje({ texto: data.error || 'Error al registrar el pago.', tipo: 'error' });
       }
@@ -769,7 +771,7 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
 
       if (res.ok) {
         setPagoParaAnular(null);
-        await cargarEstudiantes();
+        await cargarEstudiantes(true);
         alert('Pago o cuota anulada exitosamente en el cronograma.');
       } else {
         alert(`Error al anular el pago: ${data.error || 'Error imprevisto'}`);
@@ -805,7 +807,7 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
       if (res.ok) {
         alert('¡Configuración de cuotas y cronograma actualizada exitosamente en Supabase!');
         setMostrarEditarCronogramaModal(false);
-        await cargarEstudiantes();
+        await cargarEstudiantes(true);
       } else {
         alert(`Error al guardar configuración de cronograma: ${data.error || 'Error imprevisto'}`);
       }

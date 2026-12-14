@@ -44,7 +44,7 @@ interface Ficha360ModalProps {
   onSetReciboImprimir: (pag: any) => void;
   onEnviarAlertaWhatsApp: () => Promise<void>;
   enviandoAlertaWhatsApp: boolean;
-  onRefetchEstudiantes?: () => void;
+  onRefetchEstudiantes?: (forceRefresh?: boolean) => void | Promise<void>;
   siguienteRecibo?: string;
   paquetesConfig?: Record<string, PaqueteDefinicion>;
 }
@@ -408,7 +408,7 @@ export default function Ficha360Modal({
       const data = await res.json();
       if (res.ok && data.success) {
         setMensajePerfil({ texto: 'Los datos del estudiante se actualizaron exitosamente en la base de datos.', tipo: 'exito' });
-        onRefetchEstudiantes?.();
+        onRefetchEstudiantes?.(true);
       } else {
         setMensajePerfil({ texto: data.error || 'Ocurrió un error al actualizar los datos.', tipo: 'error' });
       }
@@ -440,7 +440,7 @@ export default function Ficha360Modal({
       const data = await res.json();
       if (res.ok && data.success) {
         setMensajeCreditosExtra({ texto: 'Créditos adicionales actualizados y sincronizados para el estudiante.', tipo: 'exito' });
-        onRefetchEstudiantes?.();
+        onRefetchEstudiantes?.(true);
       } else {
         setMensajeCreditosExtra({ texto: data.error || 'Error al actualizar créditos.', tipo: 'error' });
       }
@@ -478,7 +478,7 @@ export default function Ficha360Modal({
       setMensajeContrato({ texto: data.mensaje, tipo: 'exito' });
       setMostrarFormContrato(false);
       setSelectedCreditoIdx(Math.max(0, creditosAlumno.length));
-      await onRefetchEstudiantes?.();
+      await onRefetchEstudiantes?.(true);
     } catch (error: any) {
       setMensajeContrato({ texto: `Error de conexión: ${error.message}`, tipo: 'error' });
     } finally {
@@ -539,7 +539,7 @@ export default function Ficha360Modal({
       }
 
       alert('Intento de examen borrado correctamente. El alumno ya puede rendir nuevamente su examen.');
-      onRefetchEstudiantes?.();
+      onRefetchEstudiantes?.(true);
     } catch (err: any) {
       alert(`Error: ${err.message || 'No se pudo reiniciar el intento de examen.'}`);
     } finally {
@@ -2081,7 +2081,7 @@ export default function Ficha360Modal({
 
                 if (res.ok) {
                   alert('Diplomados actualizados y sincronizados en la base de datos.');
-                  if (onRefetchEstudiantes) onRefetchEstudiantes();
+                  if (onRefetchEstudiantes) onRefetchEstudiantes(true);
                 } else {
                   const errData = await res.json();
                   alert(`Error al actualizar: ${errData.error}`);
@@ -2118,7 +2118,7 @@ export default function Ficha360Modal({
                       ? 'Cursos de especialización actualizados en la base de datos.'
                       : 'Talleres actualizados en la base de datos.'
                   );
-                  if (onRefetchEstudiantes) onRefetchEstudiantes();
+                  if (onRefetchEstudiantes) onRefetchEstudiantes(true);
                 } else {
                   const errData = await res.json();
                   alert(`Error al actualizar: ${errData.error}`);
@@ -3110,7 +3110,7 @@ export default function Ficha360Modal({
                     ? 'La cuenta del estudiante fue desactivada correctamente.'
                     : 'La cuenta del estudiante fue activada correctamente.',
                 });
-                onRefetchEstudiantes?.();
+                onRefetchEstudiantes?.(true);
               } catch (err: any) {
                 setMensajeCuenta({ tipo: 'error', texto: err.message || 'Error al actualizar el estado.' });
               } finally {
@@ -3145,7 +3145,7 @@ export default function Ficha360Modal({
                   tipo: 'exito',
                   texto: 'Contraseña actualizada correctamente. El estudiante ya puede iniciar sesión con la nueva clave.',
                 });
-                onRefetchEstudiantes?.();
+                onRefetchEstudiantes?.(true);
               } catch (err: any) {
                 setMensajeCuenta({ tipo: 'error', texto: err.message || 'Error al actualizar la contraseña.' });
               } finally {
@@ -3370,7 +3370,7 @@ export default function Ficha360Modal({
                               });
                               const data = await res.json().catch(() => ({}));
                               if (!res.ok) throw new Error(data.error || 'No se pudo eliminar al estudiante.');
-                              onRefetchEstudiantes?.();
+                              onRefetchEstudiantes?.(true);
                               onClose();
                             } catch (err: any) {
                               setMensajeCuenta({
