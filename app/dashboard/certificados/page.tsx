@@ -254,6 +254,7 @@ function CertificadoMiniatura({
   const esVertical = orientacion === 'vertical';
   const tituloAccesible = modulo || programa;
   const aplicarBlur = bloqueadoPorCuota || difuminado;
+  const [cargandoMiniatura, setCargandoMiniatura] = useState(false);
 
   const contenido = (
     <div
@@ -287,9 +288,18 @@ function CertificadoMiniatura({
           imagenFondoUrl={imagenFondoUrl}
           diseno={diseno}
           incluyeQr={aplicarBlur ? false : incluyeQr}
+          ocultarLoader={aplicarBlur}
+          onImagenCargandoChange={setCargandoMiniatura}
           className="!shadow-md !border-slate-200/70 !rounded-md"
         />
       </div>
+
+      {aplicarBlur && cargandoMiniatura && (
+        <div className="absolute inset-0 z-20 flex items-center justify-center pointer-events-none">
+          <div className="absolute inset-0 bg-slate-200/40 dark:bg-slate-800/40 animate-pulse" />
+          <Loader2 className="relative z-10 w-6 h-6 animate-spin text-indigo-600 dark:text-indigo-400" />
+        </div>
+      )}
 
       {overlayMensaje && (
         <TarjetaBloqueoOverlay

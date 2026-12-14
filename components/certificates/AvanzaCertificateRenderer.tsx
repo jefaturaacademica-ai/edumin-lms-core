@@ -706,6 +706,8 @@ export interface AvanzaCertificateProps {
   modoArrastrable?: boolean;
   onMoverElemento?: (campo: keyof DisenoCoordenadas, x: number, y: number) => void;
   onSeleccionarElemento?: (campo: keyof DisenoCoordenadas) => void;
+  ocultarLoader?: boolean;
+  onImagenCargandoChange?: (cargando: boolean) => void;
 }
 
 // Cache en memoria para URLs de QR generados (evita parpadeos y re-cálculos)
@@ -731,7 +733,9 @@ export default function AvanzaCertificateRenderer({
   elementoActivo,
   modoArrastrable = false,
   onMoverElemento,
-  onSeleccionarElemento
+  onSeleccionarElemento,
+  ocultarLoader = false,
+  onImagenCargandoChange
 }: AvanzaCertificateProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const esDiploma = String(tipo).toUpperCase() === 'DIPLOMA';
@@ -766,6 +770,10 @@ export default function AvanzaCertificateRenderer({
       cancelado = true;
     };
   }, [bgImg]);
+
+  useEffect(() => {
+    onImagenCargandoChange?.(Boolean(bgImg && !fondoCargado));
+  }, [bgImg, fondoCargado, onImagenCargandoChange]);
 
   const progClean = (programa || '')
     .replace(/^Diplomado de Alta Especialización en\s*/i, '')
@@ -1074,7 +1082,7 @@ export default function AvanzaCertificateRenderer({
       }}
     >
       {/* Loader opaco solo sobre el área de la portada mientras descarga la imagen de fondo */}
-      {bgImg && !fondoCargado && (
+      {!ocultarLoader && bgImg && !fondoCargado && (
         <div className="absolute inset-0 z-50 bg-slate-100 dark:bg-slate-900 flex items-center justify-center pointer-events-none">
           <div className="absolute inset-0 bg-slate-200/60 dark:bg-slate-800/60 animate-pulse" />
           <Loader2 className="relative z-10 w-6 h-6 animate-spin text-indigo-600 dark:text-indigo-400" />
