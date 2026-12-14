@@ -611,7 +611,8 @@ export async function GET(req: Request) {
     );
     let cursosBaseAcumulado = Number(effectivePkgCfg?.creditosCursos ?? 0);
     let diplomadosBaseAcumulado = Number(effectivePkgCfg?.creditosDiplomados ?? 0);
-    if (contratosPagos.length > 1) {
+    let latestPkgCfg = effectivePkgCfg;
+    if (contratosPagos.length > 0) {
       let sumCursos = 0;
       let sumDiplomados = 0;
       for (const pag of contratosPagos) {
@@ -626,11 +627,14 @@ export async function GET(req: Request) {
         const rowCfg = paquetesMap[rowKey] || Object.values(paquetesMap).find(
           (p: any) => String(p.id || '').toUpperCase() === rowKey || String(p.nombre || '').toUpperCase() === rowKey
         ) || effectivePkgCfg;
+        if (rowCfg) latestPkgCfg = rowCfg;
         sumCursos += Number(rowCfg?.creditosCursos ?? 0);
         sumDiplomados += Number(rowCfg?.creditosDiplomados ?? 0);
       }
-      if (sumCursos > 0) cursosBaseAcumulado = Math.max(cursosBaseAcumulado, sumCursos);
-      if (sumDiplomados > 0) diplomadosBaseAcumulado = Math.max(diplomadosBaseAcumulado, sumDiplomados);
+      if (contratosPagos.length > 1) {
+        if (sumCursos > 0) cursosBaseAcumulado = Math.max(cursosBaseAcumulado, sumCursos);
+        if (sumDiplomados > 0) diplomadosBaseAcumulado = Math.max(diplomadosBaseAcumulado, sumDiplomados);
+      }
     }
 
     const paymentState = derivePaymentStateForCredits({
@@ -665,7 +669,7 @@ export async function GET(req: Request) {
         cuotas_pagadas: paymentState.cuotasPagadas,
         cuotas_totales: paymentState.cuotasTotales,
         tipo_pago: paymentState.tipoPago,
-        paquete_nombre: effectivePkgCfg?.nombre || profile.paquete_adquirido || null,
+        paquete_nombre: latestPkgCfg?.nombre || effectivePkgCfg?.nombre || profile.paquete_adquirido || null,
         diplomados_json,
         cursos_json
       },
