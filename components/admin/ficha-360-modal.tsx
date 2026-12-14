@@ -1099,7 +1099,7 @@ export default function Ficha360Modal({
                             : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700'
                         }`}
                       >
-                        <CreditCard className="size-3.5" /> Crédito #{cred.num_credito || (cIdx + 1)} (S/ {cred.monto})
+                        <CreditCard className="size-3.5" /> Crédito #{cIdx + 1} (S/ {cred.monto})
                       </button>
                     ))}
                   </div>
@@ -1110,7 +1110,7 @@ export default function Ficha360Modal({
               {creditoSeleccionado && (
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                   <div className="bg-slate-50 dark:bg-slate-800/40 p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800">
-                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Monto crédito #{creditoSeleccionado.num_credito || (selectedCreditoIdx + 1)}</span>
+                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Monto crédito #{selectedCreditoIdx + 1}</span>
                     <p className="text-lg font-black tabular-nums text-slate-900 dark:text-white mt-0.5">S/ {Number(creditoSeleccionado.monto || 0).toFixed(2)}</p>
                   </div>
                   <div className="bg-slate-50 dark:bg-slate-800/40 p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800">
