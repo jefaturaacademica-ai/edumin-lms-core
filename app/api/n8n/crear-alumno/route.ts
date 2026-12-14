@@ -54,7 +54,7 @@ export async function POST(request: Request) {
         apellidos: apellidos.trim(),
         telefono: telefono ? telefono.trim() : '',
         paquete_adquirido: paqueteUpper,
-        diplomados: programa ? [programa.trim()] : [],
+        diplomado_1: programa || 'Diplomado en Seguridad y Salud Ocupacional en Minería',
         cuotas_pagadas: 1, // Entra con la 1ra cuota pagada
         created_at: new Date().toISOString(),
         cupos_creditos: {
