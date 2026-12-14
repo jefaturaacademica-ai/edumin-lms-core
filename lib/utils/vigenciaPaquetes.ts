@@ -121,8 +121,7 @@ export function evaluarVigenciaAccesoEstudiante(
     if (!pag || pag.is_cargo_extra) continue;
     if (typeof pag.metodo === 'string' && pag.metodo.startsWith('CARGO_EXTRA|')) continue;
 
-    const fechaPago = extraerFechaIso(pag.created_at);
-    if (!fechaPago) continue;
+    let fechaPago = extraerFechaIso(pag.created_at);
 
     let paqueteFila: string | null = pag.paquete || pag.paquete_adquirido || pag.concepto || null;
     let duracionFila = 0;
@@ -132,10 +131,13 @@ export function evaluarVigenciaAccesoEstudiante(
         const parsed = JSON.parse(pag.metodo.substring(pag.metodo.indexOf('|') + 1).trim());
         paqueteFila = parsed.paquete || parsed.paquete_adquirido || parsed.concepto || paqueteFila;
         duracionFila = Number(parsed.duracionMeses || parsed.duracion_meses || 0);
+        fechaPago = extraerFechaIso(parsed.fecha_compra || parsed.fechas_vencimiento?.[0]) || fechaPago;
       } catch {
         // ignorar
       }
     }
+
+    if (!fechaPago) continue;
 
     const duracionEfectiva =
       duracionFila > 0

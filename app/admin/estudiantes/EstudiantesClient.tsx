@@ -847,7 +847,11 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
 
   const estudiantesFiltrados = estudiantes.filter(est => {
     const q = limpiarTexto(busqueda);
+    const tokensBusqueda = q.split(/\s+/).filter(Boolean);
+    const nombreCompleto = limpiarTexto(`${est.nombres || ''} ${est.apellidos || ''}`);
+    const coincideNombreCompleto = tokensBusqueda.length > 0 && tokensBusqueda.every(token => nombreCompleto.includes(token));
     const coincideBusqueda = !busqueda || 
+      coincideNombreCompleto ||
       limpiarTexto(est.nombres).includes(q) || 
       limpiarTexto(est.apellidos).includes(q) || 
       limpiarTexto(est.numero_documento).includes(q) ||
@@ -876,7 +880,7 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
             <div>
               <h1 className="text-2xl sm:text-3xl font-black text-slate-900 dark:text-white mt-1 tracking-tight">
-                Directorio y secretaría de estudiantes
+                Directorio de estudiantes
               </h1>
             </div>
 

@@ -109,7 +109,6 @@ export default function Ficha360Modal({
   const [editResDepartamento, setEditResDepartamento] = useState<string>('');
   const [editResCiudad, setEditResCiudad] = useState<string>('');
   const [editPaquete, setEditPaquete] = useState<string>('');
-  const [editBloqueado, setEditBloqueado] = useState<boolean>(false);
   const [editProrroga, setEditProrroga] = useState<string>('');
   const [guardandoPerfil, setGuardandoPerfil] = useState<boolean>(false);
   const [mensajePerfil, setMensajePerfil] = useState<{ texto: string; tipo: 'exito' | 'error' } | null>(null);
@@ -315,7 +314,6 @@ export default function Ficha360Modal({
       setEditResDepartamento(resParsed.departamento || '');
       setEditResCiudad(resParsed.ciudad || '');
       setEditPaquete(alumnoSeleccionado.paquete_adquirido || '');
-      setEditBloqueado(Boolean(alumnoSeleccionado.bloqueado));
       setEditProrroga(alumnoSeleccionado.prorroga_hasta || '');
       setExtraDip(alumnoSeleccionado.creditos_extra_diplomados || 0);
       setExtraCur(alumnoSeleccionado.creditos_extra_cursos || 0);
@@ -400,7 +398,6 @@ export default function Ficha360Modal({
           residencia: formatearResidenciaGuardar(editResPais, editResDepartamento, editResCiudad) || null,
           fecha_nacimiento: editFechaNacimiento.trim() || null,
           paquete_adquirido: editPaquete || null,
-          bloqueado: editBloqueado,
           prorroga_hasta: editProrroga || null
         })
       });
@@ -911,12 +908,15 @@ export default function Ficha360Modal({
                     <h4 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider">
                       Paquete contratado y control de acceso
                     </h4>
+                    <button type="button" onClick={() => { setModalTab('cronograma'); setMostrarFormContrato(true); setMensajeContrato(null); }} className="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-[10px] font-bold text-white hover:bg-indigo-500">
+                      <Plus className="size-3.5" /> Añadir paquete
+                    </button>
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                     <div>
                       <label className="block text-[10px] font-bold text-slate-600 dark:text-slate-400 uppercase mb-1">
-                        Paquete de estudios
+                        Paquete principal
                       </label>
                       <select
                         value={editPaquete}
@@ -933,26 +933,8 @@ export default function Ficha360Modal({
                     </div>
 
                     <div>
-                      <label className="block text-[10px] font-bold text-slate-600 dark:text-slate-400 uppercase mb-1">
-                        Estado de acceso a la plataforma
-                      </label>
-                      <select
-                        value={editBloqueado ? 'bloqueado' : 'activo'}
-                        onChange={(e) => setEditBloqueado(e.target.value === 'bloqueado')}
-                        className={`w-full px-3.5 py-2.5 border rounded-xl text-xs font-bold outline-none transition-colors ${
-                          editBloqueado 
-                            ? 'bg-rose-50 dark:bg-rose-950/40 border-rose-300 dark:border-rose-800 text-rose-800 dark:text-rose-300' 
-                            : 'bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white'
-                        }`}
-                      >
-                        <option value="activo">Habilitado (Acceso regular)</option>
-                        <option value="bloqueado">Bloqueado por deuda</option>
-                      </select>
-                    </div>
-
-                    <div>
-                      <label className="block text-[10px] font-bold text-slate-600 dark:text-slate-400 uppercase mb-1">
-                        Prórroga de acceso hasta
+                      <label className="block text-[10px] font-bold text-slate-600 dark:text-slate-400 mb-1">
+                        Extender el acceso hasta (opcional)
                       </label>
                       <input 
                         type="date"
@@ -960,6 +942,10 @@ export default function Ficha360Modal({
                         onChange={(e) => setEditProrroga(e.target.value)}
                         className="w-full px-3.5 py-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold tabular-nums text-slate-900 dark:text-white outline-none focus:border-indigo-500 transition-colors"
                       />
+                    </div>
+                    <div className="sm:col-span-3 rounded-xl border border-indigo-100 dark:border-indigo-900 bg-indigo-50/70 dark:bg-indigo-950/30 p-3 text-xs text-indigo-900 dark:text-indigo-200">
+                      <span className="font-bold">Acceso hasta: </span>{alumnoSeleccionado.fecha_fin_acceso ? formatearFechaVisual(alumnoSeleccionado.fecha_fin_acceso) : 'Sin fecha calculada'}.
+                      {' '}Se toma la fecha más lejana entre los paquetes y la extensión indicada.
                     </div>
                   </div>
                 </div>
@@ -1113,7 +1099,7 @@ export default function Ficha360Modal({
                             : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700'
                         }`}
                       >
-                        <CreditCard className="size-3.5" /> {cred.paquete_nombre || cred.paquete || `Crédito #${cred.num_credito || (cIdx + 1)}`} (S/ {cred.monto})
+                        <CreditCard className="size-3.5" /> Crédito #{cred.num_credito || (cIdx + 1)} (S/ {cred.monto})
                       </button>
                     ))}
                   </div>
@@ -1561,13 +1547,13 @@ export default function Ficha360Modal({
                         <table className="w-full text-left border-collapse text-xs">
                           <thead>
                             <tr className="bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 text-[10px] uppercase font-bold tracking-wider">
-                              <th className="py-2.5 px-4 text-center">Cuota</th>
+                              <th className="py-2.5 px-4 text-center whitespace-nowrap">Cuota</th>
                               <th className="py-2.5 px-4">Concepto</th>
-                              <th className="py-2.5 px-4">Monto Programado</th>
-                              <th className="py-2.5 px-4">Fecha Vencimiento</th>
-                              <th className="py-2.5 px-4">Pagado</th>
-                              <th className="py-2.5 px-4">N.º Recibo</th>
-                              <th className="py-2.5 px-4">Estado cuota</th>
+                              <th className="py-2.5 px-4 whitespace-nowrap">Monto programado</th>
+                              <th className="py-2.5 px-4 whitespace-nowrap">Fecha de vencimiento</th>
+                              <th className="py-2.5 px-4 whitespace-nowrap">Pagado</th>
+                              <th className="py-2.5 px-4 whitespace-nowrap">N.º recibo</th>
+                              <th className="py-2.5 px-4 whitespace-nowrap">Estado de cuota</th>
                               <th className="py-2.5 px-4 text-right">Acciones</th>
                             </tr>
                           </thead>
@@ -1597,22 +1583,22 @@ export default function Ficha360Modal({
 
                               return (
                                 <tr key={idx} className={estaTotalmentePagada ? 'bg-emerald-50/30 dark:bg-emerald-950/20' : esPagoParcial ? 'bg-sky-50/30 dark:bg-sky-950/20' : 'hover:bg-slate-50 dark:hover:bg-slate-800/40'}>
-                                  <td className="py-3 px-4 font-bold text-center text-slate-700 dark:text-slate-300">
+                                  <td className="py-3 px-4 font-bold text-center whitespace-nowrap text-slate-700 dark:text-slate-300">
                                     Cuota {nroFmt}
                                   </td>
                                   <td className="py-3 px-4 font-bold text-slate-900 dark:text-white">
                                     Cuota {nroFmt} - {creditoSeleccionado?.paquete_nombre || creditoSeleccionado?.paquete || alumnoSeleccionado.diplomado_actual}
                                   </td>
-                                  <td className="py-3 px-4 tabular-nums font-bold text-slate-800 dark:text-slate-200">
+                                  <td className="py-3 px-4 tabular-nums whitespace-nowrap font-bold text-slate-800 dark:text-slate-200">
                                     S/ {planNum.toFixed(2)}
                                   </td>
-                                  <td className="py-3 px-4 tabular-nums text-slate-600 dark:text-slate-400 font-semibold">
+                                  <td className="py-3 px-4 tabular-nums whitespace-nowrap text-slate-600 dark:text-slate-400 font-semibold">
                                     {fechaVencCuota}
                                   </td>
-                                  <td className="py-3 px-4 tabular-nums font-bold text-emerald-600 dark:text-emerald-400">
+                                  <td className="py-3 px-4 tabular-nums whitespace-nowrap font-bold text-emerald-600 dark:text-emerald-400">
                                     S/ {pagadoNum.toFixed(2)}
                                   </td>
-                                  <td className="py-3 px-4 text-[11px]">
+                                  <td className="py-3 px-4 text-[11px] whitespace-nowrap">
                                     {pagadoNum > 0 ? (
                                       <span className="font-bold text-indigo-600 dark:text-indigo-400 tabular-nums">
                                         {nroReciboCuota || 'Registrado'}
@@ -1621,7 +1607,7 @@ export default function Ficha360Modal({
                                       <span className="text-slate-300 dark:text-slate-600 italic text-[10px]">Por emitir</span>
                                     )}
                                   </td>
-                                  <td className="py-3 px-4 font-bold">
+                                  <td className="py-3 px-4 font-bold whitespace-nowrap">
                                     {estaTotalmentePagada ? (
                                       <span className="bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 text-[10px] px-2.5 py-0.5 rounded-full border border-emerald-200 dark:border-emerald-800 inline-flex items-center gap-1">
                                         <CheckCircle2 className="size-3" /> Pagado
@@ -1791,6 +1777,14 @@ export default function Ficha360Modal({
             <div className="space-y-6">
               
               {/* Encabezado y Métricas de Certificaciones */}
+              <div className="flex justify-end">
+                <a
+                  href={`/admin/certificaciones?habilitar=1&dni=${encodeURIComponent(alumnoSeleccionado.numero_documento || '')}&programa=${encodeURIComponent(alumnoSeleccionado.diplomados_json?.[0]?.titulo || alumnoSeleccionado.diplomado_actual || '')}`}
+                  className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-indigo-500"
+                >
+                  <Award className="size-4" /> Habilitar certificado
+                </a>
+              </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                 <div className="p-4 rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-900/60">
                   <span className="text-[10px] uppercase font-bold text-indigo-700 dark:text-indigo-400 block tracking-wider">

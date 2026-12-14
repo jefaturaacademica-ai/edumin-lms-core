@@ -22,6 +22,7 @@ export interface EstudianteCompleto {
   estado: string;
   bloqueado: boolean;
   prorroga_hasta: string | null;
+  fecha_fin_acceso?: string | null;
   role?: string;
   roles?: {
     administrativo?: string | null;

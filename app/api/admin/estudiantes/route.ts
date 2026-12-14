@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { evaluarVigenciaAccesoEstudiante } from '@/lib/utils/vigenciaPaquetes';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { obtenerSiguienteCorrelativo } from '@/lib/utils/reciboCorrelativo';
 import { obtenerSiguientePagare } from '@/lib/utils/pagareCorrelativo';
@@ -277,6 +278,8 @@ export async function GET(request?: Request) {
       .from('pagos')
       .select('*')
       .order('created_at', { ascending: true });
+    const { obtenerConfiguracionPaquetes } = await import('@/lib/services/paquetesService');
+    const paquetesConfigurados = Object.values(await obtenerConfiguracionPaquetes().catch(() => ({} as Record<string, any>)));
 
     // Consultar logs de audit para metadata de créditos
     const { data: auditLogs } = await admin
@@ -320,6 +323,7 @@ export async function GET(request?: Request) {
       const esContado = String(p.paquete_adquirido || '').includes('CONTADO') || p.tipo_pago === 'CONTADO';
 
       const rawPagosAlumno = (pagos || []).filter((pag: any) => pag.profile_id === p.id || pag.numero_documento === p.numero_documento);
+      const vigenciaAcceso = evaluarVigenciaAccesoEstudiante(p, rawPagosAlumno, paquetesConfigurados as any[]);
 
       const parsedRows = rawPagosAlumno.map((pag: any) => parseCreditoRow(pag, auditLogs || []));
       
@@ -512,6 +516,7 @@ export async function GET(request?: Request) {
         estado,
         bloqueado: Boolean(p.bloqueado),
         prorroga_hasta: p.prorroga_hasta || null,
+        fecha_fin_acceso: vigenciaAcceso.fechaVencimiento,
         nivel_riesgo_churn: nivelRiesgoChurn,
         diplomado_actual:
           parsedDiplomados[0]?.titulo ||

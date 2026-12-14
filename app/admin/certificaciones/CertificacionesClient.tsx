@@ -247,6 +247,7 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
   const [fechaManual, setFechaManual] = useState(new Date().toISOString().split('T')[0]);
   const [guardandoManual, setGuardandoManual] = useState(false);
   const [filtroEstudianteManual, setFiltroEstudianteManual] = useState('');
+  const prefillManualAplicado = useRef(false);
 
 
 
@@ -569,6 +570,34 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
   useEffect(() => {
     cargarDatosIniciales();
   }, []);
+
+  useEffect(() => {
+    if (prefillManualAplicado.current || typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('habilitar') !== '1') return;
+    const dni = params.get('dni') || '';
+    const programa = params.get('programa') || '';
+    if (!listaEstudiantesPlataforma.length || !catalogoDiplomados.length) return;
+    const estudiante = listaEstudiantesPlataforma.find((e) => e.numero_documento === dni);
+    if (!estudiante) return;
+    prefillManualAplicado.current = true;
+    setEstudianteManualSeleccionado(dni);
+    setNombreManualInput(estudiante.nombre || `${estudiante.nombres || ''} ${estudiante.apellidos || ''}`.trim());
+    setDniManualInput(dni);
+    setTipoDocManual(estudiante.tipo_documento || 'DNI');
+    setTipoManual('DIPLOMA');
+    const programaValido = catalogoDiplomados.find((d) => (d.titulo || d.nombre) === programa);
+    const dip = programaValido || catalogoDiplomados.find((d) => (d.titulo || d.nombre) === estudiante.diplomados_json?.[0]?.titulo) || catalogoDiplomados[0];
+    const nombreDip = dip?.titulo || dip?.nombre || programa;
+    setProgramaManual(nombreDip);
+    setModuloManual('');
+    const h = dip?.horas || dip?.duracion || '325 horas académicas';
+    const c = dip?.creditos ? ` y ${dip.creditos} créditos académicos` : (String(h).toLowerCase().includes('crédito') ? '' : ' y 13 créditos académicos');
+    setHorasManual(`${h}${c}`);
+    const modelo = modelosCertificados.find((m) => m.tipo === 'DIPLOMA' && m.esPredeterminado) || modelosCertificados.find((m) => m.tipo === 'DIPLOMA');
+    setModeloManualId(modelo?.id || 'mod-avanza-dip');
+    setMostrarModalHabilitarManual(true);
+  }, [listaEstudiantesPlataforma, catalogoDiplomados, modelosCertificados]);
 
   const cargarDatosIniciales = async () => {
     setCargando(true);
@@ -4293,7 +4322,7 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                 </div>
                 <div>
                   <h3 className="text-lg font-black text-slate-900 dark:text-white">
-                    Habilitar Certificado a Estudiante
+                    Habilitar certificado al estudiante
                   </h3>
                   <p className="text-xs text-slate-500 dark:text-slate-400">
                     Emite y habilita de forma inmediata el certificado oficial con código de validación QR sin requerir examen previo
@@ -4317,7 +4346,7 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                 <div className="flex items-center justify-between">
                   <label className="text-[11px] font-black uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
                     <UserCheck className="w-3.5 h-3.5 text-indigo-600" />
-                    1. Datos del Estudiante
+                    1. Datos del estudiante
                   </label>
                   {listaEstudiantesPlataforma.length > 0 && (
                     <span className="text-[10px] text-slate-400">
@@ -4400,13 +4429,13 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
               <div className="bg-slate-50 dark:bg-slate-800/40 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 space-y-3">
                 <label className="text-[11px] font-black uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
                   <GraduationCap className="w-3.5 h-3.5 text-indigo-600" />
-                  2. Certificación y Programa Académico
+                  2. Certificación y programa académico
                 </label>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-[10px] font-bold text-slate-500 mb-1">
-                      Tipo de Certificado
+                      Tipo de certificado
                     </label>
                     <select
                       value={tipoManual}
@@ -4424,7 +4453,7 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
 
                   <div>
                     <label className="block text-[10px] font-bold text-slate-500 mb-1">
-                      Programa Académico *
+                      Programa académico *
                     </label>
                     {(tipoManual === 'DIPLOMA' || tipoManual === 'MODULAR' || tipoManual === 'CIP' || tipoManual === 'MIAMI') && catalogoDiplomados.length > 0 ? (
                       <select
@@ -4506,7 +4535,7 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                 {tipoManual === 'MODULAR' && (
                   <div>
                     <label className="block text-[10px] font-bold text-slate-500 mb-1">
-                      Módulo Específico *
+                      Módulo específico *
                     </label>
                     {(() => {
                       const dipSel = catalogoDiplomados.find(d => (d.titulo || d.nombre) === programaManual);
@@ -4553,13 +4582,13 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
               <div className="bg-slate-50 dark:bg-slate-800/40 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 space-y-3">
                 <label className="text-[11px] font-black uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
                   <LayoutTemplate className="w-3.5 h-3.5 text-indigo-600" />
-                  3. Modelo de Diseño y Parámetros Oficiales
+                  3. Modelo de diseño y parámetros oficiales
                 </label>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-[10px] font-bold text-slate-500 mb-1">
-                      Modelo / Plantilla A4
+                      Modelo / plantilla A4
                     </label>
                     <select
                       value={modeloManualId}
@@ -4568,7 +4597,7 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                     >
                       {modelosCertificados.map((m) => (
                         <option key={m.id} value={m.id}>
-                          {m.nombre} {m.esPredeterminado ? '(Oficial Activa)' : ''}
+                      {m.nombre} {m.esPredeterminado ? '(oficial activa)' : ''}
                         </option>
                       ))}
                     </select>
@@ -4576,21 +4605,20 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
 
                   <div>
                     <label className="block text-[10px] font-bold text-slate-500 mb-1">
-                      Horas Lectivas / Académicas
+                      Horas lectivas / académicas
                     </label>
                     <input
                       type="text"
-                      required
                       placeholder="Ej. 325 horas académicas y 13 créditos"
                       value={horasManual}
-                      onChange={(e) => setHorasManual(e.target.value)}
-                      className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl font-medium text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-600"
+                      readOnly
+                      className="w-full px-3 py-2 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl font-medium text-slate-600 dark:text-slate-300 cursor-not-allowed"
                     />
                   </div>
 
                   <div>
                     <label className="block text-[10px] font-bold text-slate-500 mb-1">
-                      Calificación (Nota aprobatoria)
+                      Calificación (nota aprobatoria)
                     </label>
                     <input
                       type="number"
@@ -4605,7 +4633,7 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
 
                   <div>
                     <label className="block text-[10px] font-bold text-slate-500 mb-1">
-                      Fecha de Emisión
+                      Fecha de emisión
                     </label>
                     <input
                       type="date"
@@ -4648,7 +4676,7 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                   ) : (
                     <>
                       <Check className="w-4 h-4" />
-                      Habilitar y Emitir Certificado
+                      Habilitar y emitir certificado
                     </>
                   )}
                 </button>
