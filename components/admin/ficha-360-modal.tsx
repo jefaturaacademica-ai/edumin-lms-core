@@ -1601,7 +1601,7 @@ export default function Ficha360Modal({
                                     Cuota {nroFmt}
                                   </td>
                                   <td className="py-3 px-4 font-bold text-slate-900 dark:text-white">
-                                    Cuota {nroFmt} - {alumnoSeleccionado.diplomado_actual}
+                                    Cuota {nroFmt} - {creditoSeleccionado?.paquete_nombre || creditoSeleccionado?.paquete || alumnoSeleccionado.diplomado_actual}
                                   </td>
                                   <td className="py-3 px-4 tabular-nums font-bold text-slate-800 dark:text-slate-200">
                                     S/ {planNum.toFixed(2)}
