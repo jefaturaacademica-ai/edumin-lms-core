@@ -328,7 +328,11 @@ export async function GET(request?: Request) {
       const parsedRows = rawPagosAlumno.map((pag: any) => parseCreditoRow(pag, auditLogs || []));
       
       const creditosAlumno = parsedRows.filter((r: any) => !r.is_cargo_extra);
-      creditosAlumno.sort((a, b) => a.num_credito - b.num_credito);
+      creditosAlumno.sort((a, b) => new Date(a.created_at || 0).getTime() - new Date(b.created_at || 0).getTime());
+      const diplomadosPerfil = parseDiplomadosFromProfile(p);
+      creditosAlumno.forEach((cred: any, idx: number) => {
+        cred.programa = cred.programa || diplomadosPerfil[idx]?.titulo || diplomadosPerfil[idx]?.slug || p.diplomado_1 || '';
+      });
 
       const cargosExtras = parsedRows.filter((r: any) => r.is_cargo_extra);
 
@@ -339,10 +343,11 @@ export async function GET(request?: Request) {
       const totalCuotasAplicables = creditosAlumno.reduce((acc, c) => acc + c.cuotas.filter(val => val !== 'no corresponde').length, 0);
       const cuotasPagadas = creditosAlumno.reduce((acc, c) => acc + c.cuotas.filter(val => val !== 'no corresponde' && Number(val) > 0).length, 0);
       const cuotasPendientes = Math.max(0, totalCuotasAplicables - cuotasPagadas);
-
       // Mapeo detallado de historial de transacciones individuales
       const historialTransacciones: any[] = [];
       creditosAlumno.forEach((cred: any) => {
+        const cuotasAplicablesCredito = cred.cuotas.filter((val: string) => val !== 'no corresponde').length;
+        const programaCredito = cred.programa || cred.diplomado_1 || p.diplomado_1 || 'Programa';
         (cred.cuotas || []).forEach((cVal: string, cIdx: number) => {
           if (cVal !== 'no corresponde' && Number(cVal) > 0) {
             const reciboCuota = cred.cuotas_recibos?.[cIdx] || {};
@@ -353,7 +358,9 @@ export async function GET(request?: Request) {
               num_credito: cred.num_credito,
               cuota_index: cIdx,
               nro_cuota: `Cuota 0${cIdx + 1} de 0${cred.cuotas.filter((x: string) => x !== 'no corresponde').length}`,
-              concepto: `Cuota 0${cIdx + 1} - ${cred.paquete_nombre || cred.paquete || p.diplomado_1 || 'Programa'}`,
+              concepto: cuotasAplicablesCredito === 1
+                ? `Cuota única - ${programaCredito}`
+                : `Cuota ${String(cIdx + 1).padStart(2, '0')} - ${programaCredito}`,
               monto: Number(cVal),
               metodo: normalizarMetodoPago(reciboCuota.metodo),
               comprobante: reciboCuota.nro_recibo || undefined,
@@ -1643,6 +1650,7 @@ export async function POST(request: Request) {
       nro_pagare: initialPagare,
       paquete: paqueteFinal,
       paquete_nombre: pkgConfig?.nombre || paqueteFinal,
+      programa: diplomadosJson[0]?.titulo || diplomado_1 || '',
       cuotas: cuotasArray,
       cuotas_recibos: initialCuotasRecibos,
       fechas_vencimiento: fechasVencimientoIniciales,

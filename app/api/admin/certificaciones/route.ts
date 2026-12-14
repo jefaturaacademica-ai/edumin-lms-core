@@ -43,6 +43,13 @@ function extraerFechaCortaIso(raw?: string | null): string | null {
   return m ? m[1] : null;
 }
 
+function separarHorasCreditos(horasRaw: unknown, creditosRaw?: unknown) {
+  const horasTexto = String(horasRaw || '').trim();
+  const creditosIncluidos = horasTexto.match(/\s+y\s+(\d+(?:[.,]\d+)?\s+cr[eé]ditos?\b.*)$/i)?.[1] || '';
+  const horas = horasTexto.replace(/\s+y\s+\d+(?:[.,]\d+)?\s+cr[eé]ditos?\b.*$/i, '').trim();
+  return { horas: horas || horasTexto, creditos: String(creditosRaw || creditosIncluidos).trim() || null };
+}
+
 function resolverDatosFechasCipDesdeRegistros(
   profAlumno: any,
   programaTitulo: string,
@@ -141,10 +148,15 @@ export async function GET(request?: Request) {
         .maybeSingle();
 
       return NextResponse.json({
-        certificaciones: Array.isArray(certsDni) ? certsDni.map((cert: any) => ({
-          ...cert,
-          tipo_documento: normalizarTipoDocumento(profileDni?.tipo_documento || cert.tipo_documento)
-        })) : []
+        certificaciones: Array.isArray(certsDni) ? certsDni.map((cert: any) => {
+          const carga = separarHorasCreditos(cert.horas_lectivas, cert.creditos);
+          return {
+            ...cert,
+            horas_lectivas: carga.horas,
+            creditos: carga.creditos,
+            tipo_documento: normalizarTipoDocumento(profileDni?.tipo_documento || cert.tipo_documento)
+          };
+        }) : []
       });
     }
 
@@ -249,8 +261,8 @@ export async function GET(request?: Request) {
             nota: c.nota_final !== null && c.nota_final !== undefined && Number(c.nota_final) > 0
               ? Math.round(Number(c.nota_final))
               : null,
-            horas: c.horas_lectivas || (c.tipo === 'MODULAR' ? '108 horas académicas' : (c.tipo === 'CURSO' ? '40 horas académicas' : (c.tipo === 'TALLER' ? '20 horas académicas' : '325 horas académicas'))),
-            creditos: c.creditos || snapshot.creditos || null,
+            horas: separarHorasCreditos(c.horas_lectivas || (c.tipo === 'MODULAR' ? '108 horas académicas' : (c.tipo === 'CURSO' ? '40 horas académicas' : (c.tipo === 'TALLER' ? '20 horas académicas' : '325 horas académicas'))), c.creditos).horas,
+            creditos: separarHorasCreditos(c.horas_lectivas, c.creditos || snapshot.creditos).creditos,
             fecha: c.fecha_emision ? String(c.fecha_emision) : new Date().toISOString().split('T')[0],
             estadoFinanciero: c.estado_financiero_al_dia ? 'AL_DIA' : 'DEUDA_PENDIENTE',
             habilitado: c.estado_financiero_al_dia !== false,
@@ -566,7 +578,8 @@ export async function POST(request: Request) {
       );
 
       const fechaEmision = fecha || new Date().toISOString().split('T')[0];
-      const horasLectivas = horas || (tipo === 'MODULAR' ? '108 horas académicas' : (tipo === 'DIPLOMA' ? '325 horas académicas y 13 créditos académicos' : '24 horas cronológicas'));
+      const cargaAcademica = separarHorasCreditos(horas || (tipo === 'MODULAR' ? '108 horas académicas' : (tipo === 'DIPLOMA' ? '325 horas académicas' : '24 horas cronológicas')), body.creditos);
+      const horasLectivas = cargaAcademica.horas;
       const notaFinal = nota !== undefined && nota !== null && nota !== '' && Number(nota) > 0
         ? Math.round(Number(nota))
         : null;
@@ -641,6 +654,7 @@ export async function POST(request: Request) {
             programa_titulo: programa,
             modulo_titulo: modulo || (modulosEnFinal?.[0] ?? null),
             horas_lectivas: horasLectivas,
+            ...(cargaAcademica.creditos ? { creditos: cargaAcademica.creditos } : {}),
             nota_final: notaFinal,
             fecha_emision: fechaEmision,
             estado_financiero_al_dia: estadoHabilitado,
@@ -649,7 +663,7 @@ export async function POST(request: Request) {
               ...(modulosEnFinal && modulosEnFinal.length > 0 ? { modulos_en: modulosEnFinal } : {}),
               ...(fechasCipManual ? fechasCipManual : {}),
               modelo_id: modelo_id || snapshotFinal.modelo_id || 'mod-avanza-dip',
-              horas: horasLectivas,
+              horas: [horasLectivas, cargaAcademica.creditos].filter(Boolean).join(' y '),
               estado_tramite: 'EMITIDO'
             }
           })
@@ -985,13 +999,17 @@ export async function PATCH(request: Request) {
     const admin = createAdminClient();
 
     let updateFields: any = {};
-    if (horas !== undefined) updateFields.horas_lectivas = horas;
+    const cargaActualizada = horas !== undefined ? separarHorasCreditos(horas, body.creditos) : null;
+    if (horas !== undefined) updateFields.horas_lectivas = cargaActualizada?.horas;
+    if (cargaActualizada?.creditos) updateFields.creditos = cargaActualizada.creditos;
     if (fecha !== undefined) updateFields.fecha_emision = fecha;
     if (modelo_id !== undefined || plantilla_snapshot !== undefined) {
       updateFields.plantilla_snapshot = {
         ...(plantilla_snapshot || {}),
         modelo_id: modelo_id || plantilla_snapshot?.modelo_id,
-        horas: horas || plantilla_snapshot?.horas
+        horas: horas !== undefined
+          ? [cargaActualizada?.horas, cargaActualizada?.creditos].filter(Boolean).join(' y ')
+          : plantilla_snapshot?.horas
       };
     }
 
@@ -1019,7 +1037,8 @@ export async function PATCH(request: Request) {
             numero_documento: body.dni || '71234567',
             programa_titulo: body.programa || 'DIPLOMADO',
             modulo_titulo: body.modulo || null,
-            horas_lectivas: horas || '108 horas académicas',
+            horas_lectivas: cargaActualizada?.horas || '108 horas académicas',
+            ...(cargaActualizada?.creditos ? { creditos: cargaActualizada.creditos } : {}),
             nota_final: body.nota || 18,
             fecha_emision: fecha || new Date().toISOString().split('T')[0],
             estado_financiero_al_dia: true,

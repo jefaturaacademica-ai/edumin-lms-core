@@ -142,6 +142,11 @@ function parseCreditoRow(pag: any, auditLogs: any[]) {
     }
   });
 
+  cuotas_recibos = Object.fromEntries(Object.entries(cuotas_recibos).map(([idx, recibo]) => [
+    idx,
+    { ...recibo, ...(recibo?.metodo ? { metodo: normalizarMetodoPago(recibo.metodo) || recibo.metodo } : {}) }
+  ]));
+
   const cuotasActivasTotal = cuotas.filter(c => c !== 'no corresponde').length;
   if (!fechas_vencimiento || fechas_vencimiento.length === 0) {
     fechas_vencimiento = calcularFechasVencimientoPorDefecto(pag.created_at, Math.max(1, cuotasActivasTotal));
@@ -608,7 +613,7 @@ export async function PATCH(request: Request) {
         return NextResponse.json({ error: 'Seleccione un estudiante.' }, { status: 400 });
       }
 
-      const profileQuery = admin.from('profiles').select('id, numero_documento, nombres, apellidos, cupos_creditos, paquete_adquirido');
+      const profileQuery = admin.from('profiles').select('id, numero_documento, nombres, apellidos, cupos_creditos, paquete_adquirido, diplomado_1');
       const { data: student, error: profileError } = studentId
         ? await profileQuery.eq('id', studentId).maybeSingle()
         : await profileQuery.eq('numero_documento', numero_documento).maybeSingle();
@@ -653,6 +658,7 @@ export async function PATCH(request: Request) {
         nro_pagare: nroPagare,
         paquete: packageId,
         paquete_nombre: packageConfig.nombre,
+        programa: body.programa || body.diplomado || student.diplomado_1 || '',
         fecha_compra: fechaCompra,
         cuotas: cuotasIniciales,
         plan_cuotas: planCuotas,

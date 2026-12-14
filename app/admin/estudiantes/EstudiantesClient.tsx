@@ -704,7 +704,7 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
         setMensaje({ texto: 'Seleccione un método de pago válido.', tipo: 'error' });
         return;
       }
-      const nroOperacionFinal = datosExtraParam?.nro_operacion?.trim() ? datosExtraParam.nro_operacion.trim() : (metodoPagoFinal === 'Efectivo en caja' ? '-' : null);
+      const nroOperacionFinal = datosExtraParam?.nro_operacion?.trim() ? datosExtraParam.nro_operacion.trim() : (metodoPagoFinal === 'Efectivo' ? '-' : null);
 
       const payload: any = {
         numero_documento: alumnoSeleccionado.numero_documento,

@@ -231,7 +231,10 @@ function parseCreditoRow(pag: any) {
     nro_recibo: rowNroRecibo,
     nro_operacion: rowNroOperacion,
     comprobante: rowComprobante,
-    cuotas_recibos,
+    cuotas_recibos: Object.fromEntries(Object.entries(cuotas_recibos).map(([idx, recibo]: [string, any]) => [
+      idx,
+      { ...recibo, ...(recibo?.metodo ? { metodo: normalizarMetodoPago(recibo.metodo) || recibo.metodo } : {}) }
+    ])),
     fechas_vencimiento,
     monto: montoTotal,
     metodo: metodoResolved,
@@ -501,7 +504,7 @@ export async function GET(req: Request) {
       rawPagos = pData || [];
     }
 
-    const parsedPagos = rawPagos.map(p => parseCreditoRow(p));
+    let parsedPagos = rawPagos.map(p => parseCreditoRow(p));
 
     // 3. Las matrículas viven centralizadas en `profiles.diplomados` y `profiles.cursos`
     const matriculasData: any[] = [];
@@ -530,6 +533,16 @@ export async function GET(req: Request) {
         }))
       }];
     }
+    let contratoIndex = 0;
+    parsedPagos = parsedPagos.map((pago: any) => {
+      if (pago.is_cargo_extra) return pago;
+      const dip = diplomados_json[contratoIndex];
+      contratoIndex += 1;
+      return {
+        ...pago,
+        programa: pago.programa || dip?.titulo || dip?.slug || profile.diplomado_1 || ''
+      };
+    });
     let cursos_json = parseCursosFromProfile(profile);
 
     const dipTitulosProfile: string[] = [];

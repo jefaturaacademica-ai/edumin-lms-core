@@ -26,7 +26,8 @@ import {
   Rocket,
   Clock,
   Send,
-  FileSearch
+  FileSearch,
+  Loader2
 } from 'lucide-react';
 import { useTheme } from '@/context/theme-context';
 import { StudentPageHeader } from '@/components/dashboard/StudentPageHeader';
@@ -97,6 +98,14 @@ function normalizarProgramaTitulo(titulo?: string | null): string {
     .replace(/^taller\s+(?:en|de)\s+/i, '')
     .replace(/^taller\s+/i, '')
     .trim();
+}
+
+function combinarHorasCreditos(horas?: string | null, creditos?: string | null): string {
+  const textoHoras = String(horas || '').trim();
+  const creditosIncluidos = textoHoras.match(/\s+y\s+(\d+(?:[.,]\d+)?\s+cr[eé]ditos?\b.*)$/i)?.[1];
+  const horasLimpias = textoHoras.replace(/\s+y\s+\d+(?:[.,]\d+)?\s+cr[eé]ditos?\b.*$/i, '').trim();
+  const creditosLimpios = String(creditos || creditosIncluidos || '').trim();
+  return [horasLimpias, creditosLimpios].filter(Boolean).join(' y ');
 }
 
 export function limpiarTituloDiplomado(titulo?: string | null): string {
@@ -351,6 +360,7 @@ function CertificadosContent() {
   const [eduminCredits, setEduminCredits] = useState<any>(null);
   const [modelosCertificados, setModelosCertificados] = useState<any[]>([]);
   const [certificadosEmitidosDb, setCertificadosEmitidosDb] = useState<any[]>([]);
+  const [descargandoCertificado, setDescargandoCertificado] = useState<string | null>(null);
   const [paquetesConfig, setPaquetesConfig] = useState<Record<string, any>>({});
   const [tarjetaOverlayId, setTarjetaOverlayId] = useState<string | null>(null);
 
@@ -695,7 +705,7 @@ function CertificadosContent() {
         aprobadoAcademico,
         bloqueadoPorCuota,
         completado,
-        horas: certDbDip?.horas_lectivas || d.horas || '325 horas académicas y 13 créditos académicos',
+        horas: combinarHorasCreditos(certDbDip?.horas_lectivas || d.horas || '325 horas académicas', certDbDip?.creditos) || '325 horas académicas y 13 créditos académicos',
         modelo_id: certDbDip?.plantilla_snapshot?.modelo_id || (d as any).modelo_id || 'mod-avanza-dip',
         fecha: certDbDip?.fecha_emision ? String(certDbDip.fecha_emision) : (d.fecha || '15/03/2026'),
         codigo: certDbDip?.codigo_verificacion || d.codigo || `EDUMIN-DIP-${perfilEstudiante.numero_documento || '71234567'}-${(d.id || 'DIP').substring(0, 3).toUpperCase()}`,
@@ -716,7 +726,7 @@ function CertificadosContent() {
           aprobadoAcademico: true,
           bloqueadoPorCuota: !programaSinRestriccion,
           completado: programaSinRestriccion,
-          horas: cd.horas_lectivas || '325 horas académicas y 13 créditos académicos',
+          horas: combinarHorasCreditos(cd.horas_lectivas || '325 horas académicas', cd.creditos) || '325 horas académicas y 13 créditos académicos',
           modelo_id: cd.plantilla_snapshot?.modelo_id || 'mod-avanza-dip',
           fecha: cd.fecha_emision ? String(cd.fecha_emision) : '15/03/2026',
           codigo: cd.codigo_verificacion,
@@ -978,6 +988,7 @@ function CertificadosContent() {
     codigo: string;
     modelo_id?: string;
   }) => {
+    setDescargandoCertificado(certParams.codigo);
     try {
       const modelo = resolverModeloParaCertificado(certParams);
       const tipoPdf =
@@ -1019,6 +1030,8 @@ function CertificadosContent() {
     } catch (e) {
       console.error('Error al descargar certificado:', e);
       alert('Error al descargar el certificado en PDF.');
+    } finally {
+      setDescargandoCertificado(null);
     }
   };
 
@@ -1074,7 +1087,7 @@ function CertificadosContent() {
               pkgCfg,
               esRenovable: true,
               incluidoCip: Boolean(pkgCfg?.certCip),
-              incluidoMiami: Boolean(pkgCfg?.certInternacional),
+              incluidoMiami: Boolean(pkgCfg?.certInternacional) || codPkg === 'ILIMITADO',
               incluidoDreambuilder: Boolean(pkgCfg?.dreambuilder),
             };
             renovablesPorCredito.set(grupoKey, nuevoSlot);
@@ -1088,7 +1101,7 @@ function CertificadosContent() {
             pkgCfg,
             esRenovable: false,
             incluidoCip: Boolean(pkgCfg?.certCip),
-            incluidoMiami: Boolean(pkgCfg?.certInternacional),
+            incluidoMiami: Boolean(pkgCfg?.certInternacional) || codPkg === 'ILIMITADO',
             incluidoDreambuilder: Boolean(pkgCfg?.dreambuilder),
           });
         }
@@ -1493,6 +1506,7 @@ function CertificadosContent() {
                           </button>
 
                           <button
+                            disabled={descargandoCertificado === dip.codigo}
                             onClick={() => descargarCertificadoDirecto({
                               tipo: 'Diplomado',
                               titulo: dip.titulo,
@@ -1503,7 +1517,7 @@ function CertificadosContent() {
                             })}
                             className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-3.5 py-2.5 rounded-xl text-xs transition-colors flex items-center justify-center gap-1.5 shadow-sm cursor-pointer"
                           >
-                            <Download className="w-3.5 h-3.5" /> Descargar
+                            {descargandoCertificado === dip.codigo ? <><Loader2 className="w-3.5 h-3.5 animate-spin" /> Descargando…</> : <><Download className="w-3.5 h-3.5" /> Descargar</>}
                           </button>
                         </div>
                       </div>
@@ -1817,6 +1831,7 @@ function CertificadosContent() {
                                       <Eye className="w-4 h-4" />
                                     </button>
                                     <button
+                                      disabled={descargandoCertificado === cert.codigo}
                                       onClick={() => descargarCertificadoDirecto({
                                         tipo: 'Modular',
                                         titulo: cert.modulo,
@@ -1828,7 +1843,7 @@ function CertificadosContent() {
                                       })}
                                       className="flex-1 inline-flex items-center justify-center gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all shadow-sm cursor-pointer"
                                     >
-                                      <Download className="w-3.5 h-3.5" /> Descargar
+                                      {descargandoCertificado === cert.codigo ? <><Loader2 className="w-3.5 h-3.5 animate-spin" /> Descargando…</> : <><Download className="w-3.5 h-3.5" /> Descargar</>}
                                     </button>
                                   </div>
                                 )}
@@ -1964,6 +1979,7 @@ function CertificadosContent() {
                             <Eye className="w-4 h-4" />
                           </button>
                           <button
+                            disabled={descargandoCertificado === curso.codigo}
                             onClick={() => descargarCertificadoDirecto({
                               tipo: curso.tipo,
                               titulo: curso.titulo,
@@ -1974,7 +1990,7 @@ function CertificadosContent() {
                             })}
                             className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 rounded-xl text-xs transition-colors flex items-center justify-center gap-2 shadow-sm cursor-pointer"
                           >
-                            <Download className="w-3.5 h-3.5" /> Descargar
+                            {descargandoCertificado === curso.codigo ? <><Loader2 className="w-3.5 h-3.5 animate-spin" /> Descargando…</> : <><Download className="w-3.5 h-3.5" /> Descargar</>}
                           </button>
                         </div>
                       </div>
@@ -2671,26 +2687,16 @@ function CertificadosContent() {
                     ? 'bg-slate-900/80 border-slate-800 hover:border-indigo-500/40'
                     : 'bg-white border-slate-200 hover:border-indigo-300 shadow-sm'
                 }`}>
-                  {/* Miniatura referencial DreamBuilder sobre fondo neutro uniforme */}
-                  <div className={`relative w-full h-48 sm:h-52 border-b flex items-center justify-center p-3 overflow-hidden transition-colors ${
-                    esOscuro ? 'bg-slate-950/75 border-slate-800/90' : 'bg-slate-100/85 border-slate-200/80'
-                  }`}>
-                    <div className="h-full aspect-[297/210] max-w-full bg-white text-slate-900 rounded-md shadow-md border border-slate-200/70 p-3 flex flex-col justify-between relative overflow-hidden">
-                      <div className="absolute top-0 inset-x-0 h-1.5 bg-gradient-to-r from-sky-600 via-amber-500 to-rose-600" />
-                      <div className="flex items-center justify-between pt-1">
-                        <span className="text-[7px] font-extrabold tracking-widest text-sky-800 uppercase">DREAMBUILDER</span>
-                        <span className="text-[6px] font-bold text-amber-600">ASU</span>
-                      </div>
-                      <div className="text-center space-y-1 my-auto">
-                        <p className="text-[6px] uppercase tracking-widest text-slate-400">Certificate of Completion</p>
-                        <p className="text-[9px] font-extrabold text-slate-900 uppercase">PROGRAMA DREAMBUILDER</p>
-                        <p className="text-[6px] text-slate-500">Arizona State University &amp; Freeport-McMoRan</p>
-                      </div>
-                      <div className="flex items-end justify-between">
-                        <span className="text-[6px] text-slate-400">Portal externo oficial</span>
-                        <span className="text-[6px] font-bold text-sky-700">Referencial</span>
-                      </div>
-                    </div>
+                  {/* Imagen oficial del recorrido DreamBuilder en el portal */}
+                  <div className="relative w-full h-48 sm:h-52 border-b border-slate-200 dark:border-slate-800 overflow-hidden bg-[#00aab5]">
+                    <img
+                      src="/assets/dreambuilder/portal-programa.jpg"
+                      alt="Portada oficial del recorrido DreamBuilder"
+                      className="h-full w-full object-cover"
+                    />
+                    <span className="absolute bottom-2 right-2 rounded-md bg-slate-950/75 px-2 py-1 text-[10px] font-semibold text-white">
+                      Portal oficial DreamBuilder
+                    </span>
                   </div>
 
                   <div className="p-5 flex-1 flex flex-col justify-between gap-4">

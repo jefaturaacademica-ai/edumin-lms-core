@@ -1277,7 +1277,7 @@ export default function Ficha360Modal({
                                 { concepto: conceptoExtra, monto: Number(montoExtra) },
                                 {
                                   nro_recibo: nroReciboExtra,
-                                  nro_operacion: metodoExtra === 'Efectivo en caja' ? '-' : (nroOperacionExtra?.trim() || undefined)
+                                  nro_operacion: metodoExtra === 'Efectivo' ? '-' : (nroOperacionExtra?.trim() || undefined)
                                 }
                               );
                               setMostrarFormCargoExtra(false);
@@ -1354,12 +1354,12 @@ export default function Ficha360Modal({
                                 </label>
                                 <input 
                                   type="text"
-                                  disabled={metodoExtra === 'Efectivo en caja'}
-                                  value={metodoExtra === 'Efectivo en caja' ? 'No aplica (efectivo)' : nroOperacionExtra}
+                                  disabled={metodoExtra === 'Efectivo'}
+                                  value={metodoExtra === 'Efectivo' ? 'No aplica (efectivo)' : nroOperacionExtra}
                                   onChange={(e) => setNroOperacionExtra(e.target.value)}
                                   placeholder="Número de operación"
                                   className={`w-full px-3.5 py-2.5 border rounded-xl text-xs tabular-nums font-bold focus:ring-2 focus:ring-indigo-500 outline-none ${
-                                    metodoExtra === 'Efectivo en caja'
+                                    metodoExtra === 'Efectivo'
                                       ? 'bg-slate-100 dark:bg-slate-800/60 text-slate-400 border-slate-200 dark:border-slate-800 italic cursor-not-allowed'
                                       : 'bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white border-slate-200 dark:border-slate-700'
                                   }`}
@@ -1450,7 +1450,7 @@ export default function Ficha360Modal({
                                 value={metodo}
                                 onChange={(e) => {
                                   setMetodo(e.target.value);
-                                  if (e.target.value === 'Efectivo en caja') {
+                                  if (e.target.value === 'Efectivo') {
                                     setNroOperacion('-');
                                   } else if (nroOperacion === '-' || nroOperacion === 'N/A') {
                                     setNroOperacion('');
@@ -1485,12 +1485,12 @@ export default function Ficha360Modal({
                                 </label>
                                 <input 
                                   type="text"
-                                  disabled={metodo === 'Efectivo en caja'}
-                                  value={metodo === 'Efectivo en caja' ? 'No aplica (efectivo)' : nroOperacion}
+                                  disabled={metodo === 'Efectivo'}
+                                  value={metodo === 'Efectivo' ? 'No aplica (efectivo)' : nroOperacion}
                                   onChange={(e) => setNroOperacion(e.target.value)}
                                   placeholder="Número de operación"
                                   className={`w-full px-3.5 py-2.5 border rounded-xl text-xs tabular-nums font-bold focus:ring-2 focus:ring-emerald-500 outline-none ${
-                                    metodo === 'Efectivo en caja'
+                                    metodo === 'Efectivo'
                                       ? 'bg-slate-100 dark:bg-slate-800/60 text-slate-400 border-slate-200 dark:border-slate-800 italic cursor-not-allowed'
                                       : 'bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white border-slate-200 dark:border-slate-700'
                                   }`}
@@ -1518,7 +1518,7 @@ export default function Ficha360Modal({
                                   undefined,
                                   {
                                     nro_recibo: comprobante,
-                                  nro_operacion: metodo === 'Efectivo en caja' ? '-' : (nroOperacion?.trim() || undefined)
+                                  nro_operacion: metodo === 'Efectivo' ? '-' : (nroOperacion?.trim() || undefined)
                                   }
                                 );
                                 setMostrarFormPago(false);
@@ -1544,7 +1544,7 @@ export default function Ficha360Modal({
                       </div>
 
                       <div className="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-2xl bg-white dark:bg-slate-900 shadow-sm">
-                        <table className="w-full text-left border-collapse text-xs">
+                        <table className="w-full min-w-[1180px] text-left border-collapse text-xs">
                           <thead>
                             <tr className="bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 text-slate-500 dark:text-slate-400 text-[10px] uppercase font-bold tracking-wider">
                               <th className="py-2.5 px-4 text-center whitespace-nowrap">Cuota</th>
@@ -1586,8 +1586,10 @@ export default function Ficha360Modal({
                                   <td className="py-3 px-4 font-bold text-center whitespace-nowrap text-slate-700 dark:text-slate-300">
                                     Cuota {nroFmt}
                                   </td>
-                                  <td className="py-3 px-4 font-bold text-slate-900 dark:text-white">
-                                    Cuota {nroFmt} - {creditoSeleccionado?.paquete_nombre || creditoSeleccionado?.paquete || alumnoSeleccionado.diplomado_actual}
+                                  <td className="py-3 px-4 min-w-[340px] whitespace-nowrap font-bold text-slate-900 dark:text-white">
+                                    {cuotasAMostrar.length === 1
+                                      ? `Cuota única - ${creditoSeleccionado?.programa || alumnoSeleccionado.diplomado_actual || 'Programa'}`
+                                      : `Cuota ${nroFmt} - ${creditoSeleccionado?.programa || alumnoSeleccionado.diplomado_actual || 'Programa'}`}
                                   </td>
                                   <td className="py-3 px-4 tabular-nums whitespace-nowrap font-bold text-slate-800 dark:text-slate-200">
                                     S/ {planNum.toFixed(2)}
@@ -1623,7 +1625,7 @@ export default function Ficha360Modal({
                                     )}
                                   </td>
                                   <td className="py-3 px-4 text-right">
-                                    <div className="flex items-center justify-end gap-2">
+                                    <div className="flex flex-col items-end justify-center gap-1.5">
                                       {pagadoNum > 0 && (
                                         <>
                                           <button
@@ -1863,7 +1865,7 @@ export default function Ficha360Modal({
                           <th className="py-3 px-4">Tipo</th>
                           <th className="py-3 px-4">Programa / Módulo</th>
                           <th className="py-3 px-4 text-center">Nota</th>
-                          <th className="py-3 px-4">Horas</th>
+                          <th className="py-3 px-4 whitespace-nowrap">Horas / créditos</th>
                           <th className="py-3 px-4">Emisión</th>
                           <th className="py-3 px-4 text-right">Acción</th>
                         </tr>
@@ -1924,7 +1926,13 @@ export default function Ficha360Modal({
                               </td>
 
                               <td className="py-3 px-4 text-slate-600 dark:text-slate-300 tabular-nums text-[11px]">
-                                {cert.horas_lectivas || '108 horas'}
+                                <span className="flex min-w-[150px] flex-col gap-1 whitespace-nowrap">
+                                  <span>{String(cert.horas_lectivas || '108 horas').split(/\s+y\s+\d+\s+cr[eé]ditos?.*$/i)[0]}</span>
+                                  {cert.creditos && <span className="text-slate-500 dark:text-slate-400">{cert.creditos}</span>}
+                                  {!cert.creditos && /\d+\s+cr[eé]ditos?/i.test(String(cert.horas_lectivas || '')) && (
+                                    <span className="text-slate-500 dark:text-slate-400">{String(cert.horas_lectivas).match(/\d+\s+cr[eé]ditos?.*$/i)?.[0]}</span>
+                                  )}
+                                </span>
                               </td>
 
                               <td className="py-3 px-4 text-slate-500 dark:text-slate-400 tabular-nums text-[11px]">

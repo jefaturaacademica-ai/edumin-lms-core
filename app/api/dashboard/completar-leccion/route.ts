@@ -465,7 +465,9 @@ export async function POST(request: Request) {
               tipo: 'DIPLOMA',
               programa_titulo: targetDip.titulo,
               modulo_titulo: null,
-              horas_lectivas: modeloDip?.horas || '325 horas académicas y 13 créditos académicos',
+              horas_lectivas: String(modeloDip?.horas || '325 horas académicas')
+                .replace(/\s+y\s+\d+(?:[.,]\d+)?\s+cr[eé]ditos?\b.*$/i, '')
+                .trim(),
               creditos: creditosDip,
               nota_final: promedio,
               fecha_emision: fechaEmisionHoy,
