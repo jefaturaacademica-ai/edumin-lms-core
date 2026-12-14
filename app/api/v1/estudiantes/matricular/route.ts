@@ -22,6 +22,8 @@ export async function POST(request: Request) {
       telefono,
       paquete,
       diplomado_inicial,
+      cursos,
+      numero_cuotas,
       monto_total,
       cuota_inicial_pagada
     } = body;
@@ -82,6 +84,21 @@ export async function POST(request: Request) {
     const fechaInscripcionHoy = new Date().toISOString().split('T')[0];
     const diplomadosStr = `DIPLOMADOS_LIST|[{"id":"${dipSlug}","slug":"${dipSlug}","titulo":"${dipTitulo}","avance":0,"fecha_inscripcion":"${fechaInscripcionHoy}","modulos":[]}]`;
 
+    const cursosArr = Array.isArray(cursos)
+      ? cursos.map((c: unknown) => String(c || '').trim()).filter(Boolean)
+      : typeof cursos === 'string'
+        ? cursos.split(',').map((c) => c.trim()).filter(Boolean)
+        : [];
+    const cursosSerialized = cursosArr.length > 0
+      ? `CURSOS_LIST|${JSON.stringify(cursosArr.map((titulo) => ({
+          id: titulo.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+          slug: titulo.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+          titulo: titulo.toUpperCase(),
+          avance: 0,
+          fecha_inscripcion: fechaInscripcionHoy,
+        })))}`
+      : null;
+
     // 3. Crear el registro en profiles
     const { error: profileError } = await admin
       .from('profiles')
@@ -96,6 +113,7 @@ export async function POST(request: Request) {
         telefono: telefono ? String(telefono).trim() : '',
         paquete_adquirido: cleanPaquete,
         diplomados: diplomadosStr,
+        ...(cursosSerialized ? { cursos: cursosSerialized } : {}),
         cuotas_pagadas: cuota_inicial_pagada ? 1 : 0,
         bloqueado: false,
         created_at: new Date().toISOString()
@@ -107,8 +125,19 @@ export async function POST(request: Request) {
     const totalContrato = Number(monto_total) || 540;
     const pagoInicial = Number(cuota_inicial_pagada) || 0;
     const saldoPendiente = Math.max(0, totalContrato - pagoInicial);
+    const numCuotas = Math.min(6, Math.max(1, Number(numero_cuotas) || 3));
+    const cuotasArray = Array.from({ length: 6 }, (_, i) => {
+      if (i === 0) return String(pagoInicial);
+      if (i < numCuotas) return '0';
+      return 'no corresponde';
+    });
 
-    const metodoJson = `CREDITO_1|{"num_credito":1,"cuotas":["${pagoInicial}","0","0","no corresponde","no corresponde","no corresponde"],"total_pagado":${pagoInicial},"total_deuda":${saldoPendiente}}`;
+    const metodoJson = `CREDITO_1|${JSON.stringify({
+      num_credito: 1,
+      cuotas: cuotasArray,
+      total_pagado: pagoInicial,
+      total_deuda: saldoPendiente
+    })}`;
 
     await admin.from('pagos').insert({
       profile_id: userId,
