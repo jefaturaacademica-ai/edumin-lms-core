@@ -127,7 +127,7 @@ export default function PagosEstudiantePage() {
           fecha_pago: pago.created_at ? formatearFechaVisual(pago.created_at) : formatearFechaVisual(new Date().toISOString()),
           comprobante: pago.nro_recibo || pago.comprobante || '-',
           nro_operacion: pago.nro_operacion && pago.nro_operacion !== 'N/A' ? pago.nro_operacion : '-',
-          medio: pago.metodo && pago.metodo !== 'Por Pagar' && !pago.metodo.startsWith('CREDITO_') ? pago.metodo : 'Yape / Plin',
+          medio: pago.metodo && !pago.metodo.startsWith('CREDITO_') ? pago.metodo : 'Sin registro',
           estado: pago.estado || 'Pagado',
           esPagada: true
         };
@@ -162,7 +162,7 @@ export default function PagosEstudiantePage() {
         const reciboCuota = pago.cuotas_recibos?.[cIdx]?.nro_recibo || (esPagada ? (cIdx === 0 ? pago.nro_recibo : null) : null);
         const operacionCuota = pago.cuotas_recibos?.[cIdx]?.nro_operacion || (esPagada ? (pago.nro_operacion || null) : null);
         const fechaPagoRaw = pago.cuotas_recibos?.[cIdx]?.fecha || (esPagada ? (pago.created_at || profile?.created_at) : null);
-        const medioPagoCuota = pago.cuotas_recibos?.[cIdx]?.metodo || (pago.metodo && pago.metodo !== 'Por Pagar' && !pago.metodo.startsWith('CREDITO_') ? pago.metodo : 'Yape / Plin');
+        const medioPagoCuota = pago.cuotas_recibos?.[cIdx]?.metodo || (pago.metodo && !pago.metodo.startsWith('CREDITO_') ? pago.metodo : 'Sin registro');
 
         const cuotaItem = {
           id: `${pago.id}-c${numCuota}`,

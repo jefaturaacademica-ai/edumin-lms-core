@@ -17,6 +17,8 @@ import {
 import { getDiplomadoByTitleOrSlug } from '@/lib/data/diplomadosData';
 import { obtenerTallerParaDiplomado, TALLER_SOFT_SKILLS, TALLER_SEGURIDAD_BASADA } from '@/lib/utils/tallerAsignado';
 import { tieneCodigoPaisCelular } from '@/lib/utils/paisesYRegiones';
+import { validarNumeroDocumento, normalizarTipoDocumento } from '@/lib/utils/documento';
+import { normalizarMetodoPago } from '@/lib/utils/metodosPago';
 import fs from 'fs';
 import path from 'path';
 
@@ -43,7 +45,18 @@ function stripDipPrefixNorm(s?: string | null): string {
 
 function parseCreditoRow(pag: any, auditLogs: any[]) {
   if (typeof pag.metodo === 'string' && pag.metodo.startsWith('CARGO_EXTRA|')) {
-    const concepto = pag.metodo.replace('CARGO_EXTRA|', '');
+    const rawContent = pag.metodo.replace('CARGO_EXTRA|', '');
+    let concepto = rawContent;
+    let metodo: string | null = null;
+    let nro_recibo: string | undefined;
+    let nro_operacion: string | undefined;
+    try {
+      const metadata = JSON.parse(rawContent);
+      concepto = metadata.concepto || concepto;
+      metodo = normalizarMetodoPago(metadata.metodo_pago);
+      nro_recibo = metadata.nro_recibo;
+      nro_operacion = metadata.nro_operacion;
+    } catch {}
     return {
       id: pag.id,
       profile_id: pag.profile_id,
@@ -53,7 +66,9 @@ function parseCreditoRow(pag: any, auditLogs: any[]) {
       nro_cuota: `Cargo Extra (${concepto})`,
       num_credito: 99,
       monto: Number(pag.monto || 0),
-      metodo: 'Yape / Plin',
+      metodo,
+      nro_recibo,
+      nro_operacion,
       estado: pag.estado || 'APROBADO',
       created_at: pag.created_at,
       cuotas: [],
@@ -76,10 +91,12 @@ function parseCreditoRow(pag: any, auditLogs: any[]) {
   let parsedFromMetodo = false;
   let plan_cuotas: string[] | null = null;
   let nro_pagare: string | undefined = pag.nro_pagare || undefined;
+  let paquete: string | null = null;
+  let paquete_nombre: string | null = null;
   let nro_recibo: string | undefined = pag.nro_recibo || undefined;
   let nro_operacion: string | undefined = pag.nro_operacion || undefined;
   let comprobante: string | undefined = pag.comprobante || undefined;
-  let cuotas_recibos: Record<number, { nro_recibo?: string; nro_operacion?: string; fecha?: string }> = {};
+  let cuotas_recibos: Record<number, { nro_recibo?: string; nro_operacion?: string; fecha?: string; metodo?: string }> = {};
   let fechas_vencimiento: string[] | null = null;
 
   if (typeof pag.metodo === 'string' && pag.metodo.startsWith('CREDITO_')) {
@@ -88,6 +105,8 @@ function parseCreditoRow(pag: any, auditLogs: any[]) {
       const parsed = JSON.parse(jsonStr);
       num_credito = parsed.num_credito || num_credito;
       if (parsed.nro_pagare) nro_pagare = parsed.nro_pagare;
+      if (parsed.paquete) paquete = parsed.paquete;
+      if (parsed.paquete_nombre) paquete_nombre = parsed.paquete_nombre;
       if (parsed.cuotas_recibos && typeof parsed.cuotas_recibos === 'object') {
         cuotas_recibos = { ...parsed.cuotas_recibos };
       }
@@ -185,12 +204,14 @@ function parseCreditoRow(pag: any, auditLogs: any[]) {
     profile_id: pag.profile_id,
     numero_documento: pag.numero_documento,
     num_credito,
+    paquete,
+    paquete_nombre,
     nro_pagare,
     nro_recibo,
     nro_operacion,
     comprobante,
     monto: montoTotal,
-    metodo: pag.metodo && !pag.metodo.startsWith('CREDITO_') ? pag.metodo : 'Por Pagar',
+    metodo: pag.metodo && !pag.metodo.startsWith('CREDITO_') ? normalizarMetodoPago(pag.metodo) : null,
     estado: total_deuda === 0 ? 'Completado' : (pag.estado || 'Pendiente'),
     created_at: pag.created_at,
     cuotas,
@@ -320,6 +341,7 @@ export async function GET(request?: Request) {
       creditosAlumno.forEach((cred: any) => {
         (cred.cuotas || []).forEach((cVal: string, cIdx: number) => {
           if (cVal !== 'no corresponde' && Number(cVal) > 0) {
+            const reciboCuota = cred.cuotas_recibos?.[cIdx] || {};
             historialTransacciones.push({
               id: cred.id,
               numero_documento: p.numero_documento,
@@ -327,11 +349,12 @@ export async function GET(request?: Request) {
               num_credito: cred.num_credito,
               cuota_index: cIdx,
               nro_cuota: `Cuota 0${cIdx + 1} de 0${cred.cuotas.filter((x: string) => x !== 'no corresponde').length}`,
-              concepto: `Cuota 0${cIdx + 1} - ${p.diplomado_1 || 'Programa'}`,
+              concepto: `Cuota 0${cIdx + 1} - ${cred.paquete_nombre || cred.paquete || p.diplomado_1 || 'Programa'}`,
               monto: Number(cVal),
-              metodo: 'Yape / Plin',
-              comprobante: `OP-CUOTA-0${cIdx + 1}`,
-              fecha: cred.created_at,
+              metodo: normalizarMetodoPago(reciboCuota.metodo),
+              comprobante: reciboCuota.nro_recibo || undefined,
+              nro_operacion: reciboCuota.nro_operacion || undefined,
+              fecha: reciboCuota.fecha || cred.created_at,
               estado: 'APROBADO'
             });
           }
@@ -347,8 +370,9 @@ export async function GET(request?: Request) {
           nro_cuota: `Cargo Extra (${cg.concepto})`,
           concepto: cg.concepto || 'Examen Sustitutorio',
           monto: Number(cg.monto || 0),
-          metodo: 'Yape / Plin',
-          comprobante: `OP-CARGO-${cg.id.substring(0, 6)}`,
+          metodo: cg.metodo || null,
+          comprobante: cg.nro_recibo || undefined,
+          nro_operacion: cg.nro_operacion || undefined,
           fecha: cg.created_at,
           estado: cg.estado || 'APROBADO'
         });
@@ -469,7 +493,7 @@ export async function GET(request?: Request) {
       return {
         id: p.id,
         numero_documento: p.numero_documento,
-        tipo_documento: p.tipo_documento || 'DNI',
+        tipo_documento: normalizarTipoDocumento(p.tipo_documento),
         nombres: p.nombres,
         apellidos: p.apellidos,
         email: p.email,
@@ -674,10 +698,10 @@ export async function PATCH(request: Request) {
         updateData.numero_documento = nuevoNumDoc;
       }
       if (tipo_documento !== undefined) {
-        const tDoc = String(tipo_documento).trim().toUpperCase();
-        if (['DNI', 'CE', 'PASAPORTE', 'OTRO'].includes(tDoc)) {
-          updateData.tipo_documento = tDoc;
-        }
+        const tDoc = normalizarTipoDocumento(tipo_documento);
+        const errorDocumento = validarNumeroDocumento(nuevoNumDoc, tDoc);
+        if (errorDocumento) return NextResponse.json({ error: errorDocumento }, { status: 400 });
+        updateData.tipo_documento = tDoc;
       }
       if (email !== undefined) updateData.email = String(email).trim().toLowerCase();
       if (telefono !== undefined) {
@@ -1353,23 +1377,31 @@ export async function POST(request: Request) {
       cuotas_totales, 
       monto_total, 
       monto_cuota, 
+      metodo_pago_inicial,
       diplomado_1,
       curso_por_defecto,
       cupos_diplomados_personalizados,
       cupos_cursos_personalizados
     } = body;
 
-    const docNumero = String(numero_documento || numero_documento || '').trim();
-    let docTipo = String(tipo_documento || '').toUpperCase().trim();
-    if (!['DNI', 'CE', 'PASAPORTE', 'OTRO'].includes(docTipo)) {
-      docTipo = (docNumero.length === 8 && /^\d+$/.test(docNumero)) ? 'DNI' : 'OTRO';
-    }
+    const docNumero = String(numero_documento || '').trim();
+    const docTipo = tipo_documento
+      ? normalizarTipoDocumento(tipo_documento)
+      : (docNumero.length === 8 && /^\d+$/.test(docNumero) ? 'DNI' : 'OTRO');
 
     if (!docNumero || !nombres || !apellidos || !email) {
       return NextResponse.json(
         { error: 'El número de documento, nombres, apellidos y correo electrónico son obligatorios.' }, 
         { status: 400 }
       );
+    }
+
+    const errorDocumento = validarNumeroDocumento(docNumero, docTipo);
+    if (errorDocumento) return NextResponse.json({ error: errorDocumento }, { status: 400 });
+
+    const metodoInicial = normalizarMetodoPago(metodo_pago_inicial);
+    if (!metodoInicial) {
+      return NextResponse.json({ error: 'Seleccione un método de pago válido para la cuota inicial.' }, { status: 400 });
     }
 
     const telefonoTrim = telefono ? String(telefono).trim() : '';
@@ -1596,6 +1628,7 @@ export async function POST(request: Request) {
       0: {
         nro_recibo: initialRecibo,
         nro_operacion: null,
+        metodo: metodoInicial,
         fecha: new Date().toISOString()
       }
     };
@@ -1603,6 +1636,8 @@ export async function POST(request: Request) {
     const initialMetodo = `CREDITO_1|${JSON.stringify({
       num_credito: 1,
       nro_pagare: initialPagare,
+      paquete: paqueteFinal,
+      paquete_nombre: pkgConfig?.nombre || paqueteFinal,
       cuotas: cuotasArray,
       cuotas_recibos: initialCuotasRecibos,
       fechas_vencimiento: fechasVencimientoIniciales,
@@ -1610,7 +1645,7 @@ export async function POST(request: Request) {
       total_deuda: initialDeuda,
       ultimo_pago: {
         monto: montoCuotaNum,
-        metodo: 'Matrícula Inicial',
+        metodo: metodoInicial,
         nro_recibo: initialRecibo,
         nro_operacion: null,
         comprobante: initialRecibo,

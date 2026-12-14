@@ -15,6 +15,7 @@ import { obtenerTallerParaDiplomado } from '@/lib/utils/tallerAsignado';
 import { calcularFechasVencimientoPorDefecto } from '@/lib/utils/fechasCuotas';
 import { evaluarVigenciaAccesoEstudiante } from '@/lib/utils/vigenciaPaquetes';
 import { registrarConexionUsuario } from '@/lib/utils/conexiones';
+import { normalizarMetodoPago } from '@/lib/utils/metodosPago';
 
 async function resolverFotoPerfil(admin: any, profile: any): Promise<string | null> {
   if (!profile) return null;
@@ -80,12 +81,14 @@ function parseCreditoRow(pag: any) {
     let concepto = rawContent;
     let extraRecibo = nro_recibo;
     let extraOperacion = nro_operacion;
+    let extraMetodo: string | null = null;
     if (rawContent.startsWith('{')) {
       try {
         const parsedCargo = JSON.parse(rawContent);
         concepto = parsedCargo.concepto || concepto;
         extraRecibo = parsedCargo.nro_recibo || extraRecibo;
         extraOperacion = parsedCargo.nro_operacion || extraOperacion;
+        extraMetodo = normalizarMetodoPago(parsedCargo.metodo_pago);
       } catch {}
     }
     return {
@@ -100,7 +103,7 @@ function parseCreditoRow(pag: any) {
       nro_operacion: extraOperacion,
       comprobante: extraRecibo || comprobante,
       monto: Number(pag.monto || 0),
-      metodo: 'Yape / Plin',
+      metodo: extraMetodo,
       estado: pag.estado || 'APROBADO',
       created_at: pag.created_at,
       cuotas: [],
@@ -120,7 +123,7 @@ function parseCreditoRow(pag: any) {
   ];
   let total_pagado = Number(pag.total_pagado || pag['total pagado'] || 0);
   let explicitDeuda: number | undefined = undefined;
-  let cuotas_recibos: Record<number, { nro_recibo?: string; nro_operacion?: string; fecha?: string }> = {};
+  let cuotas_recibos: Record<number, { nro_recibo?: string; nro_operacion?: string; fecha?: string; metodo?: string }> = {};
   let fechas_vencimiento: string[] | null = null;
   let rowNroRecibo = nro_recibo;
   let rowNroOperacion = nro_operacion;
@@ -128,7 +131,7 @@ function parseCreditoRow(pag: any) {
   let nro_pagare = pag.nro_pagare || undefined;
   let paquete: string | undefined = undefined;
   let programa: string | undefined = undefined;
-  let ultimoMetodo = 'Yape / Plin';
+  let ultimoMetodo = 'Sin registro';
 
   if (typeof pag.metodo === 'string' && pag.metodo.startsWith('CREDITO_')) {
     try {
@@ -144,10 +147,10 @@ function parseCreditoRow(pag: any) {
       if (Array.isArray(parsed.fechas_vencimiento)) {
         fechas_vencimiento = parsed.fechas_vencimiento;
       }
-      if (parsed.ultimo_pago?.metodo && parsed.ultimo_pago.metodo !== 'Por Pagar') {
-        ultimoMetodo = parsed.ultimo_pago.metodo;
-      } else if (parsed.metodo && parsed.metodo !== 'Por Pagar') {
-        ultimoMetodo = parsed.metodo;
+      if (parsed.ultimo_pago?.metodo) {
+        ultimoMetodo = normalizarMetodoPago(parsed.ultimo_pago.metodo) || 'Sin registro';
+      } else if (parsed.metodo) {
+        ultimoMetodo = normalizarMetodoPago(parsed.metodo) || 'Sin registro';
       }
       if (parsed.ultimo_pago?.nro_recibo) rowNroRecibo = parsed.ultimo_pago.nro_recibo;
       if (parsed.ultimo_pago?.nro_operacion) rowNroOperacion = parsed.ultimo_pago.nro_operacion;
@@ -171,9 +174,9 @@ function parseCreditoRow(pag: any) {
     fechas_vencimiento = calcularFechasVencimientoPorDefecto(pag.created_at, Math.max(1, cuotasActivasTotal));
   }
 
-  const metodoResolved = pag.metodo && !pag.metodo.startsWith('CREDITO_') && pag.metodo !== 'Por Pagar'
-    ? pag.metodo
-    : (ultimoMetodo || 'Yape / Plin');
+  const metodoResolved = pag.metodo && !pag.metodo.startsWith('CREDITO_')
+    ? (normalizarMetodoPago(pag.metodo) || null)
+    : (ultimoMetodo === 'Sin registro' ? null : ultimoMetodo);
 
   if (Array.isArray(cuotas)) {
     const sumCuotasPagadas = cuotas.reduce((sum: number, val: string) => {

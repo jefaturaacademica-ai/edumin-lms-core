@@ -19,6 +19,8 @@ import { EstudianteCompleto } from '@/lib/types/estudiante';
 import { PaqueteDefinicion } from '@/lib/types/paquetes';
 import { getClientCachedData, fetchWithClientCache } from '@/lib/utils/clientCache';
 import { LISTA_PAISES, formatearCelularGuardar, tieneCodigoPaisCelular } from '@/lib/utils/paisesYRegiones';
+import { METODOS_PAGO, normalizarMetodoPago } from '@/lib/utils/metodosPago';
+import { filtrarNumeroDocumento, validarNumeroDocumento } from '@/lib/utils/documento';
 
 const DIPLOMADOS_EDUMIN = [
   "DERECHO MINERO",
@@ -359,6 +361,7 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
 
   const [nuevoTipoDoc, setNuevoTipoDoc] = useState<'DNI' | 'CE' | 'PASAPORTE' | 'OTRO'>('DNI');
   const [nuevoDni, setNuevoDni] = useState('');
+  const [nuevoMetodoInicial, setNuevoMetodoInicial] = useState<string>('Yape / Plin');
   const [nuevoNombres, setNuevoNombres] = useState('');
   const [nuevoApellidos, setNuevoApellidos] = useState('');
   const [nuevoEmail, setNuevoEmail] = useState('');
@@ -579,6 +582,11 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
       setMensajeNuevo({ texto: 'Por favor complete todos los campos obligatorios (*).', tipo: 'error' });
       return;
     }
+    const errorDocumento = validarNumeroDocumento(nuevoDni.trim(), nuevoTipoDoc);
+    if (errorDocumento) {
+      setMensajeNuevo({ texto: errorDocumento, tipo: 'error' });
+      return;
+    }
 
     setGuardandoNuevo(true);
     setMensajeNuevo(null);
@@ -606,6 +614,7 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
           cuotas_totales: nuevoCuotasTotales,
           monto_total: nuevoMontoTotal,
           monto_cuota: nuevoMontoCuota,
+          metodo_pago_inicial: nuevoMetodoInicial,
           diplomado_1: esSoloCursos ? null : nuevoDiplomado1,
           curso_por_defecto: cursoSeleccionado
             ? {
@@ -630,6 +639,7 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
         // Limpiar formulario
         setNuevoTipoDoc('DNI');
         setNuevoDni('');
+        setNuevoMetodoInicial('Yape / Plin');
         setNuevoNombres('');
         setNuevoApellidos('');
         setNuevoEmail('');
@@ -655,7 +665,7 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
 
   // Estados de Registro de Pago
   const [montoPago, setMontoPago] = useState<string>('150.00');
-  const [comprobante, setComprobante] = useState<string>('OP-984321');
+  const [comprobante, setComprobante] = useState<string>('');
   const [metodo, setMetodo] = useState<string>('Yape / Plin');
   const [descuento, setDescuento] = useState<string>('0.00');
   const [pagoIdParaValidar, setPagoIdParaValidar] = useState<string | null>(null);
@@ -687,12 +697,17 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
     setMensaje(null);
     try {
       const nroReciboFinal = datosExtraParam?.nro_recibo || comprobante || siguienteRecibo || 'REC-2026-00001';
-      const nroOperacionFinal = datosExtraParam?.nro_operacion?.trim() ? datosExtraParam.nro_operacion.trim() : (metodo === 'Efectivo en Caja' ? '-' : null);
+      const metodoPagoFinal = normalizarMetodoPago(metodo);
+      if (!metodoPagoFinal) {
+        setMensaje({ texto: 'Seleccione un método de pago válido.', tipo: 'error' });
+        return;
+      }
+      const nroOperacionFinal = datosExtraParam?.nro_operacion?.trim() ? datosExtraParam.nro_operacion.trim() : (metodoPagoFinal === 'Efectivo en caja' ? '-' : null);
 
       const payload: any = {
         numero_documento: alumnoSeleccionado.numero_documento,
         monto: cargoExtraParam ? cargoExtraParam.monto : Number(montoPago),
-        metodo: cargoExtraParam ? `Cargo Extra: ${cargoExtraParam.concepto}` : metodo,
+        metodo: metodoPagoFinal,
         comprobante: nroReciboFinal,
         nro_recibo: nroReciboFinal,
         nro_operacion: cargoExtraParam ? (datosExtraParam?.nro_operacion?.trim() || '-') : nroOperacionFinal,
@@ -1205,7 +1220,11 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
                       </label>
                       <select
                         value={nuevoTipoDoc}
-                        onChange={(e) => setNuevoTipoDoc(e.target.value as any)}
+                        onChange={(e) => {
+                          const tipo = e.target.value as typeof nuevoTipoDoc;
+                          setNuevoTipoDoc(tipo);
+                          setNuevoDni((actual) => filtrarNumeroDocumento(actual, tipo));
+                        }}
                         className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-semibold text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-600"
                       >
                         <option value="DNI">DNI</option>
@@ -1224,9 +1243,12 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
                         <input 
                           type="text" 
                           required
-                          placeholder="Número de documento"
+                          inputMode={nuevoTipoDoc === 'DNI' || nuevoTipoDoc === 'CE' ? 'numeric' : 'text'}
+                          pattern={nuevoTipoDoc === 'DNI' ? '\\d{8}' : nuevoTipoDoc === 'CE' ? '\\d{6,12}' : undefined}
+                          maxLength={nuevoTipoDoc === 'DNI' ? 8 : nuevoTipoDoc === 'CE' ? 12 : 30}
+                          placeholder={nuevoTipoDoc === 'DNI' ? '8 dígitos' : nuevoTipoDoc === 'CE' ? 'Solo números' : nuevoTipoDoc === 'PASAPORTE' ? 'Letras y números' : 'Número de documento'}
                           value={nuevoDni}
-                          onChange={(e) => setNuevoDni(e.target.value)}
+                          onChange={(e) => setNuevoDni(filtrarNumeroDocumento(e.target.value, nuevoTipoDoc))}
                           className="w-full pl-9 pr-3 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-semibold text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-600 font-mono"
                         />
                       </div>
@@ -1523,6 +1545,20 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
                         onChange={(e) => setNuevoMontoCuota(Number(e.target.value))}
                         className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-semibold text-slate-900 dark:text-slate-100"
                       />
+                    </div>
+
+                    <div className="sm:col-span-3">
+                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
+                        Método de pago de la cuota inicial *
+                      </label>
+                      <select
+                        required
+                        value={nuevoMetodoInicial}
+                        onChange={(e) => setNuevoMetodoInicial(e.target.value)}
+                        className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-semibold text-slate-900 dark:text-slate-100"
+                      >
+                        {METODOS_PAGO.map((metodoPago) => <option key={metodoPago} value={metodoPago}>{metodoPago}</option>)}
+                      </select>
                     </div>
                   </div>
 

@@ -4,6 +4,8 @@ import React, { useState, useEffect } from 'react';
 import { formatearFechaVisual, resolverFechaVencimiento } from '@/lib/utils/fechasCuotas';
 import { formatearHorasModulo } from '@/lib/utils/certificateUtils';
 import { PaqueteDefinicion } from '@/lib/types/paquetes';
+import { METODOS_PAGO } from '@/lib/utils/metodosPago';
+import { filtrarNumeroDocumento, normalizarTipoDocumento, validarNumeroDocumento } from '@/lib/utils/documento';
 import {
   LISTA_PAISES,
   DEPARTAMENTOS_PERU,
@@ -132,6 +134,13 @@ export default function Ficha360Modal({
   const [nroReciboExtra, setNroReciboExtra] = useState<string>('');
   const [nroOperacionExtra, setNroOperacionExtra] = useState<string>('');
   const [metodoExtra, setMetodoExtra] = useState<string>('Yape / Plin');
+  const [mostrarFormContrato, setMostrarFormContrato] = useState(false);
+  const [paqueteContrato, setPaqueteContrato] = useState('ILIMITADO');
+  const [cuotasContrato, setCuotasContrato] = useState(3);
+  const [montoContrato, setMontoContrato] = useState('1500');
+  const [fechaCompraContrato, setFechaCompraContrato] = useState(new Date().toISOString().slice(0, 10));
+  const [guardandoContrato, setGuardandoContrato] = useState(false);
+  const [mensajeContrato, setMensajeContrato] = useState<{ texto: string; tipo: 'exito' | 'error' } | null>(null);
 
   // Estado para formulario colapsable de pago manual y cargo extra
   const [mostrarFormPago, setMostrarFormPago] = useState<boolean>(false);
@@ -296,7 +305,7 @@ export default function Ficha360Modal({
     if (alumnoSeleccionado) {
       setEditNombres(alumnoSeleccionado.nombres || '');
       setEditApellidos(alumnoSeleccionado.apellidos || '');
-      setEditTipoDoc(alumnoSeleccionado.tipo_documento || 'DNI');
+      setEditTipoDoc(normalizarTipoDocumento(alumnoSeleccionado.tipo_documento));
       setEditDni(alumnoSeleccionado.numero_documento || alumnoSeleccionado.numero_documento || '');
       setEditEmail(alumnoSeleccionado.email || '');
       setEditTelefono(alumnoSeleccionado.telefono && alumnoSeleccionado.telefono !== 'Sin teléfono' ? alumnoSeleccionado.telefono : '');
@@ -354,6 +363,12 @@ export default function Ficha360Modal({
     e.preventDefault();
     if (!editNombres.trim() || !editApellidos.trim() || !editDni.trim()) {
       setMensajePerfil({ texto: 'Por favor complete nombres, apellidos y DNI / CE.', tipo: 'error' });
+      return;
+    }
+
+    const errorDocumento = validarNumeroDocumento(editDni.trim(), editTipoDoc);
+    if (errorDocumento) {
+      setMensajePerfil({ texto: errorDocumento, tipo: 'error' });
       return;
     }
 
@@ -433,6 +448,41 @@ export default function Ficha360Modal({
       setMensajeCreditosExtra({ texto: `Error de conexión: ${err.message}`, tipo: 'error' });
     } finally {
       setGuardandoCreditosExtra(false);
+    }
+  };
+
+  const handleAgregarContratoSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!alumnoSeleccionado || guardandoContrato) return;
+    setGuardandoContrato(true);
+    setMensajeContrato(null);
+    try {
+      const response = await fetch('/api/admin/pagos', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'agregar_contrato',
+          studentId: alumnoSeleccionado.id,
+          numero_documento: alumnoSeleccionado.numero_documento,
+          paquete_adquirido: paqueteContrato,
+          cuotas_totales: cuotasContrato,
+          monto_total: Number(montoContrato),
+          fecha_compra: fechaCompraContrato
+        })
+      });
+      const data = await response.json();
+      if (!response.ok || !data.success) {
+        setMensajeContrato({ texto: data.error || 'No se pudo registrar el nuevo contrato.', tipo: 'error' });
+        return;
+      }
+      setMensajeContrato({ texto: data.mensaje, tipo: 'exito' });
+      setMostrarFormContrato(false);
+      setSelectedCreditoIdx(Math.max(0, creditosAlumno.length));
+      await onRefetchEstudiantes?.();
+    } catch (error: any) {
+      setMensajeContrato({ texto: `Error de conexión: ${error.message}`, tipo: 'error' });
+    } finally {
+      setGuardandoContrato(false);
     }
   };
 
@@ -715,13 +765,16 @@ export default function Ficha360Modal({
                       </label>
                       <select
                         value={editTipoDoc}
-                        onChange={(e) => setEditTipoDoc(e.target.value)}
+                        onChange={(e) => {
+                          setEditTipoDoc(e.target.value);
+                          setEditDni((actual) => filtrarNumeroDocumento(actual, e.target.value));
+                        }}
                         className="w-full px-3.5 py-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-900 dark:text-white outline-none focus:border-indigo-500 transition-colors cursor-pointer"
                       >
                         <option value="DNI">DNI</option>
                         <option value="CE">Carné de extranjería</option>
-                        <option value="Pasaporte">Pasaporte</option>
-                        <option value="Otro">Otro</option>
+                        <option value="PASAPORTE">Pasaporte</option>
+                        <option value="OTRO">Otro</option>
                       </select>
                     </div>
 
@@ -731,9 +784,12 @@ export default function Ficha360Modal({
                       </label>
                       <input 
                         type="text"
+                        inputMode={editTipoDoc === 'DNI' || editTipoDoc === 'CE' ? 'numeric' : 'text'}
+                        pattern={editTipoDoc === 'DNI' ? '\\d{8}' : editTipoDoc === 'CE' ? '\\d{6,12}' : undefined}
+                        maxLength={editTipoDoc === 'DNI' ? 8 : editTipoDoc === 'CE' ? 12 : 30}
                         value={editDni}
-                        onChange={(e) => setEditDni(e.target.value)}
-                        placeholder="Número de documento"
+                        onChange={(e) => setEditDni(filtrarNumeroDocumento(e.target.value, editTipoDoc))}
+                        placeholder={editTipoDoc === 'DNI' ? '8 dígitos' : editTipoDoc === 'CE' ? 'Solo números' : editTipoDoc === 'PASAPORTE' || editTipoDoc === 'Pasaporte' ? 'Letras y números' : 'Número de documento'}
                         className="w-full px-3.5 py-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold tabular-nums text-slate-900 dark:text-white outline-none focus:border-indigo-500 transition-colors font-mono"
                         required
                       />
@@ -960,6 +1016,77 @@ export default function Ficha360Modal({
                 </div>
               </div>
 
+              {mensajeContrato && (
+                <div className={`rounded-xl border p-3 text-xs font-semibold ${mensajeContrato.tipo === 'exito' ? 'border-emerald-200 bg-emerald-50 text-emerald-800 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200' : 'border-rose-200 bg-rose-50 text-rose-800 dark:border-rose-800 dark:bg-rose-950/40 dark:text-rose-200'}`}>
+                  {mensajeContrato.texto}
+                </div>
+              )}
+
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={() => { setMensajeContrato(null); setMostrarFormContrato(true); }}
+                  className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-indigo-500"
+                >
+                  <Plus className="size-4" /> Registrar otro paquete
+                </button>
+              </div>
+
+              {mostrarFormContrato && (
+                <div className="fixed inset-0 z-[10020] flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-sm" onClick={(e) => { if (e.target === e.currentTarget) setMostrarFormContrato(false); }}>
+                  <form onSubmit={handleAgregarContratoSubmit} className="w-full max-w-lg space-y-4 rounded-3xl border border-slate-200 bg-white p-6 shadow-2xl dark:border-slate-800 dark:bg-slate-900">
+                    <div>
+                      <h4 className="text-base font-black text-slate-900 dark:text-white">Nuevo contrato de paquete</h4>
+                      <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">Se agregará un contrato independiente y sus créditos. El pago queda pendiente hasta registrar una transacción real.</p>
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-bold text-slate-700 dark:text-slate-300">Paquete</label>
+                      <select
+                        required
+                        value={paqueteContrato}
+                        onChange={(e) => {
+                          const id = e.target.value;
+                          const definicion = paquetesLocales[id];
+                          setPaqueteContrato(id);
+                          if (definicion) {
+                            setMontoContrato(String(definicion.precioCuotas));
+                            setCuotasContrato(Math.max(1, Math.min(6, definicion.cuotasSugeridas || 1)));
+                          }
+                        }}
+                        className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs font-semibold text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                      >
+                        {Object.values(paquetesLocales).map((paquete) => <option key={paquete.id} value={paquete.id}>{paquete.nombre}</option>)}
+                      </select>
+                    </div>
+                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                      <div>
+                        <label className="mb-1 block text-xs font-bold text-slate-700 dark:text-slate-300">Fecha de compra</label>
+                        <input type="date" required value={fechaCompraContrato} onChange={(e) => setFechaCompraContrato(e.target.value)} className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white" />
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-bold text-slate-700 dark:text-slate-300">Número de cuotas</label>
+                        <select value={cuotasContrato} onChange={(e) => setCuotasContrato(Number(e.target.value))} className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white">
+                          {[1, 2, 3, 4, 5, 6].map((cantidad) => <option key={cantidad} value={cantidad}>{cantidad}</option>)}
+                        </select>
+                      </div>
+                      <div>
+                        <label className="mb-1 block text-xs font-bold text-slate-700 dark:text-slate-300">Monto total (S/)</label>
+                        <input type="number" min="0.01" step="0.01" required value={montoContrato} onChange={(e) => setMontoContrato(e.target.value)} className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white" />
+                      </div>
+                    </div>
+                    <div className="rounded-xl bg-indigo-50 p-3 text-xs text-indigo-900 dark:bg-indigo-950/50 dark:text-indigo-200">
+                      Este paquete agrega {paquetesLocales[paqueteContrato]?.creditosDiplomados || 0} crédito(s) de diplomado y {paquetesLocales[paqueteContrato]?.creditosCursos || 0} crédito(s) de curso. Después podrá asignar el diplomado desde «Avance académico».
+                    </div>
+                    <div className="flex justify-end gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
+                      <button type="button" onClick={() => setMostrarFormContrato(false)} className="rounded-xl bg-slate-100 px-4 py-2 text-xs font-bold text-slate-700 dark:bg-slate-800 dark:text-slate-200">Cancelar</button>
+                      <button type="submit" disabled={guardandoContrato || !Object.keys(paquetesLocales).length} className="rounded-xl bg-indigo-600 px-5 py-2 text-xs font-bold text-white disabled:opacity-50">
+                        {guardandoContrato ? 'Guardando...' : 'Crear contrato'}
+                      </button>
+                    </div>
+                  </form>
+                </div>
+              )}
+
               {creditosAlumno.length === 0 ? (
                 <div className="text-center py-12 bg-slate-50 dark:bg-slate-800/40 rounded-3xl border border-slate-200 dark:border-slate-800 p-8 my-4">
                   <CreditCard className="size-12 mx-auto text-slate-300 dark:text-slate-600 mb-3" />
@@ -986,7 +1113,7 @@ export default function Ficha360Modal({
                             : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700'
                         }`}
                       >
-                        <CreditCard className="size-3.5" /> Crédito #{cred.num_credito || (cIdx + 1)} (S/ {cred.monto})
+                        <CreditCard className="size-3.5" /> {cred.paquete_nombre || cred.paquete || `Crédito #${cred.num_credito || (cIdx + 1)}`} (S/ {cred.monto})
                       </button>
                     ))}
                   </div>
@@ -1164,7 +1291,7 @@ export default function Ficha360Modal({
                                 { concepto: conceptoExtra, monto: Number(montoExtra) },
                                 {
                                   nro_recibo: nroReciboExtra,
-                                  nro_operacion: metodoExtra === 'Efectivo en Caja' ? '-' : (nroOperacionExtra?.trim() || undefined)
+                                  nro_operacion: metodoExtra === 'Efectivo en caja' ? '-' : (nroOperacionExtra?.trim() || undefined)
                                 }
                               );
                               setMostrarFormCargoExtra(false);
@@ -1215,10 +1342,7 @@ export default function Ficha360Modal({
                                   onChange={(e) => setMetodoExtra(e.target.value)}
                                   className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-900 dark:text-white focus:ring-2 focus:ring-indigo-500 outline-none"
                                 >
-                                  <option value="Yape / Plin">Yape / Plin</option>
-                                  <option value="Transferencia BCP">Transferencia BCP</option>
-                                  <option value="Tarjeta BBVA / Interbank">Tarjeta BBVA / Interbank</option>
-                                  <option value="Efectivo en Caja">Efectivo en Caja</option>
+                                  {METODOS_PAGO.map((metodoPago) => <option key={metodoPago} value={metodoPago}>{metodoPago}</option>)}
                                 </select>
                               </div>
                             </div>
@@ -1244,12 +1368,12 @@ export default function Ficha360Modal({
                                 </label>
                                 <input 
                                   type="text"
-                                  disabled={metodoExtra === 'Efectivo en Caja'}
-                                  value={metodoExtra === 'Efectivo en Caja' ? 'No aplica (Efectivo)' : nroOperacionExtra}
+                                  disabled={metodoExtra === 'Efectivo en caja'}
+                                  value={metodoExtra === 'Efectivo en caja' ? 'No aplica (efectivo)' : nroOperacionExtra}
                                   onChange={(e) => setNroOperacionExtra(e.target.value)}
-                                  placeholder="OP-123456"
+                                  placeholder="Número de operación"
                                   className={`w-full px-3.5 py-2.5 border rounded-xl text-xs tabular-nums font-bold focus:ring-2 focus:ring-indigo-500 outline-none ${
-                                    metodoExtra === 'Efectivo en Caja'
+                                    metodoExtra === 'Efectivo en caja'
                                       ? 'bg-slate-100 dark:bg-slate-800/60 text-slate-400 border-slate-200 dark:border-slate-800 italic cursor-not-allowed'
                                       : 'bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white border-slate-200 dark:border-slate-700'
                                   }`}
@@ -1340,7 +1464,7 @@ export default function Ficha360Modal({
                                 value={metodo}
                                 onChange={(e) => {
                                   setMetodo(e.target.value);
-                                  if (e.target.value === 'Efectivo en Caja') {
+                                  if (e.target.value === 'Efectivo en caja') {
                                     setNroOperacion('-');
                                   } else if (nroOperacion === '-' || nroOperacion === 'N/A') {
                                     setNroOperacion('');
@@ -1348,10 +1472,7 @@ export default function Ficha360Modal({
                                 }}
                                 className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-900 dark:text-white focus:ring-2 focus:ring-emerald-500 outline-none"
                               >
-                                <option value="Yape / Plin">Yape / Plin</option>
-                                <option value="Transferencia BCP">Transferencia BCP</option>
-                                <option value="Tarjeta BBVA / Interbank">Tarjeta BBVA / Interbank</option>
-                                <option value="Efectivo en Caja">Efectivo en Caja</option>
+                                {METODOS_PAGO.map((metodoPago) => <option key={metodoPago} value={metodoPago}>{metodoPago}</option>)}
                               </select>
                             </div>
 
@@ -1378,12 +1499,12 @@ export default function Ficha360Modal({
                                 </label>
                                 <input 
                                   type="text"
-                                  disabled={metodo === 'Efectivo en Caja'}
-                                  value={metodo === 'Efectivo en Caja' ? 'No aplica (Efectivo)' : nroOperacion}
+                                  disabled={metodo === 'Efectivo en caja'}
+                                  value={metodo === 'Efectivo en caja' ? 'No aplica (efectivo)' : nroOperacion}
                                   onChange={(e) => setNroOperacion(e.target.value)}
-                                  placeholder="OP-123456"
+                                  placeholder="Número de operación"
                                   className={`w-full px-3.5 py-2.5 border rounded-xl text-xs tabular-nums font-bold focus:ring-2 focus:ring-emerald-500 outline-none ${
-                                    metodo === 'Efectivo en Caja'
+                                    metodo === 'Efectivo en caja'
                                       ? 'bg-slate-100 dark:bg-slate-800/60 text-slate-400 border-slate-200 dark:border-slate-800 italic cursor-not-allowed'
                                       : 'bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white border-slate-200 dark:border-slate-700'
                                   }`}
@@ -1411,7 +1532,7 @@ export default function Ficha360Modal({
                                   undefined,
                                   {
                                     nro_recibo: comprobante,
-                                    nro_operacion: metodo === 'Efectivo en Caja' ? '-' : (nroOperacion?.trim() || undefined)
+                                  nro_operacion: metodo === 'Efectivo en caja' ? '-' : (nroOperacion?.trim() || undefined)
                                   }
                                 );
                                 setMostrarFormPago(false);
@@ -1524,7 +1645,7 @@ export default function Ficha360Modal({
                                             onClick={() => onSetReciboImprimir({
                                               id: nroReciboCuota || creditoSeleccionado?.nro_recibo || 'Sin recibo',
                                               monto: pagadoNum,
-                                              metodo: creditoSeleccionado?.metodo || 'Yape / Plin',
+                                              metodo: creditoSeleccionado?.cuotas_recibos?.[idx]?.metodo || 'Sin registro',
                                               comprobante: nroReciboCuota || creditoSeleccionado?.nro_recibo || 'Sin recibo',
                                               nro_recibo: nroReciboCuota || creditoSeleccionado?.nro_recibo || 'Sin recibo',
                                               nro_operacion: nroOperacionCuota && nroOperacionCuota !== 'N/A' ? nroOperacionCuota : '-'
@@ -1629,7 +1750,7 @@ export default function Ficha360Modal({
                                           onClick={() => onSetReciboImprimir({
                                             id: nroReciboCargo,
                                             monto: cargo.monto,
-                                            metodo: cargo.metodo || 'Yape / Plin',
+                                            metodo: cargo.metodo || 'Sin registro',
                                             comprobante: nroReciboCargo,
                                             nro_recibo: nroReciboCargo,
                                             nro_operacion: nroOperacionCargo

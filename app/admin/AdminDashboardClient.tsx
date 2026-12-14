@@ -249,7 +249,7 @@ export default function AdminDashboard360({ initialTab }: { initialTab?: 'analit
         metodo: cargoExtraParam ? ((cargoExtraParam as any).metodo || `Cargo Extra: ${cargoExtraParam.concepto}`) : metodo,
         comprobante: nroReciboValido,
         nro_recibo: nroReciboValido,
-        nro_operacion: (datosExtraParam as any)?.nro_operacion?.trim() ? (datosExtraParam as any).nro_operacion.trim() : (metodo === 'Efectivo en Caja' ? '-' : null),
+        nro_operacion: (datosExtraParam as any)?.nro_operacion?.trim() ? (datosExtraParam as any).nro_operacion.trim() : (metodo === 'Efectivo en caja' ? '-' : null),
         pago_id: pagoIdParaValidar,
         descuento: Number(descuento)
       };
@@ -692,19 +692,7 @@ export default function AdminDashboard360({ initialTab }: { initialTab?: 'analit
                     nro_cuota: p.nro_cuota || p.concepto || `Cuota ${idx + 1} de ${e.cuotas_totales}`
                   }));
                 }
-                return [{
-                  id: `pago-demo-${e.id}`,
-                  fecha: '2026-09-20',
-                  monto: e.monto_cuota || 150,
-                  metodo: 'Yape / Plin',
-                  comprobante: 'OP-PENDIENTE',
-                  estado: e.deuda_total_pendiente > 0 ? 'PENDIENTE' : 'APROBADO',
-                  estudiante_nombre: `${e.nombres} ${e.apellidos}`,
-                  estudiante_dni: e.numero_documento,
-                  programa: e.diplomado_actual,
-                  mes_registro: e.mes_inscripcion,
-                  nro_cuota: `Cuota 1 de ${e.cuotas_totales}`
-                }];
+                return [];
               });
 
               return (
@@ -743,7 +731,7 @@ export default function AdminDashboard360({ initialTab }: { initialTab?: 'analit
                                   {pag.created_at ? new Date(pag.created_at).toLocaleString('es-PE', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: true }) : '-'}
                                 </td>
                                 <td className="py-4 px-4 tabular-nums font-bold text-slate-700 dark:text-slate-300">
-                                  {pag.comprobante || 'OP-984321'}
+                                  {pag.nro_operacion || '-'}
                                 </td>
                                 <td className="py-4 px-4 font-bold text-slate-800 dark:text-slate-200">
                                   {pag.estudiante_nombre}
@@ -752,7 +740,7 @@ export default function AdminDashboard360({ initialTab }: { initialTab?: 'analit
                                 <td className="py-4 px-4 text-slate-600 dark:text-slate-400 font-medium">{pag.programa}</td>
                                 <td className="py-4 px-4 text-indigo-700 dark:text-indigo-400 font-bold">{pag.nro_cuota}</td>
                                 <td className="py-4 px-4 font-black text-slate-900 dark:text-white">S/ {Number(pag.monto || 150).toFixed(2)}</td>
-                                <td className="py-4 px-4 text-slate-600 dark:text-slate-400">{pag.metodo || 'Yape'}</td>
+                                <td className="py-4 px-4 text-slate-600 dark:text-slate-400">{pag.metodo || 'Sin registro'}</td>
                                 <td className="py-4 px-4">
                                   <span className={`px-2.5 py-1 rounded-full text-[10px] font-bold ${
                                     esAprobado 

@@ -65,7 +65,7 @@ export default function ReciboModal({
           </div>
           <div className="grid grid-cols-[minmax(130px,42%)_minmax(0,1fr)] sm:grid-cols-[180px_minmax(0,1fr)] items-start gap-4 border-b border-slate-100 dark:border-slate-800 pb-2">
             <span className="text-slate-500 dark:text-slate-400 font-semibold">Método de pago:</span>
-            <strong className="text-right break-words text-slate-800 dark:text-slate-200">{reciboImprimir.metodo || reciboImprimir.medio || 'Yape / Plin'}</strong>
+            <strong className="text-right break-words text-slate-800 dark:text-slate-200">{reciboImprimir.metodo || reciboImprimir.medio || 'Sin registro'}</strong>
           </div>
           <div className="grid grid-cols-[minmax(130px,42%)_minmax(0,1fr)] sm:grid-cols-[180px_minmax(0,1fr)] items-start gap-4 border-b border-slate-100 dark:border-slate-800 pb-2">
             <span className="text-slate-500 dark:text-slate-400 font-semibold">N.º de operación:</span>

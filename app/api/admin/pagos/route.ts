@@ -3,6 +3,8 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { obtenerSiguienteCorrelativo, parsearNumeroCorrelativo, formatearNroRecibo } from "@/lib/utils/reciboCorrelativo";
 import { obtenerSiguientePagare } from "@/lib/utils/pagareCorrelativo";
 import { calcularFechasVencimientoPorDefecto, resolverFechaVencimiento } from "@/lib/utils/fechasCuotas";
+import { normalizarMetodoPago } from "@/lib/utils/metodosPago";
+import { buildUpdatedCuposCreditos, parseCuposCreditosFromProfile } from "@/lib/utils/profileParser";
 
 function parseCreditoRow(pag: any, auditLogs: any[]) {
   if (typeof pag.metodo === 'string' && pag.metodo.startsWith('CARGO_EXTRA|')) {
@@ -10,12 +12,14 @@ function parseCreditoRow(pag: any, auditLogs: any[]) {
     let concepto = rawContent;
     let nro_recibo: string | undefined = pag.nro_recibo || undefined;
     let nro_operacion: string | undefined = pag.nro_operacion || undefined;
+    let metodoCargo: string | null = null;
     if (rawContent.startsWith('{')) {
       try {
         const parsedCargo = JSON.parse(rawContent);
         concepto = parsedCargo.concepto || concepto;
         nro_recibo = parsedCargo.nro_recibo || nro_recibo;
         nro_operacion = parsedCargo.nro_operacion || nro_operacion;
+        metodoCargo = normalizarMetodoPago(parsedCargo.metodo_pago);
       } catch {}
     }
     return {
@@ -30,7 +34,7 @@ function parseCreditoRow(pag: any, auditLogs: any[]) {
       nro_operacion,
       comprobante: nro_recibo || pag.comprobante || undefined,
       monto: Number(pag.monto || 0),
-      metodo: 'Yape / Plin',
+      metodo: metodoCargo,
       estado: pag.estado || 'APROBADO',
       created_at: pag.created_at,
       cuotas: [],
@@ -52,9 +56,11 @@ function parseCreditoRow(pag: any, auditLogs: any[]) {
   let explicitDeuda: number | undefined = undefined;
   let parsedFromMetodo = false;
   let plan_cuotas: string[] | null = null;
-  let cuotas_recibos: Record<number, { nro_recibo?: string; nro_operacion?: string; fecha?: string }> = {};
+  let cuotas_recibos: Record<number, { nro_recibo?: string; nro_operacion?: string; fecha?: string; metodo?: string }> = {};
   let fechas_vencimiento: string[] | null = null;
   let nro_pagare: string | undefined = pag.nro_pagare || undefined;
+  let paquete: string | null = null;
+  let paquete_nombre: string | null = null;
   let nro_recibo: string | undefined = pag.nro_recibo || undefined;
   let nro_operacion: string | undefined = pag.nro_operacion || undefined;
   let comprobante: string | undefined = pag.comprobante || undefined;
@@ -65,6 +71,8 @@ function parseCreditoRow(pag: any, auditLogs: any[]) {
       const parsed = JSON.parse(jsonStr);
       num_credito = parsed.num_credito || num_credito;
       if (parsed.nro_pagare) nro_pagare = parsed.nro_pagare;
+      if (parsed.paquete) paquete = parsed.paquete;
+      if (parsed.paquete_nombre) paquete_nombre = parsed.paquete_nombre;
       if (parsed.cuotas_recibos && typeof parsed.cuotas_recibos === 'object') {
         cuotas_recibos = { ...parsed.cuotas_recibos };
       }
@@ -164,7 +172,9 @@ function parseCreditoRow(pag: any, auditLogs: any[]) {
     nro_operacion,
     comprobante,
     monto: montoTotal,
-    metodo: pag.metodo && !pag.metodo.startsWith('CREDITO_') ? pag.metodo : 'Por Pagar',
+    metodo: pag.metodo && !pag.metodo.startsWith('CREDITO_') ? normalizarMetodoPago(pag.metodo) : null,
+    paquete,
+    paquete_nombre,
     estado: total_deuda === 0 ? 'Completado' : (pag.estado || 'Pendiente'),
     created_at: pag.created_at,
     cuotas,
@@ -226,8 +236,8 @@ export async function POST(request: Request) {
 
     const dni = typeof body.numero_documento === "string" ? body.numero_documento.trim() : "";
     const montoPago = Number(body.monto) || 150.00;
-    const metodo = body.metodo || "Yape / Plin";
-    const comprobante = body.comprobante || `OP-${Math.floor(100000 + Math.random() * 900000)}`;
+    const metodo = normalizarMetodoPago(body.metodo);
+    const comprobante = body.comprobante || '';
     const nro_recibo = typeof body.nro_recibo === 'string' ? body.nro_recibo.trim() : (body.recibo || '');
     const nro_operacion = typeof body.nro_operacion === 'string' ? body.nro_operacion.trim() : (body.operacion || '');
     const pagoId = body.pago_id || null;
@@ -235,6 +245,10 @@ export async function POST(request: Request) {
     const cuotaIndex = body.cuota_index !== undefined ? Number(body.cuota_index) : null;
     const isCargoExtra = Boolean(body.is_cargo_extra || body.concepto);
     const conceptoCargo = body.concepto || "Examen Sustitutorio";
+
+    if (!metodo) {
+      return NextResponse.json({ error: 'Seleccione un método de pago válido.' }, { status: 400 });
+    }
 
     if (!dni || dni.length > 30) {
       return NextResponse.json({ error: "El campo numero_documento es obligatorio y debe ser válido." }, { status: 400 });
@@ -476,6 +490,7 @@ export async function POST(request: Request) {
         currentCuotasRecibos[cIdx] = {
           nro_recibo: reciboCuota,
           nro_operacion: nroOperacionFinal,
+          metodo,
           fecha: new Date().toISOString()
         };
       });
@@ -585,6 +600,115 @@ export async function PATCH(request: Request) {
   try {
     const body = await request.json();
     const admin = createAdminClient();
+
+    if (body.action === 'agregar_contrato') {
+      const { studentId, numero_documento, paquete_adquirido, cuotas_totales, monto_total, fecha_compra } = body;
+      if (!studentId && !numero_documento) {
+        return NextResponse.json({ error: 'Seleccione un estudiante.' }, { status: 400 });
+      }
+
+      const profileQuery = admin.from('profiles').select('id, numero_documento, nombres, apellidos, cupos_creditos, paquete_adquirido');
+      const { data: student, error: profileError } = studentId
+        ? await profileQuery.eq('id', studentId).maybeSingle()
+        : await profileQuery.eq('numero_documento', numero_documento).maybeSingle();
+      if (profileError || !student) return NextResponse.json({ error: 'No se encontró el estudiante.' }, { status: 404 });
+
+      const packageId = String(paquete_adquirido || '').trim().toUpperCase();
+      const { obtenerConfiguracionPaquetes } = await import('@/lib/services/paquetesService');
+      const packages = await obtenerConfiguracionPaquetes();
+      const packageConfig = packages[packageId];
+      if (!packageConfig) return NextResponse.json({ error: 'Seleccione un paquete válido del catálogo.' }, { status: 400 });
+
+      const total = Number(monto_total ?? packageConfig.precioCuotas);
+      const installmentCount = Number(cuotas_totales ?? packageConfig.cuotasSugeridas ?? 1);
+      if (!Number.isFinite(total) || total <= 0 || !Number.isInteger(installmentCount) || installmentCount < 1 || installmentCount > 6) {
+        return NextResponse.json({ error: 'El monto debe ser positivo y el plan debe tener entre 1 y 6 cuotas.' }, { status: 400 });
+      }
+
+      const fechaCompra = typeof fecha_compra === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(fecha_compra)
+        ? fecha_compra
+        : new Date().toISOString().slice(0, 10);
+      const montoCentimos = Math.round(total * 100);
+      const baseCentimos = Math.floor(montoCentimos / installmentCount);
+      const planCuotas = Array.from({ length: 6 }, (_, idx) => idx < installmentCount
+        ? ((idx === installmentCount - 1 ? montoCentimos - baseCentimos * (installmentCount - 1) : baseCentimos) / 100).toFixed(2)
+        : 'no corresponde');
+      const cuotasIniciales = Array.from({ length: 6 }, (_, idx) => idx < installmentCount ? '0' : 'no corresponde');
+      const fechas = calcularFechasVencimientoPorDefecto(fechaCompra, installmentCount);
+
+      const [{ data: pagosExistentes }, { data: auditorias }] = await Promise.all([
+        admin.from('pagos').select('id, numero_documento, num_credito, metodo, nro_pagare'),
+        admin.from('audit_logs').select('detalles')
+      ]);
+      const creditRows = (pagosExistentes || []).filter((row: any) => row.numero_documento === student.numero_documento && !(row.metodo || '').startsWith('CARGO_EXTRA|'));
+      const maxNumeroCredito = creditRows.reduce((max: number, row: any) => {
+        const parsed = parseCreditoRow(row, auditorias || []);
+        return Math.max(max, Number(parsed.num_credito) || 0);
+      }, 0);
+      const numCredito = maxNumeroCredito + 1;
+      const nroPagare = obtenerSiguientePagare(pagosExistentes || [], auditorias || []);
+      const creditoMetadata = `CREDITO_${numCredito}|${JSON.stringify({
+        num_credito: numCredito,
+        nro_pagare: nroPagare,
+        paquete: packageId,
+        paquete_nombre: packageConfig.nombre,
+        fecha_compra: fechaCompra,
+        cuotas: cuotasIniciales,
+        plan_cuotas: planCuotas,
+        cuotas_recibos: {},
+        fechas_vencimiento: fechas,
+        total_pagado: 0,
+        total_deuda: total,
+        creditos_snapshot: {
+          diplomados: Number(packageConfig.creditosDiplomados || 0),
+          cursos: Number(packageConfig.creditosCursos || 0)
+        }
+      })}`;
+
+      const { data: newCredit, error: creditError } = await admin.from('pagos').insert({
+        profile_id: student.id,
+        numero_documento: student.numero_documento,
+        monto: total,
+        metodo: creditoMetadata,
+        nro_pagare: nroPagare,
+        estado: 'Pendiente'
+      }).select().single();
+      if (creditError || !newCredit) {
+        return NextResponse.json({ error: `No se pudo crear el contrato: ${creditError?.message || 'error desconocido'}` }, { status: 500 });
+      }
+
+      const creditosActuales = parseCuposCreditosFromProfile(student);
+      const cuposActualizados = buildUpdatedCuposCreditos(student, {
+        diplomadosAdicionales: creditosActuales.diplomados.adicionales + Number(packageConfig.creditosDiplomados || 0),
+        cursosAdicionales: creditosActuales.cursos.adicionales + Number(packageConfig.creditosCursos || 0)
+      });
+      const { error: cuposError } = await admin.from('profiles').update({ cupos_creditos: cuposActualizados }).eq('id', student.id);
+      if (cuposError) {
+        await admin.from('pagos').delete().eq('id', newCredit.id);
+        return NextResponse.json({ error: `No se pudieron actualizar los créditos; el contrato no se guardó: ${cuposError.message}` }, { status: 500 });
+      }
+
+      try {
+        await admin.from('audit_logs').insert({
+          usuario_email: 'admin@edumin.pe',
+          accion: 'AGREGAR_CONTRATO_PAQUETE',
+          detalles: {
+            pago_id: newCredit.id,
+            profile_id: student.id,
+            numero_documento: student.numero_documento,
+            num_credito: numCredito,
+            paquete: packageId,
+            monto: total,
+            cuotas_totales: installmentCount,
+            fecha_compra: fechaCompra
+          }
+        });
+      } catch (error) {
+        console.error('Error registrando auditoría del nuevo contrato:', error);
+      }
+
+      return NextResponse.json({ success: true, contrato: newCredit, num_credito: numCredito, mensaje: `Contrato #${numCredito} creado. Se agregaron sus créditos; registre el pago cuando corresponda.` });
+    }
 
     // ACCIÓN 1: ANULAR CUOTA / PAGO DE CRÉDITO O CARGO EXTRA
     if (body.action === "anular") {
