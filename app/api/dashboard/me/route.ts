@@ -724,6 +724,7 @@ export async function GET(req: Request) {
       const curFinalContratados = Math.max(totalCurContratados, cupos.cursos.asignados);
       eduminCredits = {
         ...eduminCredits,
+        diplomadosRenovables: Boolean(latestPkgCfg?.diplomadosRenovables || effectivePkgCfg?.diplomadosRenovables || effectivePkgKey === 'ILIMITADO'),
         diplomados: {
           contratados: dipFinalContratados,
           liberados: totalDipLiberados,

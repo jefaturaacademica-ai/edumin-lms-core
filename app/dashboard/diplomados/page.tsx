@@ -43,6 +43,9 @@ export default function DiplomadosPage() {
   const [loading, setLoading] = useState(true);
   const [creditosDipDisponibles, setCreditosDipDisponibles] = useState<number>(0);
   const [diplomadosHabilitados, setDiplomadosHabilitados] = useState<number>(999);
+  const [esRenovableDiplomados, setEsRenovableDiplomados] = useState<boolean>(false);
+  const [esContadoDiplomados, setEsContadoDiplomados] = useState<boolean>(false);
+  const [cuotasPagadasDiplomados, setCuotasPagadasDiplomados] = useState<number>(1);
   const { esOscuro } = useTheme();
 
   // Diplomados reales obtenidos dinámicamente desde Supabase
@@ -137,6 +140,15 @@ export default function DiplomadosPage() {
         }
         if (data.eduminCredits?.diplomados?.habilitados !== undefined) {
           setDiplomadosHabilitados(data.eduminCredits.diplomados.habilitados);
+        }
+        if (data.eduminCredits?.diplomadosRenovables !== undefined) {
+          setEsRenovableDiplomados(Boolean(data.eduminCredits.diplomadosRenovables));
+        }
+        if (data.eduminCredits?.esContado !== undefined) {
+          setEsContadoDiplomados(Boolean(data.eduminCredits.esContado));
+        }
+        if (data.eduminCredits?.cuotasPagadas !== undefined) {
+          setCuotasPagadasDiplomados(Number(data.eduminCredits.cuotasPagadas));
         }
 
         if (prof) {
@@ -493,8 +505,13 @@ export default function DiplomadosPage() {
               <div className="space-y-6 animate-fadeIn">
                                 {diplomadosMatriculadosMostrar.map((diplomado, dIdx) => {
                   const indexEnrolado = diplomadosActivosFinales.findIndex(dip => dip.id === diplomado.id);
-                  const estaBloqueadoPorCuota = (indexEnrolado !== -1 ? indexEnrolado : dIdx) >= diplomadosHabilitados;
                   const esCompletado = esDiplomadoCompletadoHelper(diplomado);
+                  const enProgresoOrden = diplomadosActivosFinales
+                    .filter((dip) => !esDiplomadoCompletadoHelper(dip))
+                    .findIndex((dip) => dip.id === diplomado.id);
+                  const estaBloqueadoPorCuota = (indexEnrolado !== -1 ? indexEnrolado : dIdx) >= diplomadosHabilitados;
+                  const estaEnEspera = !estaBloqueadoPorCuota && (esIlimitado || esRenovableDiplomados) && !esCompletado && enProgresoOrden >= 2;
+                  const estaBloqueadoAcceso = estaBloqueadoPorCuota || estaEnEspera;
                   const estaAbierto = diplomadosAbiertos[diplomado.id] !== false;
 
                   // Conteo exacto de módulos completados (requiere 100% de clases y examen aprobado si aplica)
@@ -539,6 +556,10 @@ export default function DiplomadosPage() {
                           {estaBloqueadoPorCuota ? (
                             <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-purple-600 text-white shadow-sm border border-purple-400/30">
                               <Lock className="size-3.5" /> Bloqueado por cuota
+                            </span>
+                          ) : estaEnEspera ? (
+                            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-600 text-white shadow-sm border border-amber-400/30">
+                              <Clock className="size-3.5" /> En espera
                             </span>
                           ) : (
                             <div className="flex flex-col gap-1.5 min-w-[150px] sm:min-w-[180px]">
@@ -611,6 +632,18 @@ export default function DiplomadosPage() {
                                   botonTexto: 'Pagar cuota',
                                   enlaceHref: whatsappCuotaUrl
                                 }
+                              : estaEnEspera
+                              ? {
+                                  label: 'En espera',
+                                  Icono: Clock,
+                                  badgeBg: 'bg-amber-600 border-amber-400/30 text-white',
+                                  duracionIconColor: 'text-amber-400',
+                                  porcentajeColor: esOscuro ? 'text-amber-400' : 'text-amber-600',
+                                  barraBg: 'bg-amber-600',
+                                  botonBg: 'bg-amber-600 hover:bg-amber-700 shadow-amber-600/20 text-white font-bold cursor-pointer',
+                                  botonTexto: 'En espera',
+                                  enlaceHref: '#'
+                                }
                               : esModuloDesaprobado100
                               ? {
                                   label: 'Examen desaprobado',
@@ -673,7 +706,7 @@ export default function DiplomadosPage() {
 
                             const IconoEstadoMod = infoEstadoModulo.Icono;
                             const cardBloqueoKey = `${diplomado.id}-${modulo.id}`;
-                            const mostrarMensajeBloqueo = estaBloqueadoPorCuota && tarjetaBloqueoVisibleId === cardBloqueoKey;
+                            const mostrarMensajeBloqueo = estaBloqueadoAcceso && tarjetaBloqueoVisibleId === cardBloqueoKey;
 
                             const contenidoTarjetaModulo = (
                               <>
@@ -683,7 +716,7 @@ export default function DiplomadosPage() {
                                     src={diplomado.imagen} 
                                     alt={modulo.titulo}
                                     className={`object-cover w-full h-full transition-transform duration-300 ${
-                                      estaBloqueadoPorCuota ? 'opacity-65' : 'opacity-90 group-hover:scale-105'
+                                      estaBloqueadoAcceso ? 'opacity-65' : 'opacity-90 group-hover:scale-105'
                                     }`}
                                   />
                                   <div className="absolute top-3 inset-x-3 flex flex-wrap items-center justify-between gap-1.5 pointer-events-none z-10">
@@ -697,6 +730,7 @@ export default function DiplomadosPage() {
 
                                   <TarjetaBloqueoOverlay
                                     visible={mostrarMensajeBloqueo}
+                                    mensaje={estaEnEspera ? 'Culmina tus diplomados pendientes para iniciar este.' : undefined}
                                     onAutoHide={() =>
                                       setTarjetaBloqueoVisibleId((prev) =>
                                         prev === cardBloqueoKey ? null : prev
@@ -747,6 +781,14 @@ export default function DiplomadosPage() {
                                       <span>{infoEstadoModulo.botonTexto}</span>
                                       <ArrowRight className="w-3.5 h-3.5 ml-1.5 transition-transform hover:translate-x-0.5" />
                                     </a>
+                                  ) : estaEnEspera ? (
+                                    <button
+                                      type="button"
+                                      className={`w-full sm:w-auto text-xs font-bold px-5 py-2.5 rounded-xl transition-all inline-flex items-center justify-center shadow-sm ${infoEstadoModulo.botonBg}`}
+                                    >
+                                      <span>{infoEstadoModulo.botonTexto}</span>
+                                      <Clock className="w-3.5 h-3.5 ml-1.5" />
+                                    </button>
                                   ) : esModuloDesaprobado100 ? (
                                     <a
                                       href={whatsappSustitutorioUrl}
@@ -768,7 +810,7 @@ export default function DiplomadosPage() {
                               </>
                             );
 
-                            if (estaBloqueadoPorCuota) {
+                            if (estaBloqueadoAcceso) {
                               return (
                                 <div
                                   key={modulo.id}
