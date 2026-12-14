@@ -571,6 +571,7 @@ export async function POST(request: Request) {
         ? Math.round(Number(nota))
         : null;
       const estadoHabilitado = habilitado !== false;
+      let tipoDocumentoEmitido = normalizarTipoDocumento(body.tipo_documento || (String(dni || '').length === 8 && /^\d+$/.test(String(dni)) ? 'DNI' : 'OTRO'));
 
       // 1. Guardar en tabla certificaciones
       let certId = `cert-man-${Date.now()}`;
@@ -614,7 +615,7 @@ export async function POST(request: Request) {
           .limit(1)
           .maybeSingle();
 
-        const docTipoManual = normalizarTipoDocumento(body.tipo_documento || profDoc?.tipo_documento || (dni.length === 8 && /^\d+$/.test(dni) ? 'DNI' : 'OTRO'));
+        tipoDocumentoEmitido = normalizarTipoDocumento(body.tipo_documento || profDoc?.tipo_documento || tipoDocumentoEmitido);
 
         let modulosEnFinal = Array.isArray(snapshotFinal.modulos_en) ? snapshotFinal.modulos_en : undefined;
         if (String(tipo || '').toUpperCase() === 'MIAMI' && (!modulosEnFinal || modulosEnFinal.length === 0)) {
@@ -635,7 +636,7 @@ export async function POST(request: Request) {
             codigo_verificacion: codigoGenerado,
             estudiante_nombre: capitalizarPalabras(estudiante || ''),
             numero_documento: profDoc?.numero_documento || dni,
-            tipo_documento: docTipoManual,
+            tipo_documento: tipoDocumentoEmitido,
             tipo: tipo || 'DIPLOMA',
             programa_titulo: programa,
             modulo_titulo: modulo || (modulosEnFinal?.[0] ?? null),
@@ -750,6 +751,7 @@ export async function POST(request: Request) {
           id: certId,
           codigo: codigoGenerado,
           tipo,
+          tipo_documento: tipoDocumentoEmitido,
           estudiante,
           dni,
           email: `${dni}@edumin.pe`,
