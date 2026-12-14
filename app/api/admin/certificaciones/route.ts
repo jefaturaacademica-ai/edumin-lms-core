@@ -3,6 +3,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { parseDiplomadosFromProfile, parseCursosFromProfile } from '@/lib/utils/profileParser';
 import { generarCodigoUnicoCertificado, formatearNombreCertificado, normalizarCodigoCertificado, capitalizarPalabras, formatearHorasModulo, calcularFechasCip } from '@/lib/utils/certificateUtils';
 import { obtenerModelosCertificados } from '@/lib/utils/modelosCertificados';
+import { normalizarTipoDocumento } from '@/lib/utils/documento';
 
 async function obtenerModulosEnDiplomado(admin: any, programaTitulo?: string | null): Promise<string[]> {
   if (!programaTitulo) return [];
@@ -132,9 +133,18 @@ export async function GET(request?: Request) {
         .select('*')
         .eq('numero_documento', dniParam)
         .order('created_at', { ascending: false });
+      const { data: profileDni } = await admin
+        .from('profiles')
+        .select('tipo_documento')
+        .eq('numero_documento', dniParam)
+        .limit(1)
+        .maybeSingle();
 
       return NextResponse.json({
-        certificaciones: Array.isArray(certsDni) ? certsDni : []
+        certificaciones: Array.isArray(certsDni) ? certsDni.map((cert: any) => ({
+          ...cert,
+          tipo_documento: normalizarTipoDocumento(profileDni?.tipo_documento || cert.tipo_documento)
+        })) : []
       });
     }
 
@@ -232,7 +242,7 @@ export async function GET(request?: Request) {
             estudiante: c.estudiante_nombre,
             dni: c.numero_documento,
             numero_documento: c.numero_documento,
-            tipo_documento: c.tipo_documento || 'DNI',
+            tipo_documento: normalizarTipoDocumento(profilePorDni.get(String(c.numero_documento || '').trim())?.tipo_documento || c.tipo_documento),
             email: `${c.numero_documento}@edumin.pe`,
             programa: c.programa_titulo,
             modulo: c.modulo_titulo,
@@ -604,7 +614,7 @@ export async function POST(request: Request) {
           .limit(1)
           .maybeSingle();
 
-        const docTipoManual = profDoc?.tipo_documento || (dni.length === 8 && /^\d+$/.test(dni) ? 'DNI' : 'OTRO');
+        const docTipoManual = normalizarTipoDocumento(body.tipo_documento || profDoc?.tipo_documento || (dni.length === 8 && /^\d+$/.test(dni) ? 'DNI' : 'OTRO'));
 
         let modulosEnFinal = Array.isArray(snapshotFinal.modulos_en) ? snapshotFinal.modulos_en : undefined;
         if (String(tipo || '').toUpperCase() === 'MIAMI' && (!modulosEnFinal || modulosEnFinal.length === 0)) {

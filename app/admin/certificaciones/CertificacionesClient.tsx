@@ -33,6 +33,20 @@ import AvanzaCertificateRenderer, {
 import { descargarCertificadoA4Pdf, optimizarImagenFondo } from '@/lib/utils/certificatePdf';
 import { formatearHorasModulo, calcularFechasCip } from '@/lib/utils/certificateUtils';
 
+function normalizarHorasAcademicas(valor: unknown): string {
+  const texto = String(valor ?? '').trim();
+  if (!texto) return '';
+  return /horas?|hrs?/i.test(texto) ? texto : `${texto} horas académicas`;
+}
+
+function formatearHorasDiploma(diploma: any): string {
+  const rawHoras = diploma?.horas ?? diploma?.duracion ?? 325;
+  const horas = normalizarHorasAcademicas(rawHoras);
+  const raw = String(rawHoras);
+  if (/cr[eé]ditos?/i.test(raw)) return horas;
+  return `${horas} y ${Number(diploma?.creditos || 13)} créditos académicos`;
+}
+
 export interface ModeloCertificado {
   id: string;
   nombre: string;
@@ -591,9 +605,7 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
     const nombreDip = dip?.titulo || dip?.nombre || programa;
     setProgramaManual(nombreDip);
     setModuloManual('');
-    const h = dip?.horas || dip?.duracion || '325 horas académicas';
-    const c = dip?.creditos ? ` y ${dip.creditos} créditos académicos` : (String(h).toLowerCase().includes('crédito') ? '' : ' y 13 créditos académicos');
-    setHorasManual(`${h}${c}`);
+    setHorasManual(formatearHorasDiploma(dip));
     const modelo = modelosCertificados.find((m) => m.tipo === 'DIPLOMA' && m.esPredeterminado) || modelosCertificados.find((m) => m.tipo === 'DIPLOMA');
     setModeloManualId(modelo?.id || 'mod-avanza-dip');
     setMostrarModalHabilitarManual(true);
@@ -682,7 +694,7 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
       const prog = catalogoDiplomados[0]?.titulo || 'DIPLOMADO';
       setProgramaManual(prog);
       setModuloManual('');
-      setHorasManual('325 horas académicas y 13 créditos académicos');
+      setHorasManual(formatearHorasDiploma(catalogoDiplomados[0]));
       const mod = modelosCertificados.find(m => m.tipo === nuevoTipo && m.esPredeterminado) || modelosCertificados.find(m => m.tipo === nuevoTipo) || modelosCertificados[0];
       if (mod) setModeloManualId(mod.id);
     } else if (nuevoTipo === 'MODULAR') {
@@ -4465,11 +4477,9 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                           if (tipoManual === 'MODULAR') {
                             const modNombre = dip?.modulos?.[0]?.nombre || dip?.modulos?.[0]?.titulo || 'Módulo 01: Marco Legal y Fundamentos';
                             setModuloManual(modNombre);
-                            setHorasManual(dip?.modulos?.[0]?.horas || formatearHorasModulo(0, dip?.modulos?.length || 3, dip?.horas || 325));
+                            setHorasManual(normalizarHorasAcademicas(dip?.modulos?.[0]?.horas || formatearHorasModulo(0, dip?.modulos?.length || 3, dip?.horas || 325)));
                           } else {
-                            const h = dip?.horas || dip?.duracion || '325 horas académicas';
-                            const c = dip?.creditos ? ` y ${dip.creditos} créditos académicos` : (h.includes('crédito') ? '' : ' y 13 créditos académicos');
-                            setHorasManual(`${h}${c}`);
+                            setHorasManual(formatearHorasDiploma(dip));
                           }
                         }}
                         className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl font-medium text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-600 cursor-pointer truncate"
@@ -4487,7 +4497,7 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                           const p = e.target.value;
                           setProgramaManual(p);
                           const cur = catalogoCursos.find(c => (c.titulo || c.nombre) === p);
-                          const h = cur?.horas || cur?.duracion || '40 horas';
+                          const h = normalizarHorasAcademicas(cur?.horas || cur?.duracion || 40);
                           const c = cur?.creditos ? ` y ${cur.creditos} créditos académicos` : '';
                           setHorasManual(`${h}${c}`);
                         }}
@@ -4506,7 +4516,7 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                           const p = e.target.value;
                           setProgramaManual(p);
                           const tal = catalogoTalleres.find(t => (t.titulo || t.nombre) === p);
-                          const h = tal?.horas || tal?.duracion || '20 horas';
+                          const h = normalizarHorasAcademicas(tal?.horas || tal?.duracion || 20);
                           const c = tal?.creditos ? ` y ${tal.creditos} créditos académicos` : '';
                           setHorasManual(`${h}${c}`);
                         }}
@@ -4548,7 +4558,7 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                               setModuloManual(val);
                               const idxSel = dipSel.modulos.findIndex((m: any, idx: number) => (m.nombre || m.titulo || `MÓDULO ${(idx + 1).toString().padStart(2, '0')}`) === val);
                               const modObj = idxSel >= 0 ? dipSel.modulos[idxSel] : null;
-                              setHorasManual(modObj?.horas || formatearHorasModulo(idxSel >= 0 ? idxSel : 0, dipSel.modulos.length, dipSel?.horas || 325));
+                              setHorasManual(normalizarHorasAcademicas(modObj?.horas || formatearHorasModulo(idxSel >= 0 ? idxSel : 0, dipSel.modulos.length, dipSel?.horas || 325)));
                             }}
                             className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl font-medium text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-600 cursor-pointer"
                           >
