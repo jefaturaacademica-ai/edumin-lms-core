@@ -127,7 +127,7 @@ export default function PagosEstudiantePage() {
           fecha_pago: pago.created_at ? formatearFechaVisual(pago.created_at) : formatearFechaVisual(new Date().toISOString()),
           comprobante: pago.nro_recibo || pago.comprobante || '-',
           nro_operacion: pago.nro_operacion && pago.nro_operacion !== 'N/A' ? pago.nro_operacion : '-',
-          medio: pago.metodo && !pago.metodo.startsWith('CREDITO_') ? pago.metodo : 'Sin registro',
+          medio: pago.metodo && !pago.metodo.startsWith('PAGARE_') && !pago.metodo.startsWith('CREDITO_') ? pago.metodo : 'Sin registro',
           estado: pago.estado || 'Pagado',
           esPagada: true
         };
@@ -167,7 +167,7 @@ export default function PagosEstudiantePage() {
         const reciboCuota = pago.cuotas_recibos?.[cIdx]?.nro_recibo || (esPagada ? (cIdx === 0 ? pago.nro_recibo : null) : null);
         const operacionCuota = pago.cuotas_recibos?.[cIdx]?.nro_operacion || (esPagada ? (pago.nro_operacion || null) : null);
         const fechaPagoRaw = pago.cuotas_recibos?.[cIdx]?.fecha || (esPagada ? (pago.created_at || profile?.created_at) : null);
-        const medioPagoCuota = pago.cuotas_recibos?.[cIdx]?.metodo || (pago.metodo && !pago.metodo.startsWith('CREDITO_') ? pago.metodo : 'Sin registro');
+        const medioPagoCuota = pago.cuotas_recibos?.[cIdx]?.metodo || (pago.metodo && !pago.metodo.startsWith('PAGARE_') && !pago.metodo.startsWith('CREDITO_') ? pago.metodo : 'Sin registro');
 
         const cuotaItem = {
           id: `${pago.id}-c${numCuota}`,
@@ -246,7 +246,7 @@ export default function PagosEstudiantePage() {
                 : 'bg-slate-50 dark:bg-slate-800/70 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800'
             }`}
           >
-            <span>Crédito #{cred.num_credito}</span>
+            <span>Pagaré #{cred.num_credito}</span>
             <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold ${
               isSelected
                 ? 'bg-white text-indigo-700'

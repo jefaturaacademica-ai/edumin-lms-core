@@ -146,7 +146,7 @@ export async function POST(request: Request) {
         profile_id: existente.id,
         numero_documento: numDoc,
         monto: totalContrato,
-        metodo: `CREDITO_${numCredito}|${JSON.stringify({
+        metodo: `PAGARE_${numCredito}|${JSON.stringify({
           num_credito: numCredito,
           cuotas: cuotasArray,
           total_pagado: pagoInicial,
@@ -230,7 +230,7 @@ export async function POST(request: Request) {
     if (profileError) throw profileError;
 
     // 4. Crear contrato inicial de crédito en tabla pagos
-    const metodoJson = `CREDITO_1|${JSON.stringify({
+    const metodoJson = `PAGARE_1|${JSON.stringify({
       num_credito: 1,
       cuotas: cuotasArray,
       total_pagado: pagoInicial,

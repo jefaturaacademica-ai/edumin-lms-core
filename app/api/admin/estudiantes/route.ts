@@ -100,7 +100,7 @@ function parseCreditoRow(pag: any, auditLogs: any[]) {
   let cuotas_recibos: Record<number, { nro_recibo?: string; nro_operacion?: string; fecha?: string; metodo?: string }> = {};
   let fechas_vencimiento: string[] | null = null;
 
-  if (typeof pag.metodo === 'string' && pag.metodo.startsWith('CREDITO_')) {
+  if (typeof pag.metodo === 'string' && (pag.metodo.startsWith('PAGARE_') || pag.metodo.startsWith('CREDITO_'))) {
     try {
       const jsonStr = pag.metodo.substring(pag.metodo.indexOf('|') + 1).trim();
       const parsed = JSON.parse(jsonStr);
@@ -212,7 +212,7 @@ function parseCreditoRow(pag: any, auditLogs: any[]) {
     nro_operacion,
     comprobante,
     monto: montoTotal,
-    metodo: pag.metodo && !pag.metodo.startsWith('CREDITO_') ? normalizarMetodoPago(pag.metodo) : null,
+    metodo: pag.metodo && !pag.metodo.startsWith('PAGARE_') && !pag.metodo.startsWith('CREDITO_') ? normalizarMetodoPago(pag.metodo) : null,
     estado: total_deuda === 0 ? 'Completado' : (pag.estado || 'Pendiente'),
     created_at: pag.created_at,
     cuotas,
@@ -1645,7 +1645,7 @@ export async function POST(request: Request) {
       }
     };
 
-    const initialMetodo = `CREDITO_1|${JSON.stringify({
+    const initialMetodo = `PAGARE_1|${JSON.stringify({
       num_credito: 1,
       nro_pagare: initialPagare,
       paquete: paqueteFinal,

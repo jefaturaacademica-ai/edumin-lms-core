@@ -16,7 +16,7 @@ function creditoAsociadoPagado(pagos: any[], programaTitulo?: string | null): bo
   if (!targetNorm || !Array.isArray(pagos) || pagos.length === 0) return null;
 
   for (const pag of pagos) {
-    if (!pag || typeof pag.metodo !== 'string' || !pag.metodo.startsWith('CREDITO_')) continue;
+    if (!pag || typeof pag.metodo !== 'string' || (!pag.metodo.startsWith('PAGARE_') && !pag.metodo.startsWith('CREDITO_'))) continue;
     try {
       const parsed = JSON.parse(pag.metodo.substring(pag.metodo.indexOf('|') + 1).trim());
       const progNorm = normPrograma(parsed?.programa);

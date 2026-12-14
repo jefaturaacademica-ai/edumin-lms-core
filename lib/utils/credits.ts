@@ -333,7 +333,7 @@ export function derivePaymentStateForCredits(params: {
       let rowPagado = row.total_pagado !== undefined ? Number(row.total_pagado) : 0;
       let explicitDeuda: number | undefined = row.total_deuda !== undefined ? Number(row.total_deuda) : undefined;
 
-      if (typeof row.metodo === 'string' && row.metodo.startsWith('CREDITO_')) {
+      if (typeof row.metodo === 'string' && (row.metodo.startsWith('PAGARE_') || row.metodo.startsWith('CREDITO_'))) {
         tieneCronograma = true;
         try {
           const jsonStr = row.metodo.substring(row.metodo.indexOf('|') + 1).trim();

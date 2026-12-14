@@ -126,7 +126,7 @@ export function evaluarVigenciaAccesoEstudiante(
     let paqueteFila: string | null = pag.paquete || pag.paquete_adquirido || pag.concepto || null;
     let duracionFila = 0;
 
-    if (typeof pag.metodo === 'string' && pag.metodo.startsWith('CREDITO_')) {
+    if (typeof pag.metodo === 'string' && (pag.metodo.startsWith('PAGARE_') || pag.metodo.startsWith('CREDITO_'))) {
       try {
         const parsed = JSON.parse(pag.metodo.substring(pag.metodo.indexOf('|') + 1).trim());
         paqueteFila = parsed.paquete || parsed.paquete_adquirido || parsed.concepto || paqueteFila;

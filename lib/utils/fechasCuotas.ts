@@ -177,7 +177,7 @@ export function evaluarEstadoDeuda(profile?: any, pagos: any[] = []): Evaluacion
     let pagadoFila = pago.total_pagado !== undefined ? Number(pago.total_pagado) : 0;
     let deudaFila = pago.total_deuda !== undefined ? Number(pago.total_deuda) : undefined;
 
-    if (typeof pago.metodo === 'string' && pago.metodo.startsWith('CREDITO_')) {
+    if (typeof pago.metodo === 'string' && (pago.metodo.startsWith('PAGARE_') || pago.metodo.startsWith('CREDITO_'))) {
       try {
         const jsonStr = pago.metodo.substring(pago.metodo.indexOf('|') + 1).trim();
         const parsed = JSON.parse(jsonStr);

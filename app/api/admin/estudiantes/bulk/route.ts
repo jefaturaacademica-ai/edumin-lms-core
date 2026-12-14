@@ -273,7 +273,7 @@ export async function POST(request: Request) {
 
         const fechasVencimientoIniciales = calcularFechasVencimientoPorDefecto(new Date(), numCuotasTotales);
 
-        const initialMetodo = `CREDITO_1|${JSON.stringify({
+        const initialMetodo = `PAGARE_1|${JSON.stringify({
           num_credito: 1,
           cuotas: cuotasArray,
           cuotas_recibos: {

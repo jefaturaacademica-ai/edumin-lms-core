@@ -1078,7 +1078,7 @@ export default function Ficha360Modal({
                   <CreditCard className="size-12 mx-auto text-slate-300 dark:text-slate-600 mb-3" />
                   <h3 className="text-base font-bold text-slate-800 dark:text-slate-200">Sin plan de pagos registrado</h3>
                   <p className="text-sm text-slate-500 dark:text-slate-400 mt-1 max-w-md mx-auto">
-                    Este estudiante no cuenta con un contrato de crédito o registro formal de pagos en el sistema.
+                    Este estudiante no cuenta con un pagaré o registro formal de pagos en el sistema.
                   </p>
                 </div>
               ) : (
@@ -1086,7 +1086,7 @@ export default function Ficha360Modal({
               {/* Selector de Créditos / Contratos del Alumno (si posee más de 1) */}
               {creditosAlumno.length > 1 && (
                 <div className="bg-indigo-50/70 dark:bg-indigo-950/40 p-3 rounded-2xl border border-indigo-100 dark:border-indigo-900 flex items-center gap-2">
-                  <span className="text-xs font-bold text-indigo-900 dark:text-indigo-300 uppercase">Créditos del alumno:</span>
+                  <span className="text-xs font-bold text-indigo-900 dark:text-indigo-300 uppercase">Pagarés del alumno:</span>
                   <div className="flex gap-2">
                     {creditosAlumno.map((cred: any, cIdx: number) => (
                       <button
@@ -1099,7 +1099,7 @@ export default function Ficha360Modal({
                             : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700'
                         }`}
                       >
-                        <CreditCard className="size-3.5" /> Crédito #{cIdx + 1} (S/ {cred.monto})
+                        <CreditCard className="size-3.5" /> Pagaré #{cIdx + 1} (S/ {cred.monto})
                       </button>
                     ))}
                   </div>
@@ -1110,7 +1110,7 @@ export default function Ficha360Modal({
               {creditoSeleccionado && (
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                   <div className="bg-slate-50 dark:bg-slate-800/40 p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800">
-                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Monto crédito #{selectedCreditoIdx + 1}</span>
+                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Monto pagaré #{selectedCreditoIdx + 1}</span>
                     <p className="text-lg font-black tabular-nums text-slate-900 dark:text-white mt-0.5">S/ {Number(creditoSeleccionado.monto || 0).toFixed(2)}</p>
                   </div>
                   <div className="bg-slate-50 dark:bg-slate-800/40 p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800">
@@ -1122,7 +1122,7 @@ export default function Ficha360Modal({
                     <p className="text-lg font-black tabular-nums text-red-600 dark:text-red-400 mt-0.5">S/ {Number(creditoSeleccionado.total_deuda || 0).toFixed(2)}</p>
                   </div>
                   <div className="bg-slate-50 dark:bg-slate-800/40 p-3.5 rounded-2xl border border-slate-200 dark:border-slate-800">
-                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Estado crédito</span>
+                    <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">Estado pagaré</span>
                     <p className={`text-sm font-black mt-1 ${creditoSeleccionado.total_deuda === 0 ? 'text-emerald-600 dark:text-emerald-400' : 'text-amber-600 dark:text-amber-400'}`}>
                       {creditoSeleccionado.total_deuda === 0 ? 'Cancelado' : 'Pendiente'}
                     </p>
@@ -1183,7 +1183,7 @@ export default function Ficha360Modal({
                           <p className="text-[11px] text-slate-500 dark:text-slate-400">
                             {nextPendingCuota 
                               ? `Siguiente por cobrar: Cuota ${(nextPendingCuota.idx + 1).toString().padStart(2, '0')} (S/ ${(pendingCuotasList.length === 1 && totalDeudaCredito > 0 ? totalDeudaCredito : nextPendingCuota.pendiente).toFixed(2)})`
-                              : (totalDeudaCredito === 0 ? '¡Crédito cancelado al 100%!' : 'No hay cuotas pendientes.')
+                              : (totalDeudaCredito === 0 ? '¡Pagaré cancelado al 100%!' : 'No hay cuotas pendientes.')
                             }
                           </p>
                         </div>

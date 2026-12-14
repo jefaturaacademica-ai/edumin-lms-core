@@ -65,7 +65,7 @@ function parseCreditoRow(pag: any, auditLogs: any[]) {
   let nro_operacion: string | undefined = pag.nro_operacion || undefined;
   let comprobante: string | undefined = pag.comprobante || undefined;
 
-  if (typeof pag.metodo === 'string' && pag.metodo.startsWith('CREDITO_')) {
+  if (typeof pag.metodo === 'string' && (pag.metodo.startsWith('PAGARE_') || pag.metodo.startsWith('CREDITO_'))) {
     try {
       const jsonStr = pag.metodo.substring(pag.metodo.indexOf('|') + 1).trim();
       const parsed = JSON.parse(jsonStr);
@@ -177,7 +177,7 @@ function parseCreditoRow(pag: any, auditLogs: any[]) {
     nro_operacion,
     comprobante,
     monto: montoTotal,
-    metodo: pag.metodo && !pag.metodo.startsWith('CREDITO_') ? normalizarMetodoPago(pag.metodo) : null,
+    metodo: pag.metodo && !pag.metodo.startsWith('PAGARE_') && !pag.metodo.startsWith('CREDITO_') ? normalizarMetodoPago(pag.metodo) : null,
     paquete,
     paquete_nombre,
     estado: total_deuda === 0 ? 'Completado' : (pag.estado || 'Pendiente'),
@@ -405,7 +405,7 @@ export async function POST(request: Request) {
     if (!parsedCredito || parsedCredito.is_cargo_extra) {
       const { data: allPagosForPagare } = await admin.from("pagos").select("nro_pagare, metodo");
       const nuevoPagare = obtenerSiguientePagare(allPagosForPagare || [], auditLogs || []);
-      const metadataMetodo = `CREDITO_1|${JSON.stringify({
+      const metadataMetodo = `PAGARE_1|${JSON.stringify({
         num_credito: 1,
         nro_pagare: nuevoPagare,
         cuotas: [String(montoPago), 'no corresponde', 'no corresponde', 'no corresponde', 'no corresponde', 'no corresponde'],
@@ -501,7 +501,7 @@ export async function POST(request: Request) {
         };
       });
 
-      const metadataMetodo = `CREDITO_${parsedCredito.num_credito}|${JSON.stringify({
+      const metadataMetodo = `PAGARE_${parsedCredito.num_credito}|${JSON.stringify({
         num_credito: parsedCredito.num_credito,
         nro_pagare: parsedCredito.nro_pagare || undefined,
         cuotas: updatedCuotas,
@@ -591,7 +591,7 @@ export async function POST(request: Request) {
 
     return NextResponse.json({
       success: true,
-      message: "Pago registrado y crédito actualizado correctamente en Supabase.",
+      message: "Pago registrado y pagaré actualizado correctamente en Supabase.",
       alumno: student,
       credito: parsedCredito,
       webhookStatus: webhookDelivered ? 200 : 500
@@ -653,7 +653,7 @@ export async function PATCH(request: Request) {
       }, 0);
       const numCredito = maxNumeroCredito + 1;
       const nroPagare = obtenerSiguientePagare(pagosExistentes || [], auditorias || []);
-      const creditoMetadata = `CREDITO_${numCredito}|${JSON.stringify({
+      const creditoMetadata = `PAGARE_${numCredito}|${JSON.stringify({
         num_credito: numCredito,
         nro_pagare: nroPagare,
         paquete: packageId,
@@ -772,7 +772,7 @@ export async function PATCH(request: Request) {
 
       const newTotalDeuda = Math.max(0, parsedCredito.monto - newTotalPagado);
 
-      const metadataMetodo = `CREDITO_${parsedCredito.num_credito}|${JSON.stringify({
+      const metadataMetodo = `PAGARE_${parsedCredito.num_credito}|${JSON.stringify({
         num_credito: parsedCredito.num_credito,
         cuotas: updatedCuotas,
         total_pagado: newTotalPagado,
@@ -846,7 +846,7 @@ export async function PATCH(request: Request) {
         : await admin.from("pagos").select("*").eq("numero_documento", numero_documento).limit(1).maybeSingle();
 
       if (!creditRow) {
-        return NextResponse.json({ error: "Crédito no encontrado para editar cronograma." }, { status: 404 });
+        return NextResponse.json({ error: "Pagaré no encontrado para editar cronograma." }, { status: 404 });
       }
 
       const prevParsed = parseCreditoRow(creditRow, []);
@@ -859,7 +859,7 @@ export async function PATCH(request: Request) {
 
       if (Math.abs(sumaCuotas - totalMontoCredito) > 0.01) {
         return NextResponse.json({
-          error: `Error de Validación: La suma de las cuotas (S/ ${sumaCuotas.toFixed(2)}) no coincide con el total del crédito/programa (S/ ${totalMontoCredito.toFixed(2)}).`
+          error: `Error de validación: La suma de las cuotas (S/ ${sumaCuotas.toFixed(2)}) no coincide con el total del pagaré/programa (S/ ${totalMontoCredito.toFixed(2)}).`
         }, { status: 400 });
       }
 
@@ -886,7 +886,7 @@ export async function PATCH(request: Request) {
       }
       const fechasVencimientoFinal = Array.isArray(fechas_vencimiento) ? fechas_vencimiento : (prevParsed.fechas_vencimiento || null);
 
-      const metadataMetodo = `CREDITO_${num_credito || creditRow.num_credito || 1}|${JSON.stringify({
+      const metadataMetodo = `PAGARE_${num_credito || creditRow.num_credito || 1}|${JSON.stringify({
         num_credito: num_credito || creditRow.num_credito || 1,
         nro_pagare: nroPagareFinal || undefined,
         cuotas: updatedCuotas,

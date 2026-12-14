@@ -103,7 +103,7 @@ export async function POST(request: Request) {
       parsedMetodo.total_deuda = Math.max(0, (Number(pagoRow.monto) || 0) - parsedMetodo.total_pagado);
     }
 
-    const nuevoMetodoStr = `CREDITO_${parsedMetodo.num_credito || 1}|${JSON.stringify(parsedMetodo)}`;
+    const nuevoMetodoStr = `PAGARE_${parsedMetodo.num_credito || 1}|${JSON.stringify(parsedMetodo)}`;
     const nuevoEstado = parsedMetodo.total_deuda === 0 ? 'Completado' : 'Pendiente';
 
     // 4. Actualizar tabla pagos

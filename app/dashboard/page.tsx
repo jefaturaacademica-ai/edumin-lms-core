@@ -305,7 +305,7 @@ export default async function DashboardPage() {
     let fechasVencimientoFila: string[] | null = null;
     let planCuotasArray: string[] | null = null;
 
-    if (typeof p.metodo === 'string' && p.metodo.startsWith('CREDITO_')) {
+    if (typeof p.metodo === 'string' && (p.metodo.startsWith('PAGARE_') || p.metodo.startsWith('CREDITO_'))) {
       try {
         const jsonStr = p.metodo.substring(p.metodo.indexOf('|') + 1).trim();
         const parsed = JSON.parse(jsonStr);
@@ -762,7 +762,7 @@ export default async function DashboardPage() {
             
             <div className="space-y-3.5">
               <div className="flex justify-between items-center border-b border-slate-100 dark:border-slate-800 pb-2.5">
-                <span className="text-xs text-slate-500 dark:text-slate-400">N.º de crédito</span>
+                <span className="text-xs text-slate-500 dark:text-slate-400">N.º de pagaré</span>
                 <span className="text-sm font-semibold tabular-nums text-slate-900 dark:text-white">
                   {ultimoCredito ? `#${ultimoNumCredito}` : '-'}
                 </span>

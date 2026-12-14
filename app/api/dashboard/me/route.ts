@@ -133,7 +133,7 @@ function parseCreditoRow(pag: any) {
   let programa: string | undefined = undefined;
   let ultimoMetodo = 'Sin registro';
 
-  if (typeof pag.metodo === 'string' && pag.metodo.startsWith('CREDITO_')) {
+  if (typeof pag.metodo === 'string' && (pag.metodo.startsWith('PAGARE_') || pag.metodo.startsWith('CREDITO_'))) {
     try {
       const jsonStr = pag.metodo.substring(pag.metodo.indexOf('|') + 1).trim();
       const parsed = JSON.parse(jsonStr);
@@ -174,7 +174,7 @@ function parseCreditoRow(pag: any) {
     fechas_vencimiento = calcularFechasVencimientoPorDefecto(pag.created_at, Math.max(1, cuotasActivasTotal));
   }
 
-  const metodoResolved = pag.metodo && !pag.metodo.startsWith('CREDITO_')
+  const metodoResolved = pag.metodo && !pag.metodo.startsWith('PAGARE_') && !pag.metodo.startsWith('CREDITO_')
     ? (normalizarMetodoPago(pag.metodo) || null)
     : (ultimoMetodo === 'Sin registro' ? null : ultimoMetodo);
 
@@ -617,7 +617,7 @@ export async function GET(req: Request) {
       let sumDiplomados = 0;
       for (const pag of contratosPagos) {
         let pkgNombreRow: string | null = pag.paquete || pag.paquete_adquirido || null;
-        if (typeof pag.metodo === 'string' && pag.metodo.startsWith('CREDITO_')) {
+        if (typeof pag.metodo === 'string' && (pag.metodo.startsWith('PAGARE_') || pag.metodo.startsWith('CREDITO_'))) {
           try {
             const parsed = JSON.parse(pag.metodo.substring(pag.metodo.indexOf('|') + 1).trim());
             pkgNombreRow = parsed.paquete || parsed.paquete_adquirido || pkgNombreRow;
@@ -674,7 +674,7 @@ export async function GET(req: Request) {
         let pkgNombreRow: string | null = pag.paquete || pag.paquete_adquirido || null;
         let snapshotDip: number | undefined = undefined;
         let snapshotCur: number | undefined = undefined;
-        if (typeof pag.metodo === 'string' && pag.metodo.startsWith('CREDITO_')) {
+        if (typeof pag.metodo === 'string' && (pag.metodo.startsWith('PAGARE_') || pag.metodo.startsWith('CREDITO_'))) {
           try {
             const parsed = JSON.parse(pag.metodo.substring(pag.metodo.indexOf('|') + 1).trim());
             pkgNombreRow = parsed.paquete || parsed.paquete_adquirido || pkgNombreRow;

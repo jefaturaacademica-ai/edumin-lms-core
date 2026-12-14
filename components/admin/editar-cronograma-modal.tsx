@@ -106,7 +106,7 @@ export default function EditarCronogramaModal({
               Configuración de Cuotas y Vencimientos
             </span>
             <h3 className="text-base sm:text-lg font-black text-slate-900 dark:text-white mt-1">
-              Editar Cronograma y Cuotas (Crédito #{creditoActual?.num_credito || (selectedCreditoIdx + 1)})
+              Editar cronograma y cuotas (Pagaré #{creditoActual?.num_credito || (selectedCreditoIdx + 1)})
             </h3>
           </div>
           <button 
@@ -304,11 +304,11 @@ export default function EditarCronogramaModal({
             <div className={`p-2.5 rounded-xl border text-xs font-bold space-y-0.5 ${coincide ? 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-900 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800' : 'bg-amber-50 dark:bg-amber-950/40 text-amber-900 dark:text-amber-300 border-amber-200 dark:border-amber-800'}`}>
               <div className="flex justify-between items-center text-[11px] sm:text-xs">
                 <span>Suma Cuotas: S/ {sumaCalculada.toFixed(2)}</span>
-                <span>Total Crédito: S/ {editMontoTotal.toFixed(2)}</span>
+                <span>Total pagaré: S/ {editMontoTotal.toFixed(2)}</span>
               </div>
               {!coincide && (
                 <p className="text-[10px] text-amber-700 dark:text-amber-400 font-normal">
-                  La suma de las cuotas (S/ ${sumaCalculada.toFixed(2)}) debe ser igual al total del crédito (S/ ${editMontoTotal.toFixed(2)}) para poder guardar.
+                  La suma de las cuotas (S/ ${sumaCalculada.toFixed(2)}) debe ser igual al total del pagaré (S/ ${editMontoTotal.toFixed(2)}) para poder guardar.
                 </p>
               )}
             </div>

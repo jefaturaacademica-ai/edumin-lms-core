@@ -75,7 +75,7 @@ export async function POST(request: Request) {
     const montoTotal = paqueteUpper === 'ILIMITADO' ? 1500 : (paqueteUpper === 'FULL' || paqueteUpper === 'PREMIUM' ? 900 : 540);
     const montoCuota1 = paqueteUpper === 'ILIMITADO' ? 300 : 180;
     
-    const initialMetodo = `CREDITO_1|${JSON.stringify({
+    const initialMetodo = `PAGARE_1|${JSON.stringify({
       num_credito: 1,
       cuotas: [String(montoCuota1), '0', '0', 'no corresponde', 'no corresponde', 'no corresponde'],
       total_pagado: montoCuota1,

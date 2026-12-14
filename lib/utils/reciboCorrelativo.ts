@@ -70,7 +70,7 @@ export function obtenerSiguienteCorrelativo(pagosRegistrados: any[] = [], auditL
     }
 
     // 4. Campo metodo JSON serializado
-    if (typeof pago.metodo === 'string' && pago.metodo.startsWith('CREDITO_')) {
+    if (typeof pago.metodo === 'string' && (pago.metodo.startsWith('PAGARE_') || pago.metodo.startsWith('CREDITO_'))) {
       try {
         const jsonStr = pago.metodo.substring(pago.metodo.indexOf('|') + 1).trim();
         const parsed = JSON.parse(jsonStr);
