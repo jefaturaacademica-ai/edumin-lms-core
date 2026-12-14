@@ -18,8 +18,8 @@ import { AsignarRolesModal } from '@/components/admin/configuracion/AsignarRoles
 import { RolePermisoDefinicion, ROLES_PREDEFINIDOS } from '@/lib/types/roles';
 
 
-export default function ConfiguracionRolesPage({ initialTab }: { initialTab?: 'rbac' | 'permisos' | 'paquetes' | 'simulador' | 'login' }) {
-  const [activeTab, setActiveTab] = useTabSlug<'rbac' | 'permisos' | 'paquetes' | 'simulador' | 'login'>('rbac', ['rbac', 'permisos', 'paquetes', 'simulador', 'login'] as const, 'tab', initialTab);
+export default function ConfiguracionRolesPage({ initialTab }: { initialTab?: 'rbac' | 'permisos' | 'paquetes' | 'simulador' | 'login' | 'portada' }) {
+  const [activeTab, setActiveTab] = useTabSlug<'rbac' | 'permisos' | 'paquetes' | 'simulador' | 'login' | 'portada'>('rbac', ['rbac', 'permisos', 'paquetes', 'simulador', 'login', 'portada'] as const, 'tab', initialTab);
   const [usuarios, setUsuarios] = useState<any[]>([]);
   const [cargando, setCargando] = useState(true);
   const [busqueda, setBusqueda] = useState('');
@@ -601,6 +601,12 @@ export default function ConfiguracionRolesPage({ initialTab }: { initialTab?: 'r
             >
               <Sparkles className="w-4 h-4" /> Personalización de Login
             </button>
+            <button
+              onClick={() => setActiveTab('portada')}
+              className={`pb-3 px-6 font-bold text-sm transition border-b-2 cursor-pointer flex items-center gap-2 shrink-0 ${activeTab === 'portada' ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-slate-500 hover:text-slate-700'}`}
+            >
+              <BookOpen className="w-4 h-4" /> Portada del estudiante
+            </button>
           </div>
 
           {/* CONTENIDOS DE LAS PESTAÑAS */}
@@ -980,11 +986,14 @@ export default function ConfiguracionRolesPage({ initialTab }: { initialTab?: 'r
                 </div>
               </div>
             </div>
-          ) : (
-            /* TAB: PERSONALIZACIÓN DEL LOGIN Y PORTADA */
+          ) : activeTab === 'login' ? (
+            /* TAB: PERSONALIZACIÓN DEL LOGIN */
             <div className="space-y-6">
               <LoginPersonalizacionTab />
-
+            </div>
+          ) : (
+            /* TAB: MENSAJE DE BIENVENIDA Y PORTADA DEL ESTUDIANTE */
+            <div className="space-y-6">
               {/* Sección de Edición de Mensaje de Bienvenida y Portada */}
               <div className="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">

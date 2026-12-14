@@ -70,10 +70,14 @@ export default async function LoginPage() {
           {/* Centro: Contenido Dinámico Administrable */}
           {esModoHtml ? (
             /* Modo Campaña / HTML Personalizado (ej. Navidad, avisos, promociones) */
-            <div 
-              className="relative z-10 max-w-2xl my-auto py-6 w-full animate-fadeInPage"
-              dangerouslySetInnerHTML={{ __html: bannerConfig.htmlPersonalizado }}
-            />
+            <div className="relative z-10 max-w-2xl my-auto py-6 w-full animate-fadeInPage">
+              <iframe
+                title={bannerConfig.tituloCampana || 'Campaña EDUMIN'}
+                srcDoc={`<!DOCTYPE html><html><head><meta charset="utf-8"><style>html,body{margin:0;padding:0;background:transparent;overflow-x:hidden;}</style></head><body>${bannerConfig.htmlPersonalizado}</body></html>`}
+                sandbox="allow-scripts allow-popups"
+                className="w-full min-h-[340px] border-0 bg-transparent"
+              />
+            </div>
           ) : esModoVacio ? (
             /* Modo Limpio: Solo video de fondo y logo */
             <div className="relative z-10 my-auto" />

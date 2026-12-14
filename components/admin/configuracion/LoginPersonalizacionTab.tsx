@@ -17,7 +17,7 @@ import {
   X,
   Lightbulb
 } from 'lucide-react';
-import { PLANTILLAS_PREDEFINIDAS, type ModoLoginContenido } from '@/lib/types/loginBanner';
+import { type ModoLoginContenido } from '@/lib/types/loginBanner';
 
 export function LoginPersonalizacionTab() {
   const [modo, setModo] = useState<ModoLoginContenido>('contactos');
@@ -73,15 +73,6 @@ export function LoginPersonalizacionTab() {
     reader.readAsText(file);
     // Limpiar input para permitir subir el mismo archivo si se edita
     e.target.value = '';
-  };
-
-  const handleAplicarPlantilla = (plantillaId: string) => {
-    const seleccionada = PLANTILLAS_PREDEFINIDAS.find(p => p.id === plantillaId);
-    if (!seleccionada) return;
-    setHtmlPersonalizado(seleccionada.html);
-    setTituloCampana(seleccionada.nombre.replace(/^[^\w\s]+/, '').trim());
-    setMensaje({ tipo: 'exito', texto: `Plantilla "${seleccionada.nombre}" aplicada al editor.` });
-    setTimeout(() => setMensaje(null), 4000);
   };
 
   const handleGuardar = async () => {
@@ -281,25 +272,6 @@ export function LoginPersonalizacionTab() {
                 <span>Subir archivo .html</span>
               </label>
 
-              {/* Selector de Plantillas */}
-              <div className="relative inline-block">
-                <select
-                  onChange={(e) => {
-                    if (e.target.value) {
-                      handleAplicarPlantilla(e.target.value);
-                      e.target.value = '';
-                    }
-                  }}
-                  defaultValue=""
-                  className="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 rounded-xl text-xs font-bold transition cursor-pointer outline-none"
-                >
-                  <option value="" disabled>Seleccionar plantilla rápida...</option>
-                  {PLANTILLAS_PREDEFINIDAS.map(p => (
-                    <option key={p.id} value={p.id}>{p.nombre}</option>
-                  ))}
-                </select>
-              </div>
-
               {/* Botón Limpiar */}
               {htmlPersonalizado && (
                 <button
@@ -396,9 +368,11 @@ export function LoginPersonalizacionTab() {
                 {/* Renderizado en Vivo del HTML */}
                 <div className="relative z-10 my-auto py-4">
                   {htmlPersonalizado.trim() ? (
-                    <div 
-                      className="w-full"
-                      dangerouslySetInnerHTML={{ __html: htmlPersonalizado }}
+                    <iframe
+                      title="Vista previa de campaña HTML"
+                      srcDoc={`<!DOCTYPE html><html><head><meta charset="utf-8"><style>html,body{margin:0;padding:0;background:transparent;overflow-x:hidden;}</style></head><body>${htmlPersonalizado}</body></html>`}
+                      sandbox="allow-scripts allow-popups"
+                      className="w-full min-h-[280px] border-0 bg-transparent rounded-xl"
                     />
                   ) : (
                     <div className="text-center py-12 text-slate-500 text-xs italic">
