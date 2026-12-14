@@ -1166,7 +1166,7 @@ function CertificadosContent() {
     return total;
   }, [tieneActividadAcademica, slotsCertificadosAdicionales, incluyeDreambuilderEstudiante, certificadosEmitidosDb]);
 
-  const dreambuilderUrl = process.env.NEXT_PUBLIC_DREAMBUILDER_URL ?? "https://dreambuilder.bluedrop.io/client/dreambuilder/?cl=program&lang=es";
+  const dreambuilderUrl = "https://dreambuilder.bluedrop.io/client/dreambuilder/?cl=program&lang=es";
 
   const abrirModal = (
     tipo: 'CIP' | 'MIAMI',
@@ -2692,21 +2692,34 @@ function CertificadosContent() {
 
               {/* Tarjeta DreamBuilder (solo visible si el paquete del estudiante la incluye) */}
               {incluyeDreambuilderEstudiante && (
-                <div className={`rounded-2xl overflow-hidden border flex flex-col justify-between transition-all ${
-                  esOscuro
-                    ? 'bg-slate-900/80 border-slate-800 hover:border-indigo-500/40'
-                    : 'bg-white border-slate-200 hover:border-indigo-300 shadow-sm'
-                }`}>
-                  {/* Imagen oficial del recorrido DreamBuilder en el portal */}
-                  <div className="relative w-full h-48 sm:h-52 border-b border-slate-200 dark:border-slate-800 overflow-hidden bg-[#00aab5]">
-                    <img
-                      src="/assets/dreambuilder/portal-programa.jpg"
-                      alt="Portada oficial del recorrido DreamBuilder"
-                      className="h-full w-full object-cover"
-                    />
-                    <span className="absolute bottom-2 right-2 rounded-md bg-slate-950/75 px-2 py-1 text-[10px] font-semibold text-white">
-                      Portal oficial DreamBuilder
-                    </span>
+                <div
+                  onClick={() => window.open(dreambuilderUrl, '_blank', 'noopener,noreferrer')}
+                  className={`rounded-2xl overflow-hidden border flex flex-col justify-between transition-all cursor-pointer ${
+                    esOscuro
+                      ? 'bg-slate-900/80 border-slate-800 hover:border-indigo-500/40'
+                      : 'bg-white border-slate-200 hover:border-indigo-300 shadow-sm'
+                  }`}
+                >
+                  {/* Miniatura referencial DreamBuilder sobre fondo neutro uniforme */}
+                  <div className={`relative w-full h-48 sm:h-52 border-b flex items-center justify-center p-3 overflow-hidden transition-colors ${
+                    esOscuro ? 'bg-slate-950/75 border-slate-800/90' : 'bg-slate-100/85 border-slate-200/80'
+                  }`}>
+                    <div className="h-full aspect-[297/210] max-w-full bg-white text-slate-900 rounded-md shadow-md border border-slate-200/70 p-3 flex flex-col justify-between relative overflow-hidden">
+                      <div className="absolute top-0 inset-x-0 h-1.5 bg-gradient-to-r from-sky-600 via-amber-500 to-rose-600" />
+                      <div className="flex items-center justify-between pt-1">
+                        <span className="text-[7px] font-extrabold tracking-widest text-sky-800 uppercase">DREAMBUILDER</span>
+                        <span className="text-[6px] font-bold text-amber-600">ASU</span>
+                      </div>
+                      <div className="text-center space-y-1 my-auto">
+                        <p className="text-[6px] uppercase tracking-widest text-slate-400">Certificate of Completion</p>
+                        <p className="text-[9px] font-extrabold text-slate-900 uppercase">PROGRAMA DREAMBUILDER</p>
+                        <p className="text-[6px] text-slate-500">Arizona State University &amp; Freeport-McMoRan</p>
+                      </div>
+                      <div className="flex items-end justify-between">
+                        <span className="text-[6px] text-slate-400">Portal externo oficial</span>
+                        <span className="text-[6px] font-bold text-sky-700">Referencial</span>
+                      </div>
+                    </div>
                   </div>
 
                   <div className="p-5 flex-1 flex flex-col justify-between gap-4">
@@ -2728,6 +2741,7 @@ function CertificadosContent() {
                       href={dreambuilderUrl}
                       target="_blank"
                       rel="noopener noreferrer"
+                      onClick={(e) => e.stopPropagation()}
                       className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 rounded-xl transition-all shadow-sm flex items-center justify-center gap-2 text-xs cursor-pointer"
                     >
                       <Rocket className="w-4 h-4" /> Ingresar al portal
