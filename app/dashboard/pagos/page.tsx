@@ -139,7 +139,12 @@ export default function PagosEstudiantePage() {
       const cuotasArray: string[] = Array.isArray(pago.cuotas) ? pago.cuotas : ['0', 'no corresponde', 'no corresponde', 'no corresponde', 'no corresponde', 'no corresponde'];
       const cuotasValidas = cuotasArray.filter(v => v !== 'no corresponde');
       const totalValidasCount = cuotasValidas.length;
-      const montoBaseCuota = pago.monto ? (pago.monto / Math.max(1, totalValidasCount)) : 300;
+      const cuotasPagadasSum = cuotasValidas.reduce((acc, v) => acc + (Number(v) > 0 ? Number(v) : 0), 0);
+      const pendientesCount = cuotasValidas.filter(v => !(Number(v) > 0)).length;
+      const saldoPendiente = Math.max(0, Number(pago.monto || 0) - cuotasPagadasSum);
+      const montoBaseCuota = pago.monto
+        ? (pendientesCount > 0 ? (saldoPendiente / pendientesCount) : (pago.monto / Math.max(1, totalValidasCount)))
+        : 300;
       const programaCredito = pago.programa || nombreProgramaFallback;
       const itemsCredito: any[] = [];
 
