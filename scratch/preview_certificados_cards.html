@@ -1,0 +1,1092 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Vista Previa — Cards de Mis Certificados (Final)</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+    };
+  </script>
+  <style>
+    .line-clamp-2 {
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
+    }
+  </style>
+</head>
+<body class="min-h-screen bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 transition-colors duration-200 p-6 sm:p-10 lg:p-14 pb-24">
+
+  <div class="max-w-7xl mx-auto space-y-12">
+
+    <!-- Header + Controles -->
+    <header class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-6 border-b border-slate-200 dark:border-slate-800">
+      <div>
+        <div class="flex items-center gap-2.5">
+          <div class="p-2 rounded-xl bg-indigo-600/10 text-indigo-600 dark:text-indigo-400 border border-indigo-500/20">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="8" r="6"/><path d="M15.477 12.89 17 22l-5-3-5 3 1.523-9.11"/></svg>
+          </div>
+          <h1 class="text-2xl font-bold tracking-tight">Mis certificados — Versión final</h1>
+        </div>
+        <p class="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
+          Fondo neutro uniforme detrás de todas las miniaturas, botón activo <strong>Ir a mis diplomados</strong> en <em>En progreso</em>, e íconos unificados.
+        </p>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <button
+          id="toggleThemeBtn"
+          onclick="toggleTheme()"
+          class="px-4 py-2 rounded-xl text-xs font-bold border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer flex items-center gap-2"
+        >
+          <span id="themeIcon">☀️</span>
+          <span id="themeLabel">Cambiar a modo claro</span>
+        </button>
+      </div>
+    </header>
+
+    <!-- ==========================================
+         1. DIPLOMAS GENERALES DE DIPLOMADOS
+         ========================================== -->
+    <section class="space-y-5">
+      <div class="pb-3 pt-1 px-1 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
+        <h2 class="text-lg sm:text-xl font-bold tracking-tight">1. Diplomas generales</h2>
+        <span class="text-xs sm:text-sm font-bold text-amber-500 dark:text-amber-400">3 estados posibles</span>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-6 pt-1">
+
+        <!-- DIPLOMA: HABILITADO -->
+        <div class="rounded-2xl overflow-hidden relative flex flex-col justify-between transition-all border bg-white dark:bg-slate-900/80 border-slate-200 dark:border-slate-800 hover:border-indigo-300 dark:hover:border-indigo-500/40 shadow-sm">
+          <div class="relative w-full h-48 sm:h-52 border-b border-slate-200/80 dark:border-slate-800/90 bg-slate-100/85 dark:bg-slate-950/75 flex items-center justify-center p-3 overflow-hidden">
+            <div class="h-full aspect-[297/210] max-w-full bg-white text-slate-900 rounded-md shadow-md border border-slate-200/70 p-3 flex flex-col justify-between relative overflow-hidden">
+              <div class="absolute inset-0 border-[4px] border-indigo-900/15 m-1 rounded-sm pointer-events-none"></div>
+              <div class="flex items-center justify-between">
+                <span class="text-[7px] font-extrabold tracking-widest text-indigo-700 uppercase">EDUMIN • DIPLOMA</span>
+                <span class="text-[6px] font-mono text-slate-400">DIP-2026-001</span>
+              </div>
+              <div class="text-center space-y-1 my-auto">
+                <p class="text-[6px] uppercase tracking-widest text-slate-400">Otorgado a</p>
+                <p class="text-[9px] font-extrabold text-slate-900 uppercase">JUAN CARLOS PÉREZ GÓMEZ</p>
+                <p class="text-[6px] text-slate-500 line-clamp-2 px-2">DIPLOMADO DE ALTA ESPECIALIZACIÓN EN SEGURIDAD Y SALUD OCUPACIONAL</p>
+              </div>
+              <div class="flex items-end justify-between">
+                <span class="text-[6px] text-slate-500">325 horas académicas</span>
+                <div class="w-6 h-6 bg-slate-900/90 rounded-[2px] flex items-center justify-center text-[5px] text-white font-mono">QR</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="p-5 flex-1 flex flex-col justify-between gap-4">
+            <div class="space-y-2.5">
+              <div class="flex items-center justify-between gap-2">
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-600 text-white shadow-xs">
+                  <svg class="w-3 h-3 shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/></svg>
+                  Habilitado
+                </span>
+                <span class="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 font-bold px-2 py-0.5 rounded-lg text-[11px] tabular-nums shrink-0">
+                  Nota: 18
+                </span>
+              </div>
+              <h3 class="text-sm font-bold uppercase leading-snug line-clamp-2 min-h-[2.45rem]">
+                SEGURIDAD Y SALUD OCUPACIONAL EN MINERÍA
+              </h3>
+              <div class="text-[11px] space-y-1 text-slate-500 dark:text-slate-400">
+                <p class="truncate"><span class="font-bold text-slate-700 dark:text-slate-300">Duración:</span> 325 horas académicas</p>
+                <p class="truncate"><span class="font-bold text-slate-700 dark:text-slate-300">Créditos:</span> 13 créditos académicos</p>
+                <p class="tabular-nums truncate"><span class="font-bold text-slate-700 dark:text-slate-300">Emisión:</span> 15/03/2026</p>
+                <p class="tabular-nums truncate"><span class="font-bold text-slate-700 dark:text-slate-300">Código:</span> DIP-2026-001</p>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-2 pt-1">
+              <button class="px-3 py-2.5 rounded-xl text-xs font-bold transition-colors border cursor-pointer flex items-center justify-center bg-white hover:bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 dark:border-slate-700" title="Vista previa">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+              </button>
+              <button class="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-3.5 py-2.5 rounded-xl text-xs transition-colors flex items-center justify-center gap-1.5 shadow-sm cursor-pointer">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+                Descargar
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- DIPLOMA: BLOQUEADO -->
+        <div onclick="showOverlay(this)" class="rounded-2xl overflow-hidden relative flex flex-col justify-between transition-all border bg-white dark:bg-slate-900/80 border-slate-200 dark:border-slate-800 shadow-sm cursor-pointer">
+          <div class="relative w-full h-48 sm:h-52 border-b border-slate-200/80 dark:border-slate-800/90 bg-slate-100/85 dark:bg-slate-950/75 flex items-center justify-center p-3 overflow-hidden">
+            <div class="h-full aspect-[297/210] max-w-full bg-white text-slate-900 rounded-md shadow-md border border-slate-200/70 p-3 flex flex-col justify-between relative overflow-hidden blur-[2.5px] opacity-70 scale-[0.98]">
+              <div class="absolute inset-0 border-[4px] border-indigo-900/15 m-1 rounded-sm pointer-events-none"></div>
+              <div class="text-[7px] font-extrabold text-indigo-700 uppercase">EDUMIN • DIPLOMA</div>
+              <div class="text-center space-y-1 my-auto">
+                <p class="text-[9px] font-extrabold text-slate-900 uppercase">JUAN CARLOS PÉREZ GÓMEZ</p>
+                <p class="text-[6px] text-slate-500">GESTIÓN AMBIENTAL Y SOSTENIBILIDAD</p>
+              </div>
+              <div class="text-[6px] text-slate-400">EDUMIN-BLOQUEADO</div>
+            </div>
+            <div class="card-overlay opacity-0 pointer-events-none absolute inset-0 z-10 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-[2px] transition-opacity duration-200 ease-out">
+              <div class="bg-slate-950/90 border border-white/15 rounded-xl px-3.5 py-2.5 text-center max-w-[92%] shadow-lg">
+                <p class="text-xs font-medium text-white leading-snug text-balance">
+                  Este certificado se habilitará automáticamente al completar el pago de tus cuotas.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div class="p-5 flex-1 flex flex-col justify-between gap-4">
+            <div class="space-y-2.5">
+              <div class="flex items-center justify-between gap-2">
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-purple-600 text-white shadow-xs">
+                  <svg class="w-3 h-3 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                  Bloqueado
+                </span>
+                <span class="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 font-bold px-2 py-0.5 rounded-lg text-[11px] tabular-nums shrink-0">
+                  Nota: 17
+                </span>
+              </div>
+              <h3 class="text-sm font-bold uppercase leading-snug line-clamp-2 min-h-[2.45rem]">
+                GESTIÓN AMBIENTAL Y SOSTENIBILIDAD MINERA
+              </h3>
+              <div class="text-[11px] space-y-1 text-slate-500 dark:text-slate-400">
+                <p class="truncate"><span class="font-bold text-slate-700 dark:text-slate-300">Duración:</span> 325 horas académicas</p>
+                <p class="tabular-nums truncate"><span class="font-bold text-slate-700 dark:text-slate-300">Emisión:</span> 15/03/2026</p>
+                <p class="tabular-nums truncate"><span class="font-bold text-slate-700 dark:text-slate-300">Código:</span> •••••••</p>
+              </div>
+            </div>
+
+            <a href="#" onclick="event.stopPropagation()" class="w-full text-xs font-bold px-4 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white shadow-sm transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer">
+              <span>Pagar cuota</span>
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+            </a>
+          </div>
+        </div>
+
+        <!-- DIPLOMA: EN PROGRESO -->
+        <div onclick="showOverlay(this)" class="rounded-2xl overflow-hidden relative flex flex-col justify-between transition-all border bg-white dark:bg-slate-900/80 border-slate-200 dark:border-slate-800 shadow-sm cursor-pointer">
+          <div class="relative w-full h-48 sm:h-52 border-b border-slate-200/80 dark:border-slate-800/90 bg-slate-100/85 dark:bg-slate-950/75 flex items-center justify-center p-3 overflow-hidden">
+            <div class="h-full aspect-[297/210] max-w-full bg-white text-slate-900 rounded-md shadow-md border border-slate-200/70 p-3 flex flex-col justify-between relative overflow-hidden blur-[3px] opacity-65 scale-[0.98]">
+              <div class="absolute inset-0 border-[4px] border-indigo-900/15 m-1 rounded-sm pointer-events-none"></div>
+              <div class="text-[7px] font-extrabold text-indigo-700 uppercase">EDUMIN • DIPLOMA</div>
+              <div class="text-center space-y-1 my-auto">
+                <div class="h-2 w-24 bg-slate-300 rounded mx-auto"></div>
+                <div class="h-1.5 w-32 bg-slate-300/80 rounded mx-auto"></div>
+              </div>
+              <div class="h-1.5 w-16 bg-slate-300 rounded"></div>
+            </div>
+            <div class="card-overlay opacity-0 pointer-events-none absolute inset-0 z-10 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-[2px] transition-opacity duration-200 ease-out">
+              <div class="bg-slate-950/90 border border-white/15 rounded-xl px-3.5 py-2.5 text-center max-w-[92%] shadow-lg">
+                <p class="text-xs font-medium text-white leading-snug text-balance">
+                  Aprueba todos los módulos del diplomado para habilitar tu diploma.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div class="p-5 flex-1 flex flex-col justify-between gap-4">
+            <div class="space-y-2.5">
+              <div class="flex items-center justify-between gap-2">
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-600 text-white shadow-xs">
+                  <svg class="w-3 h-3 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                  En progreso
+                </span>
+              </div>
+              <h3 class="text-sm font-bold uppercase leading-snug line-clamp-2 min-h-[2.45rem]">
+                DERECHO MINERO Y REGULACIÓN AMBIENTAL
+              </h3>
+              <p class="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                Diploma general que acredita la culminación exitosa de todos los módulos y evaluaciones del programa de especialización.
+              </p>
+            </div>
+
+            <a href="#" onclick="event.stopPropagation()" class="w-full font-bold py-2.5 px-4 rounded-xl transition-all flex items-center justify-center gap-1.5 text-xs bg-amber-600 hover:bg-amber-700 text-white shadow-sm cursor-pointer">
+              <span>Ir a mis diplomados</span>
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+            </a>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- ==========================================
+         2. CERTIFICADOS MODULARES
+         ========================================== -->
+    <section class="space-y-5">
+      <div class="pb-3 pt-1 px-1 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
+        <h2 class="text-lg sm:text-xl font-bold tracking-tight">2. Certificados modulares</h2>
+        <span class="text-xs sm:text-sm font-bold text-indigo-600 dark:text-indigo-400">2 estados posibles</span>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-6 pt-1">
+
+        <!-- MODULAR: HABILITADO -->
+        <div class="rounded-2xl overflow-hidden border flex flex-col justify-between transition-all bg-white dark:bg-slate-900/80 border-slate-200 dark:border-slate-800 hover:border-indigo-300 dark:hover:border-indigo-500/40 shadow-sm">
+          <div class="relative w-full h-48 sm:h-52 border-b border-slate-200/80 dark:border-slate-800/90 bg-slate-100/85 dark:bg-slate-950/75 flex items-center justify-center p-3 overflow-hidden">
+            <div class="h-full aspect-[297/210] max-w-full bg-white text-slate-900 rounded-md shadow-md border border-slate-200/70 p-3 flex flex-col justify-between">
+              <div class="flex items-center justify-between">
+                <span class="text-[7px] font-extrabold tracking-widest text-indigo-600 uppercase">EDUMIN • MODULAR</span>
+                <span class="text-[6px] font-mono text-slate-400">MOD-2026-014</span>
+              </div>
+              <div class="text-center space-y-1 my-auto">
+                <p class="text-[9px] font-extrabold text-slate-900 uppercase">JUAN CARLOS PÉREZ GÓMEZ</p>
+                <p class="text-[6px] text-slate-500 line-clamp-2">MÓDULO I: FUNDAMENTOS DE SEGURIDAD MINERA</p>
+              </div>
+              <div class="flex items-end justify-between">
+                <span class="text-[6px] text-slate-500">65 horas académicas</span>
+                <div class="w-6 h-6 bg-slate-900/90 rounded-[2px] flex items-center justify-center text-[5px] text-white font-mono">QR</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="p-5 flex-1 flex flex-col justify-between gap-4">
+            <div class="space-y-2.5">
+              <div class="flex items-center justify-between gap-2">
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-600 text-white shadow-xs">
+                  <svg class="w-3 h-3 shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/></svg>
+                  Habilitado
+                </span>
+                <span class="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 font-bold px-2 py-0.5 rounded-lg text-[11px] tabular-nums shrink-0">
+                  Nota: 19
+                </span>
+              </div>
+              <h3 class="text-sm font-bold uppercase leading-snug line-clamp-2 min-h-[2.45rem]">
+                MÓDULO I: FUNDAMENTOS DE SEGURIDAD MINERA Y NORMATIVA D.S. 024
+              </h3>
+              <div class="text-[11px] space-y-1 text-slate-500 dark:text-slate-400">
+                <p class="truncate"><span class="font-bold text-slate-700 dark:text-slate-300">Duración:</span> 65 horas académicas</p>
+                <p class="tabular-nums truncate"><span class="font-bold text-slate-700 dark:text-slate-300">Emisión:</span> 20/02/2026</p>
+                <p class="tabular-nums truncate"><span class="font-bold text-slate-700 dark:text-slate-300">Código:</span> MOD-2026-014</p>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-2 pt-1">
+              <button class="px-3 py-2.5 rounded-xl text-xs font-bold transition-colors border cursor-pointer flex items-center justify-center bg-white hover:bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 dark:border-slate-700" title="Vista previa">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+              </button>
+              <button class="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-3.5 py-2.5 rounded-xl text-xs transition-colors flex items-center justify-center gap-1.5 shadow-sm cursor-pointer">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+                Descargar
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- MODULAR: BLOQUEADO -->
+        <div onclick="showOverlay(this)" class="rounded-2xl overflow-hidden border flex flex-col justify-between transition-all bg-white dark:bg-slate-900/80 border-slate-200 dark:border-slate-800 shadow-sm cursor-pointer">
+          <div class="relative w-full h-48 sm:h-52 border-b border-slate-200/80 dark:border-slate-800/90 bg-slate-100/85 dark:bg-slate-950/75 flex items-center justify-center p-3 overflow-hidden">
+            <div class="h-full aspect-[297/210] max-w-full bg-white text-slate-900 rounded-md shadow-md border border-slate-200/70 p-3 flex flex-col justify-between blur-[2.5px] opacity-70 scale-[0.98]">
+              <div class="text-[7px] font-extrabold text-indigo-600 uppercase">EDUMIN • MODULAR</div>
+              <div class="text-center space-y-1 my-auto">
+                <p class="text-[9px] font-extrabold text-slate-900 uppercase">JUAN CARLOS PÉREZ GÓMEZ</p>
+                <p class="text-[6px] text-slate-500">MÓDULO III: IPERC Y CONTROL DE RIESGOS</p>
+              </div>
+              <div class="text-[6px] text-slate-400">EDUMIN-BLOQUEADO</div>
+            </div>
+            <div class="card-overlay opacity-0 pointer-events-none absolute inset-0 z-10 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-[2px] transition-opacity duration-200 ease-out">
+              <div class="bg-slate-950/90 border border-white/15 rounded-xl px-3.5 py-2.5 text-center max-w-[92%] shadow-lg">
+                <p class="text-xs font-medium text-white leading-snug text-balance">
+                  Este certificado se habilitará automáticamente al completar el pago de tus cuotas.
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div class="p-5 flex-1 flex flex-col justify-between gap-4">
+            <div class="space-y-2.5">
+              <div class="flex items-center justify-between gap-2">
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-purple-600 text-white shadow-xs">
+                  <svg class="w-3 h-3 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                  Bloqueado
+                </span>
+                <span class="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 font-bold px-2 py-0.5 rounded-lg text-[11px] tabular-nums shrink-0">
+                  Nota: 17
+                </span>
+              </div>
+              <h3 class="text-sm font-bold uppercase leading-snug line-clamp-2 min-h-[2.45rem]">
+                MÓDULO III: MATRIZ IPERC Y CONTROL DE RIESGOS CRÍTICOS
+              </h3>
+              <div class="text-[11px] space-y-1 text-slate-500 dark:text-slate-400">
+                <p class="truncate"><span class="font-bold text-slate-700 dark:text-slate-300">Duración:</span> 65 horas académicas</p>
+                <p class="tabular-nums truncate"><span class="font-bold text-slate-700 dark:text-slate-300">Emisión:</span> 01/03/2026</p>
+                <p class="tabular-nums truncate"><span class="font-bold text-slate-700 dark:text-slate-300">Código:</span> •••••••</p>
+              </div>
+            </div>
+
+            <a href="#" onclick="event.stopPropagation()" class="w-full inline-flex items-center justify-center gap-1.5 bg-purple-600 hover:bg-purple-700 text-white px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all shadow-sm cursor-pointer">
+              <span>Pagar cuota</span>
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+            </a>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- ==========================================
+         3. CURSOS Y TALLERES (UNIFICADO)
+         ========================================== -->
+    <section class="space-y-5">
+      <div class="pb-3 pt-1 px-1 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
+        <h2 class="text-lg sm:text-xl font-bold tracking-tight">3. Certificados de cursos y talleres</h2>
+        <span class="text-xs sm:text-sm font-bold text-emerald-600 dark:text-emerald-400">Habilitados (horizontal y vertical)</span>
+      </div>
+
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-6 pt-1">
+
+        <!-- CURSO HABILITADO -->
+        <div class="rounded-2xl overflow-hidden border flex flex-col justify-between transition-all bg-white dark:bg-slate-900/80 border-slate-200 dark:border-slate-800 hover:border-indigo-300 dark:hover:border-indigo-500/40 shadow-sm">
+          <div class="relative w-full h-48 sm:h-52 border-b border-slate-200/80 dark:border-slate-800/90 bg-slate-100/85 dark:bg-slate-950/75 flex items-center justify-center p-3 overflow-hidden">
+            <div class="h-full aspect-[297/210] max-w-full bg-white text-slate-900 rounded-md shadow-md border border-slate-200/70 p-3 flex flex-col justify-between">
+              <div class="flex items-center justify-between">
+                <span class="text-[7px] font-extrabold tracking-widest text-emerald-700 uppercase">EDUMIN • CURSO</span>
+                <span class="text-[6px] font-mono text-slate-400">CUR-2026-089</span>
+              </div>
+              <div class="text-center space-y-1 my-auto">
+                <p class="text-[9px] font-extrabold text-slate-900 uppercase">JUAN CARLOS PÉREZ GÓMEZ</p>
+                <p class="text-[6px] text-slate-500 line-clamp-2">EXCEL APLICADO A LA GESTIÓN MINERA</p>
+              </div>
+              <div class="flex items-end justify-between">
+                <span class="text-[6px] text-slate-500">40 horas académicas</span>
+                <div class="w-6 h-6 bg-slate-900/90 rounded-[2px] flex items-center justify-center text-[5px] text-white font-mono">QR</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="p-5 flex-1 flex flex-col justify-between gap-4">
+            <div class="space-y-2.5">
+              <div class="flex items-center justify-between gap-2">
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-600 text-white shadow-xs">
+                  <svg class="w-3 h-3 shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/></svg>
+                  Habilitado
+                </span>
+                <span class="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 font-bold px-2 py-0.5 rounded-lg text-[11px] tabular-nums shrink-0">
+                  Nota: 18
+                </span>
+              </div>
+              <h3 class="text-sm font-bold uppercase leading-snug line-clamp-2 min-h-[2.45rem]">
+                EXCEL APLICADO A LA GESTIÓN DE OPERACIONES MINERAS
+              </h3>
+              <div class="text-[11px] space-y-1 text-slate-500 dark:text-slate-400">
+                <p class="truncate"><span class="font-bold text-slate-700 dark:text-slate-300">Duración:</span> 40 horas académicas</p>
+                <p class="tabular-nums truncate"><span class="font-bold text-slate-700 dark:text-slate-300">Emisión:</span> 10/03/2026</p>
+                <p class="tabular-nums truncate"><span class="font-bold text-slate-700 dark:text-slate-300">Código:</span> CUR-2026-089</p>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-2 pt-1">
+              <button class="px-3 py-2.5 rounded-xl text-xs font-bold transition-colors border cursor-pointer flex items-center justify-center bg-white hover:bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 dark:border-slate-700" title="Vista previa">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+              </button>
+              <button class="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 rounded-xl text-xs transition-colors flex items-center justify-center gap-2 shadow-sm cursor-pointer">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+                Descargar
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- TALLER HABILITADO (VERTICAL) -->
+        <div class="rounded-2xl overflow-hidden border flex flex-col justify-between transition-all bg-white dark:bg-slate-900/80 border-slate-200 dark:border-slate-800 hover:border-indigo-300 dark:hover:border-indigo-500/40 shadow-sm">
+          <div class="relative w-full h-48 sm:h-52 border-b border-slate-200/80 dark:border-slate-800/90 bg-slate-100/85 dark:bg-slate-950/75 flex items-center justify-center p-3 overflow-hidden">
+            <div class="h-full aspect-[210/297] bg-white text-slate-900 rounded-md shadow-md border border-slate-200/70 p-2.5 flex flex-col justify-between">
+              <div class="text-center text-[6px] font-extrabold tracking-widest text-teal-700 uppercase">EDUMIN • TALLER</div>
+              <div class="text-center space-y-1 my-auto">
+                <p class="text-[8px] font-extrabold text-slate-900 uppercase">JUAN CARLOS PÉREZ</p>
+                <p class="text-[5.5px] text-slate-500 line-clamp-2">TALLER PRÁCTICO DE PRIMEROS AUXILIOS</p>
+              </div>
+              <div class="flex items-end justify-between">
+                <span class="text-[5px] text-slate-500">12 hrs</span>
+                <div class="w-5 h-5 bg-slate-900/90 rounded-[2px] flex items-center justify-center text-[4.5px] text-white font-mono">QR</div>
+              </div>
+            </div>
+          </div>
+
+          <div class="p-5 flex-1 flex flex-col justify-between gap-4">
+            <div class="space-y-2.5">
+              <div class="flex items-center justify-between gap-2">
+                <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-600 text-white shadow-xs">
+                  <svg class="w-3 h-3 shrink-0" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/></svg>
+                  Habilitado
+                </span>
+              </div>
+              <h3 class="text-sm font-bold uppercase leading-snug line-clamp-2 min-h-[2.45rem]">
+                TALLER PRÁCTICO DE PRIMEROS AUXILIOS Y RESPUESTA A EMERGENCIAS
+              </h3>
+              <div class="text-[11px] space-y-1 text-slate-500 dark:text-slate-400">
+                <p class="truncate"><span class="font-bold text-slate-700 dark:text-slate-300">Duración:</span> 12 horas académicas</p>
+                <p class="tabular-nums truncate"><span class="font-bold text-slate-700 dark:text-slate-300">Emisión:</span> 05/03/2026</p>
+                <p class="tabular-nums truncate"><span class="font-bold text-slate-700 dark:text-slate-300">Código:</span> TAL-2026-019</p>
+              </div>
+            </div>
+
+            <div class="flex items-center gap-2 pt-1">
+              <button class="px-3 py-2.5 rounded-xl text-xs font-bold transition-colors border cursor-pointer flex items-center justify-center bg-white hover:bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 dark:border-slate-700" title="Vista previa">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+              </button>
+              <button class="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 rounded-xl text-xs transition-colors flex items-center justify-center gap-2 shadow-sm cursor-pointer">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+                Descargar
+              </button>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- ==========================================
+         4. CERTIFICADOS ADICIONALES (AGRUPADOS POR TIPO)
+         ========================================== -->
+    <section class="space-y-8">
+      <div class="pb-3 pt-1 px-1 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3">
+        <h2 class="text-lg sm:text-xl font-bold tracking-tight">4. Certificados adicionales</h2>
+        <span class="text-xs sm:text-sm font-bold text-cyan-600 dark:text-cyan-400">Agrupados por tipo de certificado</span>
+      </div>
+
+      <!-- 4.1 COLEGIO DE INGENIEROS DEL PERÚ (CIP) -->
+      <div class="space-y-4">
+        <div class="flex items-center justify-between gap-3 pb-2 border-b border-slate-200/70 dark:border-slate-800/80">
+          <h3 class="text-xs sm:text-sm font-bold uppercase tracking-wide">4.1 Colegio de Ingenieros del Perú (CIP)</h3>
+          <span class="text-xs font-bold text-rose-600 dark:text-rose-400">6 estados posibles</span>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+
+          <!-- CIP: HABILITADO -->
+          <div class="rounded-2xl overflow-hidden border flex flex-col justify-between transition-all bg-white dark:bg-slate-900/80 border-slate-200 dark:border-slate-800 hover:border-indigo-300 dark:hover:border-indigo-500/40 shadow-sm">
+            <div class="relative w-full h-48 sm:h-52 border-b border-slate-200/80 dark:border-slate-800/90 bg-slate-100/85 dark:bg-slate-950/75 flex items-center justify-center p-3 overflow-hidden">
+              <div class="h-full aspect-[297/210] max-w-full bg-white text-slate-900 rounded-md shadow-md border border-slate-200/70 p-3 flex flex-col justify-between">
+                <div class="flex items-center justify-between">
+                  <span class="text-[7px] font-extrabold tracking-widest text-rose-700 uppercase">CIP • CONVENIO</span>
+                  <span class="text-[6px] font-mono text-slate-400">CIP-2026-441</span>
+                </div>
+                <div class="text-center space-y-1 my-auto">
+                  <p class="text-[9px] font-extrabold text-slate-900 uppercase">JUAN CARLOS PÉREZ GÓMEZ</p>
+                  <p class="text-[6px] text-slate-500 line-clamp-2">COLEGIO DE INGENIEROS DEL PERÚ</p>
+                </div>
+                <div class="flex items-end justify-between">
+                  <span class="text-[6px] text-slate-500">325 horas académicas</span>
+                  <div class="w-6 h-6 bg-slate-900/90 rounded-[2px] flex items-center justify-center text-[5px] text-white font-mono">QR</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="p-5 flex-1 flex flex-col justify-between gap-4">
+              <div class="space-y-2.5">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-600 text-white shadow-xs">
+                    <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/></svg>
+                    Habilitado
+                  </span>
+                  <span class="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 font-bold px-2 py-0.5 rounded-lg text-[11px] tabular-nums shrink-0">
+                    Nota: 18
+                  </span>
+                </div>
+                <h4 class="text-sm font-bold uppercase leading-snug line-clamp-2 min-h-[2.45rem]">
+                  Colegio de Ingenieros del Perú (CIP)
+                </h4>
+                <div class="text-[11px] space-y-1 text-slate-500 dark:text-slate-400">
+                  <p class="truncate"><span class="font-bold text-slate-700 dark:text-slate-300">Diplomado:</span> Seguridad y Salud Ocupacional</p>
+                  <p class="truncate"><span class="font-bold text-slate-700 dark:text-slate-300">Duración:</span> 325 horas académicas</p>
+                  <p class="tabular-nums truncate"><span class="font-bold text-slate-700 dark:text-slate-300">Emisión:</span> 18/03/2026</p>
+                  <p class="tabular-nums truncate"><span class="font-bold text-slate-700 dark:text-slate-300">Código:</span> CIP-2026-441</p>
+                </div>
+              </div>
+
+              <div class="flex items-center gap-2 pt-1">
+                <button class="px-3 py-2.5 rounded-xl text-xs font-bold transition-colors border cursor-pointer flex items-center justify-center bg-white hover:bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 dark:border-slate-700" title="Vista previa">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                </button>
+                <button class="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-3.5 py-2.5 rounded-xl text-xs transition-colors flex items-center justify-center gap-1.5 shadow-sm cursor-pointer">
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+                  Descargar
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- CIP: POR SOLICITAR -->
+          <div onclick="showOverlay(this)" class="rounded-2xl overflow-hidden border flex flex-col justify-between transition-all bg-white dark:bg-slate-900/80 border-slate-200 dark:border-slate-800 hover:border-indigo-300 dark:hover:border-indigo-500/40 shadow-sm cursor-pointer">
+            <div class="relative w-full h-48 sm:h-52 border-b border-slate-200/80 dark:border-slate-800/90 bg-slate-100/85 dark:bg-slate-950/75 flex items-center justify-center p-3 overflow-hidden">
+              <div class="h-full aspect-[297/210] max-w-full bg-white text-slate-900 rounded-md shadow-md border border-slate-200/70 p-3 flex flex-col justify-between blur-[3px] opacity-65 scale-[0.98]">
+                <div class="text-[7px] font-extrabold text-rose-700 uppercase">CIP • CONVENIO</div>
+                <div class="space-y-1 my-auto">
+                  <div class="h-2 w-24 bg-slate-200 rounded mx-auto"></div>
+                  <div class="h-1.5 w-32 bg-slate-200 rounded mx-auto"></div>
+                </div>
+                <div class="h-1.5 w-16 bg-slate-200 rounded"></div>
+              </div>
+              <div class="card-overlay opacity-0 pointer-events-none absolute inset-0 z-10 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-[2px] transition-opacity duration-200 ease-out">
+                <div class="bg-slate-950/90 border border-white/15 rounded-xl px-3.5 py-2.5 text-center max-w-[92%] shadow-lg">
+                  <p class="text-xs font-medium text-white leading-snug text-balance">
+                    Tu diplomado está completo. Haz clic en el botón inferior para solicitar tu certificado.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div class="p-5 flex-1 flex flex-col justify-between gap-4">
+              <div class="space-y-2.5">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-sky-600 text-white shadow-xs">
+                    <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                    Por solicitar
+                  </span>
+                </div>
+                <h4 class="text-sm font-bold uppercase leading-snug line-clamp-2 min-h-[2.45rem]">
+                  Colegio de Ingenieros del Perú (CIP)
+                </h4>
+                <p class="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                  Acreditación respaldada institucionalmente por el CIP para validar tus horas lectivas y especialización profesional.
+                </p>
+              </div>
+
+              <button onclick="event.stopPropagation()" class="w-full font-bold py-2.5 rounded-xl transition-all flex items-center justify-center gap-1.5 text-xs bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm cursor-pointer">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>
+                Solicitar certificación CIP
+              </button>
+            </div>
+          </div>
+
+          <!-- CIP: EN TRÁMITE -->
+          <div onclick="showOverlay(this)" class="rounded-2xl overflow-hidden border flex flex-col justify-between transition-all bg-white dark:bg-slate-900/80 border-slate-200 dark:border-slate-800 shadow-sm cursor-pointer">
+            <div class="relative w-full h-48 sm:h-52 border-b border-slate-200/80 dark:border-slate-800/90 bg-slate-100/85 dark:bg-slate-950/75 flex items-center justify-center p-3 overflow-hidden">
+              <div class="h-full aspect-[297/210] max-w-full bg-white text-slate-900 rounded-md shadow-md border border-slate-200/70 p-3 flex flex-col justify-between blur-[3px] opacity-65 scale-[0.98]">
+                <div class="text-[7px] font-extrabold text-rose-700 uppercase">CIP • CONVENIO</div>
+                <div class="space-y-1 my-auto">
+                  <div class="h-2 w-24 bg-slate-200 rounded mx-auto"></div>
+                  <div class="h-1.5 w-32 bg-slate-200 rounded mx-auto"></div>
+                </div>
+                <div class="h-1.5 w-16 bg-slate-200 rounded"></div>
+              </div>
+              <div class="card-overlay opacity-0 pointer-events-none absolute inset-0 z-10 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-[2px] transition-opacity duration-200 ease-out">
+                <div class="bg-slate-950/90 border border-white/15 rounded-xl px-3.5 py-2.5 text-center max-w-[92%] shadow-lg">
+                  <p class="text-xs font-medium text-white leading-snug text-balance">
+                    Tu solicitud fue recibida y está en proceso de validación y emisión.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div class="p-5 flex-1 flex flex-col justify-between gap-4">
+              <div class="space-y-2.5">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-sky-600 text-white shadow-xs">
+                    <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                    En trámite
+                  </span>
+                </div>
+                <h4 class="text-sm font-bold uppercase leading-snug line-clamp-2 min-h-[2.45rem]">
+                  Colegio de Ingenieros del Perú (CIP)
+                </h4>
+                <p class="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                  Acreditación respaldada institucionalmente por el CIP para validar tus horas lectivas y especialización profesional.
+                </p>
+              </div>
+
+              <button disabled class="w-full font-bold py-2.5 rounded-xl border flex items-center justify-center gap-2 text-xs cursor-not-allowed bg-slate-100 text-slate-500 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><circle cx="11.5" cy="14.5" r="2.5"/><path d="M13.3 16.3 15 18"/></svg>
+                Solicitud en revisión
+              </button>
+            </div>
+          </div>
+
+          <!-- CIP: BLOQUEADO -->
+          <div onclick="showOverlay(this)" class="rounded-2xl overflow-hidden border flex flex-col justify-between transition-all bg-white dark:bg-slate-900/80 border-slate-200 dark:border-slate-800 shadow-sm cursor-pointer">
+            <div class="relative w-full h-48 sm:h-52 border-b border-slate-200/80 dark:border-slate-800/90 bg-slate-100/85 dark:bg-slate-950/75 flex items-center justify-center p-3 overflow-hidden">
+              <div class="h-full aspect-[297/210] max-w-full bg-white text-slate-900 rounded-md shadow-md border border-slate-200/70 p-3 flex flex-col justify-between blur-[3px] opacity-60 scale-[0.98]">
+                <div class="text-[7px] font-extrabold text-rose-700 uppercase">CIP • CONVENIO</div>
+                <div class="space-y-1 my-auto">
+                  <div class="h-2 w-24 bg-slate-200 rounded mx-auto"></div>
+                  <div class="h-1.5 w-32 bg-slate-200 rounded mx-auto"></div>
+                </div>
+                <div class="h-1.5 w-16 bg-slate-200 rounded"></div>
+              </div>
+              <div class="card-overlay opacity-0 pointer-events-none absolute inset-0 z-10 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-[2px] transition-opacity duration-200 ease-out">
+                <div class="bg-slate-950/90 border border-white/15 rounded-xl px-3.5 py-2.5 text-center max-w-[92%] shadow-lg">
+                  <p class="text-xs font-medium text-white leading-snug text-balance">
+                    Este certificado se habilitará automáticamente al completar el pago de tus cuotas.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div class="p-5 flex-1 flex flex-col justify-between gap-4">
+              <div class="space-y-2.5">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-purple-600 text-white shadow-xs">
+                    <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                    Bloqueado
+                  </span>
+                </div>
+                <h4 class="text-sm font-bold uppercase leading-snug line-clamp-2 min-h-[2.45rem]">
+                  Colegio de Ingenieros del Perú (CIP)
+                </h4>
+                <p class="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                  Acreditación respaldada institucionalmente por el CIP para validar tus horas lectivas y especialización profesional.
+                </p>
+              </div>
+
+              <a href="#" onclick="event.stopPropagation()" class="w-full text-xs font-bold px-4 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white shadow-sm transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer">
+                <span>Pagar cuota</span>
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+              </a>
+            </div>
+          </div>
+
+          <!-- CIP: EN PROGRESO -->
+          <div onclick="showOverlay(this)" class="rounded-2xl overflow-hidden border flex flex-col justify-between transition-all bg-white dark:bg-slate-900/80 border-slate-200 dark:border-slate-800 shadow-sm cursor-pointer">
+            <div class="relative w-full h-48 sm:h-52 border-b border-slate-200/80 dark:border-slate-800/90 bg-slate-100/85 dark:bg-slate-950/75 flex items-center justify-center p-3 overflow-hidden">
+              <div class="h-full aspect-[297/210] max-w-full bg-white text-slate-900 rounded-md shadow-md border border-slate-200/70 p-3 flex flex-col justify-between blur-[3px] opacity-60 scale-[0.98]">
+                <div class="text-[7px] font-extrabold text-rose-700 uppercase">CIP • CONVENIO</div>
+                <div class="space-y-1 my-auto">
+                  <div class="h-2 w-24 bg-slate-200 rounded mx-auto"></div>
+                  <div class="h-1.5 w-32 bg-slate-200 rounded mx-auto"></div>
+                </div>
+                <div class="h-1.5 w-16 bg-slate-200 rounded"></div>
+              </div>
+              <div class="card-overlay opacity-0 pointer-events-none absolute inset-0 z-10 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-[2px] transition-opacity duration-200 ease-out">
+                <div class="bg-slate-950/90 border border-white/15 rounded-xl px-3.5 py-2.5 text-center max-w-[92%] shadow-lg">
+                  <p class="text-xs font-medium text-white leading-snug text-balance">
+                    Aprueba todos los módulos del diplomado para poder solicitar esta certificación.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div class="p-5 flex-1 flex flex-col justify-between gap-4">
+              <div class="space-y-2.5">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-600 text-white shadow-xs">
+                    <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                    En progreso
+                  </span>
+                </div>
+                <h4 class="text-sm font-bold uppercase leading-snug line-clamp-2 min-h-[2.45rem]">
+                  Colegio de Ingenieros del Perú (CIP)
+                </h4>
+                <p class="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                  Acreditación respaldada institucionalmente por el CIP para validar tus horas lectivas y especialización profesional.
+                </p>
+              </div>
+
+              <a href="#" onclick="event.stopPropagation()" class="w-full font-bold py-2.5 px-4 rounded-xl transition-all flex items-center justify-center gap-1.5 text-xs bg-amber-600 hover:bg-amber-700 text-white shadow-sm cursor-pointer">
+                <span>Ir a mis diplomados</span>
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+              </a>
+            </div>
+          </div>
+
+          <!-- CIP: ADICIONAL -->
+          <div onclick="showOverlay(this)" class="rounded-2xl overflow-hidden border flex flex-col justify-between transition-all bg-white dark:bg-slate-900/80 border-slate-200 dark:border-slate-800 shadow-sm cursor-pointer">
+            <div class="relative w-full h-48 sm:h-52 border-b border-slate-200/80 dark:border-slate-800/90 bg-slate-100/85 dark:bg-slate-950/75 flex items-center justify-center p-3 overflow-hidden">
+              <div class="h-full aspect-[297/210] max-w-full bg-white text-slate-900 rounded-md shadow-md border border-slate-200/70 p-3 flex flex-col justify-between blur-[3px] opacity-60 scale-[0.98]">
+                <div class="text-[7px] font-extrabold text-rose-700 uppercase">CIP • CONVENIO</div>
+                <div class="space-y-1 my-auto">
+                  <div class="h-2 w-24 bg-slate-200 rounded mx-auto"></div>
+                  <div class="h-1.5 w-32 bg-slate-200 rounded mx-auto"></div>
+                </div>
+                <div class="h-1.5 w-16 bg-slate-200 rounded"></div>
+              </div>
+              <div class="card-overlay opacity-0 pointer-events-none absolute inset-0 z-10 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-[2px] transition-opacity duration-200 ease-out">
+                <div class="bg-slate-950/90 border border-white/15 rounded-xl px-3.5 py-2.5 text-center max-w-[92%] shadow-lg">
+                  <p class="text-xs font-medium text-white leading-snug text-balance">
+                    Esta certificación no está incluida en tu paquete actual. Puedes adquirirla de forma adicional.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div class="p-5 flex-1 flex flex-col justify-between gap-4">
+              <div class="space-y-2.5">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-600 text-white shadow-xs">
+                    Adicional
+                  </span>
+                </div>
+                <h4 class="text-sm font-bold uppercase leading-snug line-clamp-2 min-h-[2.45rem]">
+                  Colegio de Ingenieros del Perú (CIP)
+                </h4>
+                <p class="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                  Acreditación respaldada institucionalmente por el CIP para validar tus horas lectivas y especialización profesional.
+                </p>
+              </div>
+
+              <a href="#" onclick="event.stopPropagation()" class="w-full bg-slate-800 hover:bg-slate-900 dark:bg-slate-700 dark:hover:bg-slate-600 text-white font-bold py-2.5 px-3.5 rounded-xl transition-all shadow-sm flex items-center justify-center gap-1.5 text-xs cursor-pointer">
+                <span>Adquirir certificación</span>
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+              </a>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- 4.2 SAN IGNACIO UNIVERSITY (MIAMI, FLORIDA) -->
+      <div class="space-y-4">
+        <div class="flex items-center justify-between gap-3 pb-2 border-b border-slate-200/70 dark:border-slate-800/80">
+          <h3 class="text-xs sm:text-sm font-bold uppercase tracking-wide">4.2 San Ignacio University (Miami, Florida)</h3>
+          <span class="text-xs font-bold text-indigo-600 dark:text-indigo-400">6 estados posibles</span>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+
+          <!-- MIAMI: HABILITADO -->
+          <div class="rounded-2xl overflow-hidden border flex flex-col justify-between transition-all bg-white dark:bg-slate-900/80 border-slate-200 dark:border-slate-800 hover:border-indigo-300 dark:hover:border-indigo-500/40 shadow-sm">
+            <div class="relative w-full h-48 sm:h-52 border-b border-slate-200/80 dark:border-slate-800/90 bg-slate-100/85 dark:bg-slate-950/75 flex items-center justify-center p-3 overflow-hidden">
+              <div class="h-full aspect-[297/210] max-w-full bg-white text-slate-900 rounded-md shadow-md border border-slate-200/70 p-3 flex flex-col justify-between">
+                <div class="flex items-center justify-between">
+                  <span class="text-[7px] font-extrabold tracking-widest text-indigo-800 uppercase">SAN IGNACIO • MIAMI</span>
+                  <span class="text-[6px] font-mono text-slate-400">SIU-2026-112</span>
+                </div>
+                <div class="text-center space-y-1 my-auto">
+                  <p class="text-[9px] font-extrabold text-slate-900 uppercase">JUAN CARLOS PÉREZ GÓMEZ</p>
+                  <p class="text-[6px] text-slate-500 line-clamp-2">SAN IGNACIO UNIVERSITY (MIAMI, FLORIDA)</p>
+                </div>
+                <div class="flex items-end justify-between">
+                  <span class="text-[6px] text-slate-500">325 horas académicas</span>
+                  <div class="w-6 h-6 bg-slate-900/90 rounded-[2px] flex items-center justify-center text-[5px] text-white font-mono">QR</div>
+                </div>
+              </div>
+            </div>
+
+            <div class="p-5 flex-1 flex flex-col justify-between gap-4">
+              <div class="space-y-2.5">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-600 text-white shadow-xs">
+                    <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/></svg>
+                    Habilitado
+                  </span>
+                  <span class="bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 font-bold px-2 py-0.5 rounded-lg text-[11px] tabular-nums shrink-0">
+                    Nota: 18
+                  </span>
+                </div>
+                <h4 class="text-sm font-bold uppercase leading-snug line-clamp-2 min-h-[2.45rem]">
+                  San Ignacio University (Miami, Florida)
+                </h4>
+                <div class="text-[11px] space-y-1 text-slate-500 dark:text-slate-400">
+                  <p class="truncate"><span class="font-bold text-slate-700 dark:text-slate-300">Diplomado:</span> Seguridad y Salud Ocupacional</p>
+                  <p class="truncate"><span class="font-bold text-slate-700 dark:text-slate-300">Duración:</span> 325 horas académicas</p>
+                  <p class="tabular-nums truncate"><span class="font-bold text-slate-700 dark:text-slate-300">Emisión:</span> 20/03/2026</p>
+                  <p class="tabular-nums truncate"><span class="font-bold text-slate-700 dark:text-slate-300">Código:</span> SIU-2026-112</p>
+                </div>
+              </div>
+
+              <div class="flex items-center gap-2 pt-1">
+                <button class="px-3 py-2.5 rounded-xl text-xs font-bold transition-colors border cursor-pointer flex items-center justify-center bg-white hover:bg-slate-100 text-slate-700 border-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 dark:text-slate-200 dark:border-slate-700" title="Vista previa">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+                </button>
+                <button class="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-3.5 py-2.5 rounded-xl text-xs transition-colors flex items-center justify-center gap-1.5 shadow-sm cursor-pointer">
+                  <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+                  Descargar
+                </button>
+              </div>
+            </div>
+          </div>
+
+          <!-- MIAMI: POR SOLICITAR -->
+          <div onclick="showOverlay(this)" class="rounded-2xl overflow-hidden border flex flex-col justify-between transition-all bg-white dark:bg-slate-900/80 border-slate-200 dark:border-slate-800 hover:border-indigo-300 dark:hover:border-indigo-500/40 shadow-sm cursor-pointer">
+            <div class="relative w-full h-48 sm:h-52 border-b border-slate-200/80 dark:border-slate-800/90 bg-slate-100/85 dark:bg-slate-950/75 flex items-center justify-center p-3 overflow-hidden">
+              <div class="h-full aspect-[297/210] max-w-full bg-white text-slate-900 rounded-md shadow-md border border-slate-200/70 p-3 flex flex-col justify-between blur-[3px] opacity-65 scale-[0.98]">
+                <div class="text-[7px] font-extrabold text-indigo-800 uppercase">SAN IGNACIO UNIVERSITY</div>
+                <div class="space-y-1 my-auto">
+                  <div class="h-2 w-24 bg-slate-200 rounded mx-auto"></div>
+                  <div class="h-1.5 w-32 bg-slate-200 rounded mx-auto"></div>
+                </div>
+                <div class="h-1.5 w-16 bg-slate-200 rounded"></div>
+              </div>
+              <div class="card-overlay opacity-0 pointer-events-none absolute inset-0 z-10 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-[2px] transition-opacity duration-200 ease-out">
+                <div class="bg-slate-950/90 border border-white/15 rounded-xl px-3.5 py-2.5 text-center max-w-[92%] shadow-lg">
+                  <p class="text-xs font-medium text-white leading-snug text-balance">
+                    Tu diplomado está completo. Haz clic en el botón inferior para solicitar tu certificado.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div class="p-5 flex-1 flex flex-col justify-between gap-4">
+              <div class="space-y-2.5">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-sky-600 text-white shadow-xs">
+                    <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                    Por solicitar
+                  </span>
+                </div>
+                <h4 class="text-sm font-bold uppercase leading-snug line-clamp-2 min-h-[2.45rem]">
+                  San Ignacio University (Miami, Florida)
+                </h4>
+                <p class="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                  Certificación académica internacional expedida desde EE.UU. con validez global en tu programa de alta especialización.
+                </p>
+              </div>
+
+              <button onclick="event.stopPropagation()" class="w-full font-bold py-2.5 rounded-xl transition-all flex items-center justify-center gap-1.5 text-xs bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm cursor-pointer">
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="m22 2-7 20-4-9-9-4Z"/><path d="M22 2 11 13"/></svg>
+                Solicitar certificación internacional
+              </button>
+            </div>
+          </div>
+
+          <!-- MIAMI: EN TRÁMITE -->
+          <div onclick="showOverlay(this)" class="rounded-2xl overflow-hidden border flex flex-col justify-between transition-all bg-white dark:bg-slate-900/80 border-slate-200 dark:border-slate-800 shadow-sm cursor-pointer">
+            <div class="relative w-full h-48 sm:h-52 border-b border-slate-200/80 dark:border-slate-800/90 bg-slate-100/85 dark:bg-slate-950/75 flex items-center justify-center p-3 overflow-hidden">
+              <div class="h-full aspect-[297/210] max-w-full bg-white text-slate-900 rounded-md shadow-md border border-slate-200/70 p-3 flex flex-col justify-between blur-[3px] opacity-65 scale-[0.98]">
+                <div class="text-[7px] font-extrabold text-indigo-800 uppercase">SAN IGNACIO UNIVERSITY</div>
+                <div class="space-y-1 my-auto">
+                  <div class="h-2 w-24 bg-slate-200 rounded mx-auto"></div>
+                  <div class="h-1.5 w-32 bg-slate-200 rounded mx-auto"></div>
+                </div>
+                <div class="h-1.5 w-16 bg-slate-200 rounded"></div>
+              </div>
+              <div class="card-overlay opacity-0 pointer-events-none absolute inset-0 z-10 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-[2px] transition-opacity duration-200 ease-out">
+                <div class="bg-slate-950/90 border border-white/15 rounded-xl px-3.5 py-2.5 text-center max-w-[92%] shadow-lg">
+                  <p class="text-xs font-medium text-white leading-snug text-balance">
+                    Tu solicitud fue recibida y está en proceso de validación y emisión.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div class="p-5 flex-1 flex flex-col justify-between gap-4">
+              <div class="space-y-2.5">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-sky-600 text-white shadow-xs">
+                    <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                    En trámite
+                  </span>
+                </div>
+                <h4 class="text-sm font-bold uppercase leading-snug line-clamp-2 min-h-[2.45rem]">
+                  San Ignacio University (Miami, Florida)
+                </h4>
+                <p class="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                  Certificación académica internacional expedida desde EE.UU. con validez global en tu programa de alta especialización.
+                </p>
+              </div>
+
+              <button disabled class="w-full font-bold py-2.5 rounded-xl border flex items-center justify-center gap-2 text-xs cursor-not-allowed bg-slate-100 text-slate-500 border-slate-200 dark:bg-slate-800 dark:text-slate-400 dark:border-slate-700">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><circle cx="11.5" cy="14.5" r="2.5"/><path d="M13.3 16.3 15 18"/></svg>
+                Solicitud en revisión
+              </button>
+            </div>
+          </div>
+
+          <!-- MIAMI: BLOQUEADO -->
+          <div onclick="showOverlay(this)" class="rounded-2xl overflow-hidden border flex flex-col justify-between transition-all bg-white dark:bg-slate-900/80 border-slate-200 dark:border-slate-800 shadow-sm cursor-pointer">
+            <div class="relative w-full h-48 sm:h-52 border-b border-slate-200/80 dark:border-slate-800/90 bg-slate-100/85 dark:bg-slate-950/75 flex items-center justify-center p-3 overflow-hidden">
+              <div class="h-full aspect-[297/210] max-w-full bg-white text-slate-900 rounded-md shadow-md border border-slate-200/70 p-3 flex flex-col justify-between blur-[3px] opacity-60 scale-[0.98]">
+                <div class="text-[7px] font-extrabold text-indigo-800 uppercase">SAN IGNACIO UNIVERSITY</div>
+                <div class="space-y-1 my-auto">
+                  <div class="h-2 w-24 bg-slate-200 rounded mx-auto"></div>
+                  <div class="h-1.5 w-32 bg-slate-200 rounded mx-auto"></div>
+                </div>
+                <div class="h-1.5 w-16 bg-slate-200 rounded"></div>
+              </div>
+              <div class="card-overlay opacity-0 pointer-events-none absolute inset-0 z-10 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-[2px] transition-opacity duration-200 ease-out">
+                <div class="bg-slate-950/90 border border-white/15 rounded-xl px-3.5 py-2.5 text-center max-w-[92%] shadow-lg">
+                  <p class="text-xs font-medium text-white leading-snug text-balance">
+                    Este certificado se habilitará automáticamente al completar el pago de tus cuotas.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div class="p-5 flex-1 flex flex-col justify-between gap-4">
+              <div class="space-y-2.5">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-purple-600 text-white shadow-xs">
+                    <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect width="18" height="11" x="3" y="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+                    Bloqueado
+                  </span>
+                </div>
+                <h4 class="text-sm font-bold uppercase leading-snug line-clamp-2 min-h-[2.45rem]">
+                  San Ignacio University (Miami, Florida)
+                </h4>
+                <p class="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                  Certificación académica internacional expedida desde EE.UU. con validez global en tu programa de alta especialización.
+                </p>
+              </div>
+
+              <a href="#" onclick="event.stopPropagation()" class="w-full text-xs font-bold px-4 py-2.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white shadow-sm transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer">
+                <span>Pagar cuota</span>
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+              </a>
+            </div>
+          </div>
+
+          <!-- MIAMI: EN PROGRESO -->
+          <div onclick="showOverlay(this)" class="rounded-2xl overflow-hidden border flex flex-col justify-between transition-all bg-white dark:bg-slate-900/80 border-slate-200 dark:border-slate-800 shadow-sm cursor-pointer">
+            <div class="relative w-full h-48 sm:h-52 border-b border-slate-200/80 dark:border-slate-800/90 bg-slate-100/85 dark:bg-slate-950/75 flex items-center justify-center p-3 overflow-hidden">
+              <div class="h-full aspect-[297/210] max-w-full bg-white text-slate-900 rounded-md shadow-md border border-slate-200/70 p-3 flex flex-col justify-between blur-[3px] opacity-60 scale-[0.98]">
+                <div class="text-[7px] font-extrabold text-indigo-800 uppercase">SAN IGNACIO UNIVERSITY</div>
+                <div class="space-y-1 my-auto">
+                  <div class="h-2 w-24 bg-slate-200 rounded mx-auto"></div>
+                  <div class="h-1.5 w-32 bg-slate-200 rounded mx-auto"></div>
+                </div>
+                <div class="h-1.5 w-16 bg-slate-200 rounded"></div>
+              </div>
+              <div class="card-overlay opacity-0 pointer-events-none absolute inset-0 z-10 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-[2px] transition-opacity duration-200 ease-out">
+                <div class="bg-slate-950/90 border border-white/15 rounded-xl px-3.5 py-2.5 text-center max-w-[92%] shadow-lg">
+                  <p class="text-xs font-medium text-white leading-snug text-balance">
+                    Aprueba todos los módulos del diplomado para poder solicitar esta certificación.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div class="p-5 flex-1 flex flex-col justify-between gap-4">
+              <div class="space-y-2.5">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-600 text-white shadow-xs">
+                    <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>
+                    En progreso
+                  </span>
+                </div>
+                <h4 class="text-sm font-bold uppercase leading-snug line-clamp-2 min-h-[2.45rem]">
+                  San Ignacio University (Miami, Florida)
+                </h4>
+                <p class="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                  Certificación académica internacional expedida desde EE.UU. con validez global en tu programa de alta especialización.
+                </p>
+              </div>
+
+              <a href="#" onclick="event.stopPropagation()" class="w-full font-bold py-2.5 px-4 rounded-xl transition-all flex items-center justify-center gap-1.5 text-xs bg-amber-600 hover:bg-amber-700 text-white shadow-sm cursor-pointer">
+                <span>Ir a mis diplomados</span>
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+              </a>
+            </div>
+          </div>
+
+          <!-- MIAMI: ADICIONAL -->
+          <div onclick="showOverlay(this)" class="rounded-2xl overflow-hidden border flex flex-col justify-between transition-all bg-white dark:bg-slate-900/80 border-slate-200 dark:border-slate-800 shadow-sm cursor-pointer">
+            <div class="relative w-full h-48 sm:h-52 border-b border-slate-200/80 dark:border-slate-800/90 bg-slate-100/85 dark:bg-slate-950/75 flex items-center justify-center p-3 overflow-hidden">
+              <div class="h-full aspect-[297/210] max-w-full bg-white text-slate-900 rounded-md shadow-md border border-slate-200/70 p-3 flex flex-col justify-between blur-[3px] opacity-60 scale-[0.98]">
+                <div class="text-[7px] font-extrabold text-indigo-800 uppercase">SAN IGNACIO UNIVERSITY</div>
+                <div class="space-y-1 my-auto">
+                  <div class="h-2 w-24 bg-slate-200 rounded mx-auto"></div>
+                  <div class="h-1.5 w-32 bg-slate-200 rounded mx-auto"></div>
+                </div>
+                <div class="h-1.5 w-16 bg-slate-200 rounded"></div>
+              </div>
+              <div class="card-overlay opacity-0 pointer-events-none absolute inset-0 z-10 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-[2px] transition-opacity duration-200 ease-out">
+                <div class="bg-slate-950/90 border border-white/15 rounded-xl px-3.5 py-2.5 text-center max-w-[92%] shadow-lg">
+                  <p class="text-xs font-medium text-white leading-snug text-balance">
+                    Esta certificación no está incluida en tu paquete actual. Puedes adquirirla de forma adicional.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div class="p-5 flex-1 flex flex-col justify-between gap-4">
+              <div class="space-y-2.5">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-600 text-white shadow-xs">
+                    Adicional
+                  </span>
+                </div>
+                <h4 class="text-sm font-bold uppercase leading-snug line-clamp-2 min-h-[2.45rem]">
+                  San Ignacio University (Miami, Florida)
+                </h4>
+                <p class="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                  Certificación académica internacional expedida desde EE.UU. con validez global en tu programa de alta especialización.
+                </p>
+              </div>
+
+              <a href="#" onclick="event.stopPropagation()" class="w-full bg-slate-800 hover:bg-slate-900 dark:bg-slate-700 dark:hover:bg-slate-600 text-white font-bold py-2.5 px-3.5 rounded-xl transition-all shadow-sm flex items-center justify-center gap-1.5 text-xs cursor-pointer">
+                <span>Adquirir certificación</span>
+                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+              </a>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- 4.3 PROGRAMA DREAMBUILDER -->
+      <div class="space-y-4">
+        <div class="flex items-center justify-between gap-3 pb-2 border-b border-slate-200/70 dark:border-slate-800/80">
+          <h3 class="text-xs sm:text-sm font-bold uppercase tracking-wide">4.3 Programa DreamBuilder</h3>
+          <span class="text-xs font-bold text-sky-600 dark:text-sky-400">1 único estado (solo visible si el paquete lo incluye)</span>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+
+          <!-- DREAMBUILDER: ÚNICO ESTADO -->
+          <div class="rounded-2xl overflow-hidden border flex flex-col justify-between transition-all bg-white dark:bg-slate-900/80 border-slate-200 dark:border-slate-800 hover:border-indigo-300 dark:hover:border-indigo-500/40 shadow-sm">
+            <div class="relative w-full h-48 sm:h-52 border-b border-slate-200/80 dark:border-slate-800/90 bg-slate-100/85 dark:bg-slate-950/75 flex items-center justify-center p-3 overflow-hidden">
+              <div class="h-full aspect-[297/210] max-w-full bg-white text-slate-900 rounded-md shadow-md border border-slate-200/70 p-3 flex flex-col justify-between relative overflow-hidden">
+                <div class="absolute top-0 inset-x-0 h-1.5 bg-gradient-to-r from-sky-600 via-amber-500 to-rose-600"></div>
+                <div class="flex items-center justify-between pt-1">
+                  <span class="text-[6.5px] font-extrabold tracking-widest text-sky-800 uppercase">DREAMBUILDER</span>
+                  <span class="text-[6px] font-bold text-amber-600">ASU</span>
+                </div>
+                <div class="text-center space-y-1 my-auto">
+                  <p class="text-[6px] uppercase tracking-widest text-slate-400">Certificate of Completion</p>
+                  <p class="text-[8.5px] font-extrabold text-slate-900 uppercase">PROGRAMA DREAMBUILDER</p>
+                  <p class="text-[5.5px] text-slate-500">Arizona State University &amp; Freeport-McMoRan</p>
+                </div>
+                <div class="flex items-end justify-between">
+                  <span class="text-[5.5px] text-slate-400">Portal externo oficial</span>
+                  <span class="text-[6px] font-bold text-sky-700">Referencial</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="p-5 flex-1 flex flex-col justify-between gap-4">
+              <div class="space-y-2.5">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-600 text-white shadow-xs">
+                    <svg class="w-3 h-3" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="m9 11 3 3L22 4"/></svg>
+                    Habilitado
+                  </span>
+                </div>
+                <h4 class="text-sm font-bold uppercase leading-snug line-clamp-2 min-h-[2.45rem]">
+                  Programa DreamBuilder
+                </h4>
+                <p class="text-xs leading-relaxed text-slate-600 dark:text-slate-400">
+                  Acreditación en gestión empresarial y emprendimiento internacional respaldada por la Universidad de Arizona y Freeport-McMoRan.
+                </p>
+              </div>
+
+              <a href="#" class="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 rounded-xl transition-all shadow-sm flex items-center justify-center gap-2 text-xs cursor-pointer">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09z"/><path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2z"/><path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0"/><path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5"/></svg>
+                Ingresar al portal
+              </a>
+            </div>
+          </div>
+
+        </div>
+      </div>
+
+    </section>
+
+  </div>
+
+  <script>
+    function toggleTheme() {
+      const html = document.documentElement;
+      const isDark = html.classList.toggle('dark');
+      document.getElementById('themeIcon').textContent = isDark ? '☀️' : '🌙';
+      document.getElementById('themeLabel').textContent = isDark ? 'Cambiar a modo claro' : 'Cambiar a modo oscuro';
+    }
+
+    const overlayTimers = new WeakMap();
+    function showOverlay(card) {
+      const overlay = card.querySelector('.card-overlay');
+      if (!overlay) return;
+      if (overlayTimers.has(card)) {
+        clearTimeout(overlayTimers.get(card));
+      }
+      overlay.classList.remove('opacity-0');
+      overlay.classList.add('opacity-100');
+      const t = setTimeout(() => {
+        overlay.classList.remove('opacity-100');
+        overlay.classList.add('opacity-0');
+      }, 3500);
+      overlayTimers.set(card, t);
+    }
+  </script>
+</body>
+</html>

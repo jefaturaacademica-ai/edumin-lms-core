@@ -173,9 +173,9 @@ export async function POST(req: Request) {
     if (accion === 'restablecer') {
       const { token, password } = body;
 
-      if (!password || typeof password !== 'string' || password.length < 6) {
+      if (!password || typeof password !== 'string' || password.length < 8) {
         return NextResponse.json(
-          { success: false, error: 'La nueva contraseña debe tener al menos 6 caracteres.' },
+          { success: false, error: 'La nueva contraseña debe tener al menos 8 caracteres.' },
           { status: 400 }
         );
       }

@@ -162,8 +162,8 @@ export function AnimatedLoginForm({ className = "" }: AnimatedLoginFormProps) {
     e.preventDefault();
     setRecuperarError(null);
 
-    if (nuevaPassword.length < 6) {
-      setRecuperarError("La contraseña debe tener al menos 6 caracteres.");
+    if (nuevaPassword.length < 8) {
+      setRecuperarError("La contraseña debe tener al menos 8 caracteres.");
       return;
     }
 
@@ -321,7 +321,7 @@ export function AnimatedLoginForm({ className = "" }: AnimatedLoginFormProps) {
                     className="h-11 w-full rounded-xl border border-white/15 bg-white/[0.05] pl-11 pr-11 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
                     value={nuevaPassword}
                     onChange={(e) => setNuevaPassword(e.target.value)}
-                    placeholder="Mínimo 6 caracteres"
+                    placeholder="Mínimo 8 caracteres"
                     required
                   />
                   <button
