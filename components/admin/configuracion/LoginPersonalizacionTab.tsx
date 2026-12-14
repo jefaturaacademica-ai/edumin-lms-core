@@ -15,14 +15,17 @@ import {
   ExternalLink,
   Layers,
   X,
-  Lightbulb
+  Lightbulb,
+  History,
+  Trash2
 } from 'lucide-react';
-import { type ModoLoginContenido } from '@/lib/types/loginBanner';
+import { type ModoLoginContenido, type CampanaHtmlHistorialItem } from '@/lib/types/loginBanner';
 
 export function LoginPersonalizacionTab() {
   const [modo, setModo] = useState<ModoLoginContenido>('contactos');
   const [tituloCampana, setTituloCampana] = useState('');
   const [htmlPersonalizado, setHtmlPersonalizado] = useState('');
+  const [historial, setHistorial] = useState<CampanaHtmlHistorialItem[]>([]);
   
   const [cargando, setCargando] = useState(true);
   const [guardando, setGuardando] = useState(false);
@@ -44,6 +47,7 @@ export function LoginPersonalizacionTab() {
           setModo(data.config.modo || 'contactos');
           setTituloCampana(data.config.tituloCampana || '');
           setHtmlPersonalizado(data.config.htmlPersonalizado || '');
+          setHistorial(Array.isArray(data.config.historial) ? data.config.historial : []);
         }
       }
     } catch (e) {
@@ -90,6 +94,10 @@ export function LoginPersonalizacionTab() {
       });
 
       if (res.ok) {
+        const data = await res.json();
+        if (data.config?.historial) {
+          setHistorial(data.config.historial);
+        }
         setMensaje({ 
           tipo: 'exito', 
           texto: '¡Configuración guardada y publicada! Los cambios ya están visibles en la pantalla de login.' 
@@ -103,6 +111,20 @@ export function LoginPersonalizacionTab() {
       setMensaje({ tipo: 'error', texto: 'Error de conexión con el servidor.' });
     } finally {
       setGuardando(false);
+    }
+  };
+
+  const handleEliminarHistorial = async (id: string) => {
+    try {
+      const res = await fetch(`/api/admin/configuracion-login?id=${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+      });
+      if (res.ok) {
+        const data = await res.json();
+        setHistorial(Array.isArray(data.config?.historial) ? data.config.historial : []);
+      }
+    } catch {
+      // silencioso
     }
   };
 
@@ -384,6 +406,51 @@ export function LoginPersonalizacionTab() {
             </div>
 
           </div>
+
+          {/* Historial de campañas HTML guardadas */}
+          {historial.length > 0 && (
+            <div className="pt-4 border-t border-slate-100 space-y-2.5">
+              <div className="flex items-center gap-2">
+                <History className="size-4 text-indigo-600" />
+                <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider">
+                  Campañas HTML guardadas ({historial.length})
+                </h4>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                {historial.map((item) => (
+                  <div
+                    key={item.id}
+                    className="flex items-center justify-between gap-2 p-3 rounded-xl border border-slate-200 bg-slate-50/70 hover:border-indigo-300 transition"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTituloCampana(item.titulo);
+                        setHtmlPersonalizado(item.html);
+                        setMensaje({ tipo: 'exito', texto: `Campaña "${item.titulo}" cargada en el editor.` });
+                        setTimeout(() => setMensaje(null), 3000);
+                      }}
+                      className="text-left min-w-0 flex-1 cursor-pointer"
+                      title="Cargar esta campaña en el editor"
+                    >
+                      <p className="text-xs font-bold text-slate-900 truncate">{item.titulo}</p>
+                      <p className="text-[11px] text-slate-500">
+                        {new Date(item.fecha).toLocaleDateString('es-PE', { day: '2-digit', month: 'short', year: 'numeric' })}
+                      </p>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleEliminarHistorial(item.id)}
+                      className="p-1.5 text-slate-400 hover:text-rose-600 transition cursor-pointer shrink-0"
+                      title="Eliminar del historial"
+                    >
+                      <Trash2 className="size-3.5" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
 
         </div>
       )}

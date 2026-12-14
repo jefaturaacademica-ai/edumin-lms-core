@@ -473,7 +473,9 @@ export default function PagosEstudiantePage() {
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800 font-medium">
                       {cargosExtrasItems.map((item: any) => (
                         <tr key={item.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition">
-                          <td title={item.concepto} className="py-4 px-4 font-bold text-slate-900 dark:text-white w-[320px] min-w-[320px] max-w-[320px] truncate">{item.concepto}</td>
+                          <td className="py-4 px-4 font-bold text-slate-900 dark:text-white w-[320px] min-w-[320px] max-w-[320px] whitespace-normal">
+                            <span className="line-clamp-2" title={item.concepto}>{item.concepto}</span>
+                          </td>
                           <td className="py-4 px-4 tabular-nums font-bold text-slate-900 dark:text-white whitespace-nowrap">S/ {Number(item.monto).toFixed(2)}</td>
                           <td className="py-4 px-4 tabular-nums text-slate-600 dark:text-slate-400 whitespace-nowrap">{item.fecha_pago}</td>
                           <td className="py-4 px-4 whitespace-nowrap">
@@ -547,7 +549,9 @@ export default function PagosEstudiantePage() {
                           creditoActivo.items.map((item: any) => (
                           <tr key={item.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition">
                             <td className="py-4 px-4 font-bold text-slate-900 dark:text-white whitespace-nowrap">{item.cuota}</td>
-                            <td title={item.concepto} className="py-4 px-4 text-slate-700 dark:text-slate-300 w-[320px] min-w-[320px] max-w-[320px] truncate">{item.concepto}</td>
+                            <td className="py-4 px-4 text-slate-700 dark:text-slate-300 w-[320px] min-w-[320px] max-w-[320px] whitespace-normal">
+                              <span className="line-clamp-2" title={item.concepto}>{item.concepto}</span>
+                            </td>
                             <td className="py-4 px-4 tabular-nums font-bold text-slate-900 dark:text-white whitespace-nowrap">S/ {Number(item.monto).toFixed(2)}</td>
                             <td className="py-4 px-4 tabular-nums font-semibold text-slate-700 dark:text-slate-300 whitespace-nowrap">{item.fecha_vencimiento}</td>
                             <td className="py-4 px-4 whitespace-nowrap">
@@ -586,7 +590,7 @@ export default function PagosEstudiantePage() {
                           ))
                         ) : (
                           <tr>
-                            <td colSpan={6} className="text-center py-10 text-slate-400 italic">
+                            <td colSpan={5} className="text-center py-10 text-slate-400 italic">
                               No cuentas con cuotas ni cronogramas de pago registrados aún.
                             </td>
                           </tr>
@@ -621,7 +625,6 @@ export default function PagosEstudiantePage() {
                     <th className="py-3 px-4">N.º de recibo</th>
                     <th className="py-3 px-4">Concepto de pago</th>
                     <th className="py-3 px-4">Monto abonado</th>
-                    <th className="py-3 px-4">Medio de pago</th>
                     <th className="py-3 px-4">Fecha de pago</th>
                     <th className="py-3 px-4 text-right">Acción</th>
                   </tr>
@@ -631,9 +634,10 @@ export default function PagosEstudiantePage() {
                     comprobantesVisibles.map((item: any) => (
                       <tr key={item.id} className="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition">
                         <td className="py-4 px-4 tabular-nums font-bold text-indigo-600 dark:text-indigo-400 whitespace-nowrap">{item.comprobante}</td>
-                        <td className="py-4 px-4 text-slate-700 dark:text-slate-300 min-w-[320px] whitespace-nowrap">{item.concepto}</td>
+                        <td className="py-4 px-4 text-slate-700 dark:text-slate-300 w-[320px] min-w-[320px] max-w-[320px] whitespace-normal">
+                          <span className="line-clamp-2" title={item.concepto}>{item.concepto}</span>
+                        </td>
                         <td className="py-4 px-4 tabular-nums font-bold text-emerald-600 dark:text-emerald-400 whitespace-nowrap">S/ {Number(item.monto).toFixed(2)}</td>
-                        <td className="py-4 px-4 text-slate-600 dark:text-slate-400 whitespace-nowrap">{item.medio}</td>
                         <td className="py-4 px-4 tabular-nums text-slate-600 dark:text-slate-400 whitespace-nowrap">{item.fecha_pago || item.fecha_vencimiento}</td>
                         <td className="py-4 px-4 text-right whitespace-nowrap">
                           <button
@@ -647,7 +651,7 @@ export default function PagosEstudiantePage() {
                     ))
                   ) : (
                     <tr>
-                      <td colSpan={6} className="text-center py-10 text-slate-400 italic">
+                      <td colSpan={5} className="text-center py-10 text-slate-400 italic">
                         No se registran comprobantes emitidos aún.
                       </td>
                     </tr>

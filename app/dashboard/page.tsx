@@ -463,7 +463,21 @@ export default async function DashboardPage() {
         <div className="mx-auto max-w-6xl">
           <div className="max-w-3xl">
             <h1 className="text-3xl font-extrabold leading-tight tracking-tight text-white sm:text-4xl lg:text-5xl drop-shadow-md [text-wrap:balance]">
-              ¡Hola, <span className="text-blue-400 font-black">{primerNombre}</span>, bienvenid@ a tu ruta de aprendizaje!
+              {(() => {
+                const plantilla = bienvenidaConfig.mensajePlantilla || '¡Hola, {nombre}, bienvenido a tu portal de especialización ejecutiva!';
+                const partes = plantilla.split('{nombre}');
+                if (partes.length === 1) {
+                  return plantilla;
+                }
+                return partes.map((parte, idx) => (
+                  <span key={idx}>
+                    {parte}
+                    {idx < partes.length - 1 && (
+                      <span className="text-blue-400 font-black">{primerNombre}</span>
+                    )}
+                  </span>
+                ));
+              })()}
             </h1>
           </div>
         </div>

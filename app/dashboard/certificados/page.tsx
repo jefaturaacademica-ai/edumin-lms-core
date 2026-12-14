@@ -254,7 +254,6 @@ function CertificadoMiniatura({
   const esVertical = orientacion === 'vertical';
   const tituloAccesible = modulo || programa;
   const aplicarBlur = bloqueadoPorCuota || difuminado;
-  const [cargandoMiniatura, setCargandoMiniatura] = useState(false);
 
   const contenido = (
     <div
@@ -268,10 +267,6 @@ function CertificadoMiniatura({
       <div
         className={`pointer-events-none select-none h-full flex items-center justify-center ${
           esVertical ? 'aspect-[210/297]' : 'aspect-[297/210] max-w-full'
-        } ${
-          aplicarBlur
-            ? 'blur-[3px] opacity-65 scale-[0.98]'
-            : ''
         }`}
       >
         <AvanzaCertificateRenderer
@@ -288,18 +283,10 @@ function CertificadoMiniatura({
           imagenFondoUrl={imagenFondoUrl}
           diseno={diseno}
           incluyeQr={aplicarBlur ? false : incluyeQr}
-          ocultarLoader={aplicarBlur}
-          onImagenCargandoChange={setCargandoMiniatura}
+          blurContenido={aplicarBlur}
           className="!shadow-md !border-slate-200/70 !rounded-md"
         />
       </div>
-
-      {aplicarBlur && cargandoMiniatura && (
-        <div className="absolute inset-0 z-20 flex items-center justify-center pointer-events-none">
-          <div className="absolute inset-0 bg-slate-200/40 dark:bg-slate-800/40 animate-pulse" />
-          <Loader2 className="relative z-10 w-6 h-6 animate-spin text-indigo-600 dark:text-indigo-400" />
-        </div>
-      )}
 
       {overlayMensaje && (
         <TarjetaBloqueoOverlay
@@ -1064,12 +1051,29 @@ function CertificadosContent() {
     const creditos = (pagosEstudiante || []).filter((p: any) => p && !p.is_cargo_extra);
 
     const resolverPaqueteParaDiplomado = (tituloDip?: string, idx?: number) => {
+      const buscarCfgPaquete = (codigo: string) => {
+        if (!codigo) return null;
+        return (
+          paquetesConfig[codigo] ||
+          Object.values(paquetesConfig).find(
+            (p: any) => String(p?.id || '').toUpperCase().trim() === codigo || String(p?.nombre || '').toUpperCase().trim() === codigo
+          ) ||
+          null
+        );
+      };
+
       const credPorProg = tituloDip
         ? creditos.find((p: any) => p.programa && sonProgramasEquivalentes(p.programa, tituloDip))
         : null;
-      const credFallback = credPorProg || (typeof idx === 'number' ? creditos[idx] : null);
-      const codPkg = String(credFallback?.paquete || paqueteUsuario || '').toUpperCase().trim();
-      const pkgCfg = (codPkg && paquetesConfig[codPkg]) ? paquetesConfig[codPkg] : configPaqueteEstudiante;
+      const credPorIdx = typeof idx === 'number' && idx < creditos.length ? creditos[idx] : null;
+      const credRenovable = creditos.find((p: any) => {
+        const c = String(p?.paquete || '').toUpperCase().trim();
+        const cfg = buscarCfgPaquete(c);
+        return Boolean(cfg?.diplomadosRenovables) || c === 'ILIMITADO';
+      });
+      const credFallback = credPorProg || credPorIdx || credRenovable || (creditos.length === 1 ? creditos[0] : null);
+      const codPkg = String(credFallback?.paquete || (!credFallback ? paqueteUsuario : '') || '').toUpperCase().trim();
+      const pkgCfg = buscarCfgPaquete(codPkg) || (!credFallback?.paquete ? configPaqueteEstudiante : null);
       return { cred: credFallback, codPkg, pkgCfg };
     };
 
@@ -2700,25 +2704,16 @@ function CertificadosContent() {
                       : 'bg-white border-slate-200 hover:border-indigo-300 shadow-sm'
                   }`}
                 >
-                  {/* Miniatura referencial DreamBuilder sobre fondo neutro uniforme */}
+                  {/* Miniatura A4 horizontal del portal DreamBuilder sobre fondo neutro uniforme */}
                   <div className={`relative w-full h-48 sm:h-52 border-b flex items-center justify-center p-3 overflow-hidden transition-colors ${
                     esOscuro ? 'bg-slate-950/75 border-slate-800/90' : 'bg-slate-100/85 border-slate-200/80'
                   }`}>
-                    <div className="h-full aspect-[297/210] max-w-full bg-white text-slate-900 rounded-md shadow-md border border-slate-200/70 p-3 flex flex-col justify-between relative overflow-hidden">
-                      <div className="absolute top-0 inset-x-0 h-1.5 bg-gradient-to-r from-sky-600 via-amber-500 to-rose-600" />
-                      <div className="flex items-center justify-between pt-1">
-                        <span className="text-[7px] font-extrabold tracking-widest text-sky-800 uppercase">DREAMBUILDER</span>
-                        <span className="text-[6px] font-bold text-amber-600">ASU</span>
-                      </div>
-                      <div className="text-center space-y-1 my-auto">
-                        <p className="text-[6px] uppercase tracking-widest text-slate-400">Certificate of Completion</p>
-                        <p className="text-[9px] font-extrabold text-slate-900 uppercase">PROGRAMA DREAMBUILDER</p>
-                        <p className="text-[6px] text-slate-500">Arizona State University &amp; Freeport-McMoRan</p>
-                      </div>
-                      <div className="flex items-end justify-between">
-                        <span className="text-[6px] text-slate-400">Portal externo oficial</span>
-                        <span className="text-[6px] font-bold text-sky-700">Referencial</span>
-                      </div>
+                    <div className="h-full aspect-[297/210] max-w-full bg-white rounded-md shadow-md border border-slate-200/70 overflow-hidden">
+                      <img
+                        src="/assets/dreambuilder/portada-a4.png"
+                        alt="Portada oficial del Programa DreamBuilder"
+                        className="h-full w-full object-cover object-top"
+                      />
                     </div>
                   </div>
 

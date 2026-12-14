@@ -2,9 +2,25 @@ import fs from 'fs';
 import path from 'path';
 import { createAdminClient } from '@/lib/supabase/admin';
 
+export interface BienvenidaSaludoHistorial {
+  id: string;
+  mensajePlantilla: string;
+  imagenFondo: string;
+  fecha: string;
+}
+
+export interface BienvenidaImagenHistorial {
+  id: string;
+  url: string;
+  nombre: string;
+  fecha: string;
+}
+
 export interface BienvenidaConfig {
   mensajePlantilla: string; // Ej: "¡Hola, {nombre}, bienvenido a tu portal de especialización ejecutiva!"
   imagenFondo: string;
+  historialSaludos?: BienvenidaSaludoHistorial[];
+  historialImagenes?: BienvenidaImagenHistorial[];
 }
 
 const FILE_PATH = path.join(process.cwd(), 'lib', 'data', 'bienvenidaConfig.json');

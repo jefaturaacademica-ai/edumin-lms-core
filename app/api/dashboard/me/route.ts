@@ -129,7 +129,7 @@ function parseCreditoRow(pag: any) {
   let rowNroOperacion = nro_operacion;
   let rowComprobante = comprobante;
   let nro_pagare = pag.nro_pagare || undefined;
-  let paquete: string | undefined = undefined;
+  let paquete: string | undefined = pag.paquete || pag.paquete_adquirido || undefined;
   let programa: string | undefined = undefined;
   let ultimoMetodo = 'Sin registro';
 
@@ -643,7 +643,7 @@ export async function GET(req: Request) {
       esAdminSinDatos: esAdmin && !tieneDatosEstudiante,
     });
 
-    const eduminCredits = calculateEduminCredits({
+    let eduminCredits = calculateEduminCredits({
       paqueteAdquirido: effectivePkgKey,
       cuotasPagadas: paymentState.cuotasPagadas,
       cuotasTotales: paymentState.cuotasTotales,
@@ -656,6 +656,90 @@ export async function GET(req: Request) {
       creditosDiplomadosBase: Math.max(diplomadosBaseAcumulado, cupos.diplomados.asignados),
       creditosCursosBase: Math.max(cursosBaseAcumulado, cupos.cursos.asignados),
     });
+
+    // Cuando existen 2 o más contratos/paquetes, evaluar la restricción de cuotas de cada paquete de forma independiente y sumar sus créditos habilitados
+    if (contratosPagos.length > 1) {
+      let totalDipContratados = 0;
+      let totalDipLiberados = 0;
+      let totalDipHabilitados = 0;
+      let totalCurContratados = 0;
+      let totalCurLiberados = 0;
+      let totalCurHabilitados = 0;
+      const dipConsumidosTotal = cupos.diplomados.canjeados;
+      const curConsumidosTotal = filtrarCursosReales(cursos_json).length;
+      let dipConsumidosRestantes = dipConsumidosTotal;
+      let curConsumidosRestantes = curConsumidosTotal;
+
+      for (const pag of contratosPagos) {
+        let pkgNombreRow: string | null = pag.paquete || pag.paquete_adquirido || null;
+        let snapshotDip: number | undefined = undefined;
+        let snapshotCur: number | undefined = undefined;
+        if (typeof pag.metodo === 'string' && pag.metodo.startsWith('CREDITO_')) {
+          try {
+            const parsed = JSON.parse(pag.metodo.substring(pag.metodo.indexOf('|') + 1).trim());
+            pkgNombreRow = parsed.paquete || parsed.paquete_adquirido || pkgNombreRow;
+            if (parsed.creditos_snapshot) {
+              if (parsed.creditos_snapshot.diplomados !== undefined) snapshotDip = Number(parsed.creditos_snapshot.diplomados);
+              if (parsed.creditos_snapshot.cursos !== undefined) snapshotCur = Number(parsed.creditos_snapshot.cursos);
+            }
+          } catch {}
+        }
+        const rowKey = String(pkgNombreRow || effectivePkgKey).toUpperCase().trim();
+        const rowCfg = paquetesMap[rowKey] || Object.values(paquetesMap).find(
+          (p: any) => String(p.id || '').toUpperCase() === rowKey || String(p.nombre || '').toUpperCase() === rowKey
+        );
+        const rowPaymentState = derivePaymentStateForCredits({
+          pagos: [pag],
+          profile,
+          esAdminSinDatos: false,
+        });
+        const baseDipRow = snapshotDip ?? Number(rowCfg?.creditosDiplomados ?? 0);
+        const baseCurRow = snapshotCur ?? Number(rowCfg?.creditosCursos ?? 0);
+        const dipConsRow = Math.min(baseDipRow, dipConsumidosRestantes);
+        const curConsRow = Math.min(baseCurRow, curConsumidosRestantes);
+        dipConsumidosRestantes = Math.max(0, dipConsumidosRestantes - dipConsRow);
+        curConsumidosRestantes = Math.max(0, curConsumidosRestantes - curConsRow);
+
+        const rowCredits = calculateEduminCredits({
+          paqueteAdquirido: rowKey,
+          cuotasPagadas: rowPaymentState.cuotasPagadas,
+          cuotasTotales: rowPaymentState.cuotasTotales,
+          tipoPago: rowPaymentState.tipoPago,
+          diplomadosConsumidos: dipConsRow,
+          cursosConsumidos: curConsRow,
+          diplomadosRenovables: rowCfg?.diplomadosRenovables,
+          creditosDiplomadosBase: baseDipRow,
+          creditosCursosBase: baseCurRow,
+        });
+
+        totalDipContratados += rowCredits.diplomados.contratados;
+        totalDipLiberados += rowCredits.diplomados.liberados;
+        totalDipHabilitados += rowCredits.diplomados.habilitados;
+        totalCurContratados += rowCredits.cursos.contratados;
+        totalCurLiberados += rowCredits.cursos.liberados;
+        totalCurHabilitados += rowCredits.cursos.habilitados;
+      }
+
+      const dipFinalContratados = Math.max(totalDipContratados, cupos.diplomados.asignados);
+      const curFinalContratados = Math.max(totalCurContratados, cupos.cursos.asignados);
+      eduminCredits = {
+        ...eduminCredits,
+        diplomados: {
+          contratados: dipFinalContratados,
+          liberados: totalDipLiberados,
+          habilitados: totalDipHabilitados,
+          consumidos: dipConsumidosTotal,
+          disponibles: Math.max(0, totalDipHabilitados - dipConsumidosTotal),
+        },
+        cursos: {
+          contratados: curFinalContratados,
+          liberados: totalCurLiberados,
+          habilitados: totalCurHabilitados,
+          consumidos: curConsumidosTotal,
+          disponibles: Math.max(0, totalCurHabilitados - curConsumidosTotal),
+        },
+      };
+    }
 
     const fotoPerfilAutenticado = await resolverFotoPerfil(admin, profile);
     const accesoRestringido = evaluarVigenciaAccesoEstudiante(profile, rawPagos || [], Object.values(paquetesMap));

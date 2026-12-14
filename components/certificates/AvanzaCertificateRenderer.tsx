@@ -706,8 +706,7 @@ export interface AvanzaCertificateProps {
   modoArrastrable?: boolean;
   onMoverElemento?: (campo: keyof DisenoCoordenadas, x: number, y: number) => void;
   onSeleccionarElemento?: (campo: keyof DisenoCoordenadas) => void;
-  ocultarLoader?: boolean;
-  onImagenCargandoChange?: (cargando: boolean) => void;
+  blurContenido?: boolean;
 }
 
 // Cache en memoria para URLs de QR generados (evita parpadeos y re-cálculos)
@@ -734,8 +733,7 @@ export default function AvanzaCertificateRenderer({
   modoArrastrable = false,
   onMoverElemento,
   onSeleccionarElemento,
-  ocultarLoader = false,
-  onImagenCargandoChange
+  blurContenido = false
 }: AvanzaCertificateProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const esDiploma = String(tipo).toUpperCase() === 'DIPLOMA';
@@ -770,10 +768,6 @@ export default function AvanzaCertificateRenderer({
       cancelado = true;
     };
   }, [bgImg]);
-
-  useEffect(() => {
-    onImagenCargandoChange?.(Boolean(bgImg && !fondoCargado));
-  }, [bgImg, fondoCargado, onImagenCargandoChange]);
 
   const progClean = (programa || '')
     .replace(/^Diplomado de Alta Especialización en\s*/i, '')
@@ -1074,20 +1068,26 @@ export default function AvanzaCertificateRenderer({
       } ${certificadoListo ? 'opacity-100' : 'opacity-0'} border border-slate-200/80 ${className}`}
       style={{
         containerType: 'inline-size',
-        containerName: 'certificadoA4',
-        backgroundImage: bgImg ? `url(${bgImg})` : undefined,
-        backgroundSize: 'cover',
-        backgroundPosition: 'center center',
-        backgroundRepeat: 'no-repeat'
+        containerName: 'certificadoA4'
       }}
     >
-      {/* Loader opaco solo sobre el área de la portada mientras descarga la imagen de fondo */}
-      {!ocultarLoader && bgImg && !fondoCargado && (
+      {/* Loader opaco solo sobre el área de la portada mientras descarga la imagen de fondo (siempre sin blur) */}
+      {bgImg && !fondoCargado && (
         <div className="absolute inset-0 z-50 bg-slate-100 dark:bg-slate-900 flex items-center justify-center pointer-events-none">
           <div className="absolute inset-0 bg-slate-200/60 dark:bg-slate-800/60 animate-pulse" />
           <Loader2 className="relative z-10 w-6 h-6 animate-spin text-indigo-600 dark:text-indigo-400" />
         </div>
       )}
+
+      <div
+        className={`relative w-full h-full ${blurContenido ? 'blur-[3px] opacity-65 scale-[0.98]' : ''}`}
+        style={{
+          backgroundImage: bgImg ? `url(${bgImg})` : undefined,
+          backgroundSize: 'cover',
+          backgroundPosition: 'center center',
+          backgroundRepeat: 'no-repeat'
+        }}
+      >
 
       {/* Guía si no tiene fondo */}
       {!bgImg && (
@@ -1476,6 +1476,7 @@ export default function AvanzaCertificateRenderer({
           </span>
         </div>
       )}
+      </div>
     </div>
   );
 }
