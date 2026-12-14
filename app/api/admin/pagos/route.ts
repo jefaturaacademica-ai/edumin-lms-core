@@ -420,6 +420,9 @@ export async function POST(request: Request) {
       targetCreditRow = newPago;
       parsedCredito = parseCreditoRow(newPago, auditLogs || []);
     } else {
+      if (montoPago > Number(parsedCredito.total_deuda || 0) + 0.009) {
+        return NextResponse.json({ error: 'El monto supera la deuda pendiente del contrato.' }, { status: 400 });
+      }
       const updatedCuotas = [...parsedCredito.cuotas];
       const planCuotas = Array.isArray(parsedCredito.plan_cuotas) ? parsedCredito.plan_cuotas : null;
       
@@ -451,15 +454,13 @@ export async function POST(request: Request) {
         const yaPagado = Number(updatedCuotas[i]) || 0;
         const pendienteCuota = Math.max(0, planCuota - yaPagado);
 
-        const esUltimaCuotaActiva = updatedCuotas.slice(i + 1).every(c => c === 'no corresponde');
+        const montoAplicado = Math.min(montoRestante, pendienteCuota);
+        updatedCuotas[i] = String(yaPagado + montoAplicado);
+        montoRestante -= montoAplicado;
+      }
 
-        if (esUltimaCuotaActiva || montoRestante <= pendienteCuota || pendienteCuota === 0) {
-          updatedCuotas[i] = String(yaPagado + montoRestante);
-          montoRestante = 0;
-        } else {
-          updatedCuotas[i] = String(yaPagado + pendienteCuota);
-          montoRestante -= pendienteCuota;
-        }
+      if (montoRestante > 0.009) {
+        return NextResponse.json({ error: 'El monto supera el saldo pendiente de las cuotas seleccionadas.' }, { status: 400 });
       }
 
       const newTotalPagado = updatedCuotas.reduce((sum: number, val: string) => {
