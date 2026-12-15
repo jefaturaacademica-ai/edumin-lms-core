@@ -24,20 +24,22 @@ const DEFAULT_CONFIG: LoginBannerConfig = {
  * Obtiene la configuración activa del login desde Supabase o archivo local
  */
 export async function obtenerConfiguracionLogin(): Promise<LoginBannerConfig> {
-  // 1. Intentar desde Supabase
+  // 1. Intentar desde Supabase Storage (bucket portadas)
   try {
     const admin = createAdminClient();
-    const { data, error } = await admin
-      .from('configuraciones_sistema')
-      .select('valor')
-      .eq('id', 'login_banner')
-      .maybeSingle();
+    const { data, error } = await admin.storage
+      .from('portadas')
+      .download('hero/login-banner-config.json');
 
-    if (!error && data?.valor) {
-      return { ...DEFAULT_CONFIG, ...(data.valor as LoginBannerConfig) };
+    if (!error && data) {
+      const text = await data.text();
+      const parsed = JSON.parse(text);
+      if (parsed && typeof parsed === 'object') {
+        return { ...DEFAULT_CONFIG, ...(parsed as LoginBannerConfig) };
+      }
     }
   } catch {
-    // Si la tabla aún no existe, continúa con el archivo local
+    // Fallback local si aún no existe en Storage
   }
 
   // 2. Fallback persistente a archivo local
@@ -73,19 +75,20 @@ export async function guardarConfiguracionLogin(config: LoginBannerConfig): Prom
     console.error('Error escribiendo loginBannerConfig.json:', err);
   }
 
-  // 2. Intentar guardar en Supabase
-  try {
-    const admin = createAdminClient();
-    await admin
-      .from('configuraciones_sistema')
-      .upsert({
-        id: 'login_banner',
-        valor: configFinal,
-        updated_at: new Date().toISOString()
-      }, { onConflict: 'id' });
-  } catch {
-    // Si la tabla de Supabase no está creada aún, no detiene el funcionamiento
-  }
+  // 2. Guardar en Supabase Storage (bucket portadas)
+  const admin = createAdminClient();
+  const payload = Buffer.from(JSON.stringify(configFinal, null, 2), 'utf-8');
+  const { error } = await admin.storage
+    .from('portadas')
+    .upload('hero/login-banner-config.json', payload, {
+      contentType: 'application/json',
+      upsert: true,
+      cacheControl: '0',
+    });
 
+  if (error) {
+    console.error('Error guardando login-banner-config.json en Storage:', error);
+    return false;
+  }
   return true;
 }
