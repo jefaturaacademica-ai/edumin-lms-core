@@ -234,9 +234,9 @@ export default function PersonalizacionClient({
               {/* 1. Vista previa en vivo */}
               <div className="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
-                  <span className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                  <h3 className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5 uppercase tracking-wider">
                     <Eye className="w-4 h-4 text-indigo-500" /> Vista previa en vivo (así lo verá el estudiante)
-                  </span>
+                  </h3>
                   <button
                     onClick={guardarConfigBienvenida}
                     disabled={guardandoBienvenida || faltaVariableNombre || existeMensajeDuplicado || existeImagenDuplicada}
@@ -278,7 +278,7 @@ export default function PersonalizacionClient({
                 </div>
               </div>
 
-              {/* 2. Galería de imágenes de portada guardadas (horizontal) */}
+              {/* 2. Imágenes de portada guardadas + selector para subir nueva */}
               {(() => {
                 const imagenesMostrar = [
                   {
@@ -293,12 +293,34 @@ export default function PersonalizacionClient({
                     .map((img) => ({ ...img, esDefault: false })),
                 ];
                 return (
-                  <div className="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 space-y-3">
-                    <h3 className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5 uppercase tracking-wider">
-                      <ImageIcon className="w-4 h-4 text-indigo-500" /> Imágenes de portada guardadas (
-                      {imagenesMostrar.length})
-                    </h3>
+                  <div className="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 space-y-4">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                      <h3 className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5 uppercase tracking-wider">
+                        <ImageIcon className="w-4 h-4 text-indigo-500" /> Imágenes de portada guardadas (
+                        {imagenesMostrar.length})
+                      </h3>
+                      <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-bold cursor-pointer transition">
+                        <Upload className="w-3.5 h-3.5" />
+                        <span>{archivoPortadaPendiente ? 'Cambiar imagen elegida' : 'Subir nueva imagen'}</span>
+                        <input
+                          type="file"
+                          accept="image/png,image/jpeg,image/webp"
+                          onChange={handleSubirImagenPortada}
+                          disabled={guardandoBienvenida}
+                          className="hidden"
+                        />
+                      </label>
+                    </div>
+
                     <div className="flex gap-3 overflow-x-auto pb-2">
+                      {previewLocalUrl && (
+                        <div className="relative rounded-xl overflow-hidden border-2 border-amber-500 ring-2 ring-amber-500/30 shrink-0 w-40 h-24">
+                          <img src={previewLocalUrl} alt="Nueva imagen pendiente" className="w-full h-full object-cover" />
+                          <span className="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded bg-amber-600 text-[9px] font-bold text-white pointer-events-none">
+                            Sin guardar
+                          </span>
+                        </div>
+                      )}
                       {imagenesMostrar.map((img) => (
                         <div
                           key={img.id}
@@ -341,11 +363,38 @@ export default function PersonalizacionClient({
                         </div>
                       ))}
                     </div>
+
+                    <div className="pt-1">
+                      <input
+                        type="text"
+                        value={bienvenidaFondo}
+                        onChange={(e) => {
+                          if (previewLocalUrl) {
+                            URL.revokeObjectURL(previewLocalUrl);
+                            setPreviewLocalUrl(null);
+                          }
+                          setArchivoPortadaPendiente(null);
+                          setEditandoUrlNueva(true);
+                          setBienvenidaFondo(e.target.value);
+                        }}
+                        placeholder="O pega una URL de imagen externa (https://...)"
+                        className={`w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 ${
+                          existeImagenDuplicada
+                            ? 'border-rose-500 focus:ring-rose-500'
+                            : 'border-slate-200 dark:border-slate-800 focus:ring-indigo-600'
+                        }`}
+                      />
+                      {existeImagenDuplicada && (
+                        <p className="text-[11px] font-semibold text-rose-600 mt-1">
+                          Esta imagen ya está guardada en tu galería de portadas.
+                        </p>
+                      )}
+                    </div>
                   </div>
                 );
               })()}
 
-              {/* 3. Saludos anteriores (horizontal) */}
+              {/* 3. Saludos anteriores + campo para escribir nuevo saludo */}
               {(() => {
                 const saludosMostrar = [
                   {
@@ -360,11 +409,12 @@ export default function PersonalizacionClient({
                     .map((item) => ({ ...item, esDefault: false })),
                 ];
                 return (
-                  <div className="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 space-y-3">
+                  <div className="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 space-y-4">
                     <h3 className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5 uppercase tracking-wider">
                       <History className="w-4 h-4 text-indigo-500" /> Saludos anteriores (
                       {saludosMostrar.length})
                     </h3>
+
                     <div className="flex gap-3 overflow-x-auto pb-2">
                       {saludosMostrar.map((item) => (
                         <div
@@ -410,100 +460,36 @@ export default function PersonalizacionClient({
                         </div>
                       ))}
                     </div>
+
+                    <div className="pt-1">
+                      <input
+                        type="text"
+                        value={bienvenidaPlantilla}
+                        onChange={(e) => {
+                          setEditandoTextoNuevo(true);
+                          setBienvenidaPlantilla(e.target.value);
+                        }}
+                        placeholder="Escribe un nuevo mensaje usando {nombre}..."
+                        className={`w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 ${
+                          faltaVariableNombre || existeMensajeDuplicado
+                            ? 'border-rose-500 focus:ring-rose-500'
+                            : 'border-slate-200 dark:border-slate-800 focus:ring-indigo-600'
+                        }`}
+                      />
+                      {faltaVariableNombre && (
+                        <p className="text-[11px] font-semibold text-rose-600 mt-1">
+                          El mensaje debe incluir la variable {'{nombre}'} para poder guardar.
+                        </p>
+                      )}
+                      {!faltaVariableNombre && existeMensajeDuplicado && (
+                        <p className="text-[11px] font-semibold text-rose-600 mt-1">
+                          Este mensaje ya existe en tu historial de saludos guardados.
+                        </p>
+                      )}
+                    </div>
                   </div>
                 );
               })()}
-
-              {/* 4. Sección para agregar nuevo mensaje o nueva imagen de portada */}
-              <div className="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 space-y-4">
-                <div>
-                  <h3 className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5 uppercase tracking-wider">
-                    <Sparkles className="w-4 h-4 text-indigo-500" /> Agregar nuevo mensaje o imagen de portada
-                  </h3>
-                  <p className="text-xs text-slate-500 mt-1">
-                    Usa la variable{' '}
-                    <code className="text-indigo-600 dark:text-indigo-400 font-bold bg-indigo-50 dark:bg-indigo-950/60 px-1 py-0.5 rounded">
-                      {'{nombre}'}
-                    </code>{' '}
-                    para insertar el primer nombre del estudiante.
-                  </p>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div>
-                    <label className="block text-xs font-bold text-slate-700 dark:text-slate-300 mb-1">
-                      Mensaje de bienvenida (Hero)
-                    </label>
-                    <input
-                      type="text"
-                      value={bienvenidaPlantilla}
-                      onChange={(e) => {
-                        setEditandoTextoNuevo(true);
-                        setBienvenidaPlantilla(e.target.value);
-                      }}
-                      placeholder="¡Hola, {nombre}, bienvenid@ a tu ruta de aprendizaje!"
-                      className={`w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 ${
-                        faltaVariableNombre || existeMensajeDuplicado
-                          ? 'border-rose-500 focus:ring-rose-500'
-                          : 'border-slate-200 dark:border-slate-800 focus:ring-indigo-600'
-                      }`}
-                    />
-                    {faltaVariableNombre && (
-                      <p className="text-[11px] font-semibold text-rose-600 mt-1">
-                        El mensaje debe incluir la variable {'{nombre}'} para poder guardar.
-                      </p>
-                    )}
-                    {!faltaVariableNombre && existeMensajeDuplicado && (
-                      <p className="text-[11px] font-semibold text-rose-600 mt-1">
-                        Este mensaje ya existe en tu historial de saludos guardados.
-                      </p>
-                    )}
-                  </div>
-
-                  <div>
-                    <div className="flex items-center justify-between mb-1">
-                      <label className="block text-xs font-bold text-slate-700 dark:text-slate-300">
-                        Imagen de fondo de portada (URL o archivo)
-                      </label>
-                      <label className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[11px] font-bold cursor-pointer transition">
-                        <Upload className="w-3 h-3" />
-                        <span>{archivoPortadaPendiente ? 'Cambiar imagen' : 'Elegir imagen'}</span>
-                        <input
-                          type="file"
-                          accept="image/png,image/jpeg,image/webp"
-                          onChange={handleSubirImagenPortada}
-                          disabled={guardandoBienvenida}
-                          className="hidden"
-                        />
-                      </label>
-                    </div>
-                    <input
-                      type="text"
-                      value={bienvenidaFondo}
-                      onChange={(e) => {
-                        if (previewLocalUrl) {
-                          URL.revokeObjectURL(previewLocalUrl);
-                          setPreviewLocalUrl(null);
-                        }
-                        setArchivoPortadaPendiente(null);
-                        setEditandoUrlNueva(true);
-                        setBienvenidaFondo(e.target.value);
-                      }}
-                      placeholder="https://..."
-                      className={`w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 ${
-                        existeImagenDuplicada
-                          ? 'border-rose-500 focus:ring-rose-500'
-                          : 'border-slate-200 dark:border-slate-800 focus:ring-indigo-600'
-                      }`}
-                    />
-                    {existeImagenDuplicada && (
-                      <p className="text-[11px] font-semibold text-rose-600 mt-1">
-                        Esta imagen ya está guardada en tu galería de portadas.
-                      </p>
-                    )}
-                  </div>
-                </div>
-              </div>
             </div>
           )}
         </main>
