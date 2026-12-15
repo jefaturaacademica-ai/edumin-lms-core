@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { unstable_noStore as noStore } from 'next/cache';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { 
   type ModoLoginContenido, 
@@ -24,6 +25,7 @@ const DEFAULT_CONFIG: LoginBannerConfig = {
  * Obtiene la configuración activa del login desde Supabase o archivo local
  */
 export async function obtenerConfiguracionLogin(): Promise<LoginBannerConfig> {
+  noStore();
   // 1. Intentar desde Supabase Storage (bucket portadas)
   try {
     const admin = createAdminClient();

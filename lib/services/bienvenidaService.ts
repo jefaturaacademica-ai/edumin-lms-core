@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { unstable_noStore as noStore } from 'next/cache';
 import { createAdminClient } from '@/lib/supabase/admin';
 
 export interface BienvenidaSaludoHistorial {
@@ -31,6 +32,7 @@ export const BIENVENIDA_DEFAULT: BienvenidaConfig = {
 };
 
 export async function obtenerConfiguracionBienvenida(): Promise<BienvenidaConfig> {
+  noStore();
   try {
     const admin = createAdminClient();
     const { data, error } = await admin.storage
@@ -98,4 +100,41 @@ export async function guardarConfiguracionBienvenida(config: BienvenidaConfig): 
     return false;
   }
   return true;
+}
+
+export async function listarImagenesPortadaStorage(): Promise<BienvenidaImagenHistorial[]> {
+  try {
+    const admin = createAdminClient();
+    const { data, error } = await admin.storage.from('portadas').list('hero', {
+      limit: 100,
+      sortBy: { column: 'created_at', order: 'desc' },
+    });
+    if (error || !Array.isArray(data)) return [];
+    return data
+      .filter((f) => f && f.name && /\.(png|jpe?g|webp)$/i.test(f.name))
+      .map((f) => {
+        const storagePath = `hero/${f.name}`;
+        const { data: pub } = admin.storage.from('portadas').getPublicUrl(storagePath);
+        return {
+          id: `storage_${f.name}`,
+          url: pub.publicUrl,
+          nombre: f.name,
+          fecha: f.created_at || new Date().toISOString(),
+        };
+      });
+  } catch {
+    return [];
+  }
+}
+
+export async function eliminarImagenPortadaStorage(urlOrName: string): Promise<void> {
+  try {
+    const match = String(urlOrName || '').match(/\/portadas\/(hero\/[^?#]+)|^(hero\/[^?#]+)$/);
+    const storagePath = match?.[1] || match?.[2];
+    if (!storagePath) return;
+    const admin = createAdminClient();
+    await admin.storage.from('portadas').remove([decodeURIComponent(storagePath)]);
+  } catch {
+    // silencioso
+  }
 }

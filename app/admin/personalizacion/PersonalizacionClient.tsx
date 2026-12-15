@@ -34,7 +34,8 @@ export default function PersonalizacionClient({
     'https://img.magnific.com/foto-gratis/retrato-ingenieros-horas-trabajo-sitio-trabajo_23-2151589536.jpg?semt=ais_hybrid&w=740&q=80'
   );
   const [guardandoBienvenida, setGuardandoBienvenida] = useState(false);
-  const [subiendoImagenPortada, setSubiendoImagenPortada] = useState(false);
+  const [archivoPortadaPendiente, setArchivoPortadaPendiente] = useState<File | null>(null);
+  const [previewLocalUrl, setPreviewLocalUrl] = useState<string | null>(null);
   const [historialSaludos, setHistorialSaludos] = useState<
     Array<{ id: string; mensajePlantilla: string; imagenFondo: string; fecha: string }>
   >([]);
@@ -71,12 +72,38 @@ export default function PersonalizacionClient({
   const guardarConfigBienvenida = async () => {
     setGuardandoBienvenida(true);
     try {
+      let imagenFinal = bienvenidaFondo;
+
+      if (archivoPortadaPendiente) {
+        const formData = new FormData();
+        formData.append('file', archivoPortadaPendiente);
+        const uploadRes = await fetch('/api/admin/configuracion-bienvenida/upload-imagen', {
+          method: 'POST',
+          body: formData,
+        });
+        const uploadData = await uploadRes.json().catch(() => null);
+        if (!uploadRes.ok || !uploadData?.url) {
+          alert(uploadData?.error || 'No se pudo subir la imagen de portada a Supabase.');
+          return;
+        }
+        imagenFinal = uploadData.url;
+        setBienvenidaFondo(uploadData.url);
+        if (Array.isArray(uploadData.historialImagenes)) {
+          setHistorialImagenes(uploadData.historialImagenes);
+        }
+        if (previewLocalUrl) {
+          URL.revokeObjectURL(previewLocalUrl);
+          setPreviewLocalUrl(null);
+        }
+        setArchivoPortadaPendiente(null);
+      }
+
       const res = await fetch('/api/admin/configuracion-bienvenida', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           mensajePlantilla: bienvenidaPlantilla,
-          imagenFondo: bienvenidaFondo,
+          imagenFondo: imagenFinal,
         }),
       });
       if (res.ok) {
@@ -97,33 +124,16 @@ export default function PersonalizacionClient({
     }
   };
 
-  const handleSubirImagenPortada = async (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleSubirImagenPortada = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    setSubiendoImagenPortada(true);
-    try {
-      const formData = new FormData();
-      formData.append('file', file);
-      const res = await fetch('/api/admin/configuracion-bienvenida/upload-imagen', {
-        method: 'POST',
-        body: formData,
-      });
-      const data = await res.json();
-      if (res.ok && data.url) {
-        setBienvenidaFondo(data.url);
-        if (Array.isArray(data.historialImagenes)) setHistorialImagenes(data.historialImagenes);
-        setMensajeExito('Imagen subida a Supabase Storage y seleccionada en la vista previa.');
-        setTimeout(() => setMensajeExito(null), 4000);
-      } else {
-        alert(data.error || 'No se pudo subir la imagen.');
-      }
-    } catch (err) {
-      console.error(err);
-      alert('Error al subir imagen de portada.');
-    } finally {
-      setSubiendoImagenPortada(false);
-      e.target.value = '';
-    }
+    if (previewLocalUrl) URL.revokeObjectURL(previewLocalUrl);
+    const localUrl = URL.createObjectURL(file);
+    setArchivoPortadaPendiente(file);
+    setPreviewLocalUrl(localUrl);
+    setMensajeExito('Imagen cargada en vista previa. Haz clic en "Guardar portada" para subirla y aplicarla.');
+    setTimeout(() => setMensajeExito(null), 4000);
+    e.target.value = '';
   };
 
   const handleEliminarHistorialBienvenida = async (tipo: 'saludo' | 'imagen', id: string) => {
@@ -153,9 +163,6 @@ export default function PersonalizacionClient({
               <Sparkles className="w-6 h-6 text-indigo-600 dark:text-indigo-400" />
               Personalización
             </h1>
-            <p className="text-xs text-slate-500 font-medium">
-              Configura la pantalla de inicio de sesión y la portada del dashboard del estudiante.
-            </p>
           </div>
         </header>
 
@@ -244,12 +251,12 @@ export default function PersonalizacionClient({
                       </label>
                       <label className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-[11px] font-bold cursor-pointer transition">
                         <Upload className="w-3 h-3" />
-                        <span>{subiendoImagenPortada ? 'Subiendo...' : 'Subir imagen'}</span>
+                        <span>{archivoPortadaPendiente ? 'Cambiar imagen' : 'Elegir imagen'}</span>
                         <input
                           type="file"
                           accept="image/png,image/jpeg,image/webp"
                           onChange={handleSubirImagenPortada}
-                          disabled={subiendoImagenPortada}
+                          disabled={guardandoBienvenida}
                           className="hidden"
                         />
                       </label>
@@ -257,7 +264,14 @@ export default function PersonalizacionClient({
                     <input
                       type="text"
                       value={bienvenidaFondo}
-                      onChange={(e) => setBienvenidaFondo(e.target.value)}
+                      onChange={(e) => {
+                        if (previewLocalUrl) {
+                          URL.revokeObjectURL(previewLocalUrl);
+                          setPreviewLocalUrl(null);
+                        }
+                        setArchivoPortadaPendiente(null);
+                        setBienvenidaFondo(e.target.value);
+                      }}
                       placeholder="https://..."
                       className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-indigo-600"
                     />
@@ -280,6 +294,7 @@ export default function PersonalizacionClient({
                       className="absolute inset-0 -z-20 bg-cover bg-center bg-no-repeat"
                       style={{
                         backgroundImage: `url('${
+                          previewLocalUrl ||
                           bienvenidaFondo ||
                           'https://img.magnific.com/foto-gratis/retrato-ingenieros-horas-trabajo-sitio-trabajo_23-2151589536.jpg?semt=ais_hybrid&w=740&q=80'
                         }')`,
@@ -327,7 +342,14 @@ export default function PersonalizacionClient({
                         >
                           <button
                             type="button"
-                            onClick={() => setBienvenidaFondo(img.url)}
+                            onClick={() => {
+                              if (previewLocalUrl) {
+                                URL.revokeObjectURL(previewLocalUrl);
+                                setPreviewLocalUrl(null);
+                              }
+                              setArchivoPortadaPendiente(null);
+                              setBienvenidaFondo(img.url);
+                            }}
                             className="w-full h-20 block cursor-pointer"
                             title={`Usar ${img.nombre}`}
                           >
