@@ -34,8 +34,8 @@ export async function obtenerConfiguracionBienvenida(): Promise<BienvenidaConfig
   try {
     const admin = createAdminClient();
     const { data, error } = await admin.storage
-      .from('portadas')
-      .download('hero/bienvenida-config.json');
+      .from('configuraciones')
+      .download('bienvenida-config.json');
 
     if (!error && data) {
       const text = await data.text();
@@ -73,13 +73,25 @@ export async function guardarConfiguracionBienvenida(config: BienvenidaConfig): 
 
   const admin = createAdminClient();
   const payload = Buffer.from(JSON.stringify(config, null, 2), 'utf-8');
-  const { error } = await admin.storage
-    .from('portadas')
-    .upload('hero/bienvenida-config.json', payload, {
+  let { error } = await admin.storage
+    .from('configuraciones')
+    .upload('bienvenida-config.json', payload, {
       contentType: 'application/json',
       upsert: true,
       cacheControl: '0',
     });
+
+  if (error && /bucket not found/i.test(error.message || '')) {
+    await admin.storage.createBucket('configuraciones', { public: false });
+    const retry = await admin.storage
+      .from('configuraciones')
+      .upload('bienvenida-config.json', payload, {
+        contentType: 'application/json',
+        upsert: true,
+        cacheControl: '0',
+      });
+    error = retry.error;
+  }
 
   if (error) {
     console.error('Error guardando bienvenida-config.json en Storage:', error);

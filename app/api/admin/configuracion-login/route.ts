@@ -61,7 +61,10 @@ export async function POST(req: Request) {
       historial,
     };
 
-    await guardarConfiguracionLogin(nuevaConfig);
+    const guardado = await guardarConfiguracionLogin(nuevaConfig);
+    if (!guardado) {
+      return NextResponse.json({ success: false, error: 'No se pudo guardar la configuración del login en Supabase Storage.' }, { status: 500 });
+    }
     revalidatePath('/login');
 
     return NextResponse.json({ success: true, config: nuevaConfig });

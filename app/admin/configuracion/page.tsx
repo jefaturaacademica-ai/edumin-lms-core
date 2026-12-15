@@ -1,7 +1,7 @@
 import { resolverTabInicial } from '@/lib/utils/tabSlug';
 import ConfiguracionRolesPage from './ConfiguracionClient';
 
-const ALLOWED_TABS = ['rbac', 'permisos', 'paquetes', 'simulador', 'login'] as const;
+const ALLOWED_TABS = ['rbac', 'permisos', 'paquetes', 'simulador'] as const;
 
 export default async function ConfiguracionPage({
   searchParams,

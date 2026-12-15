@@ -28,8 +28,8 @@ export async function obtenerConfiguracionLogin(): Promise<LoginBannerConfig> {
   try {
     const admin = createAdminClient();
     const { data, error } = await admin.storage
-      .from('portadas')
-      .download('hero/login-banner-config.json');
+      .from('configuraciones')
+      .download('login-banner-config.json');
 
     if (!error && data) {
       const text = await data.text();
@@ -75,16 +75,28 @@ export async function guardarConfiguracionLogin(config: LoginBannerConfig): Prom
     console.error('Error escribiendo loginBannerConfig.json:', err);
   }
 
-  // 2. Guardar en Supabase Storage (bucket portadas)
+  // 2. Guardar en Supabase Storage (bucket configuraciones)
   const admin = createAdminClient();
   const payload = Buffer.from(JSON.stringify(configFinal, null, 2), 'utf-8');
-  const { error } = await admin.storage
-    .from('portadas')
-    .upload('hero/login-banner-config.json', payload, {
+  let { error } = await admin.storage
+    .from('configuraciones')
+    .upload('login-banner-config.json', payload, {
       contentType: 'application/json',
       upsert: true,
       cacheControl: '0',
     });
+
+  if (error && /bucket not found/i.test(error.message || '')) {
+    await admin.storage.createBucket('configuraciones', { public: false });
+    const retry = await admin.storage
+      .from('configuraciones')
+      .upload('login-banner-config.json', payload, {
+        contentType: 'application/json',
+        upsert: true,
+        cacheControl: '0',
+      });
+    error = retry.error;
+  }
 
   if (error) {
     console.error('Error guardando login-banner-config.json en Storage:', error);

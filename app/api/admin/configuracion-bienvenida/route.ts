@@ -68,7 +68,10 @@ export async function POST(req: Request) {
       historialImagenes,
     };
 
-    await guardarConfiguracionBienvenida(nuevaConfig);
+    const guardado = await guardarConfiguracionBienvenida(nuevaConfig);
+    if (!guardado) {
+      return NextResponse.json({ success: false, error: 'No se pudo guardar la configuración de bienvenida en Supabase Storage.' }, { status: 500 });
+    }
     revalidatePath('/dashboard');
 
     return NextResponse.json({ success: true, config: nuevaConfig });

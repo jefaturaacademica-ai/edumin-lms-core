@@ -149,6 +149,12 @@ export default function AdminSidebar() {
           color: 'text-slate-400'
         },
         {
+          href: '/admin/personalizacion',
+          label: 'Personalización',
+          icon: Sparkles,
+          color: 'text-violet-400'
+        },
+        {
           href: '/admin/desarrolladores',
           label: 'APIs y desarrolladores',
           icon: Code2,
