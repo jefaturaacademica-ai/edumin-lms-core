@@ -71,9 +71,11 @@ export async function POST(request: Request) {
     });
 
     if (existente) {
-      const parseList = (raw: unknown, prefix: string) => {
-        if (typeof raw !== 'string' || !raw.startsWith(prefix)) return [];
-        try { return JSON.parse(raw.slice(prefix.length)); } catch { return []; }
+      const parseList = (raw: unknown, prefix: string): any[] => {
+        if (Array.isArray(raw)) return raw;
+        if (typeof raw !== 'string') return [];
+        const clean = raw.startsWith(prefix) ? raw.slice(prefix.length) : raw;
+        try { const p = JSON.parse(clean); return Array.isArray(p) ? p : []; } catch { return []; }
       };
 
       const dipActuales: any[] = parseList(existente.diplomados, 'DIPLOMADOS_LIST|');
@@ -105,7 +107,7 @@ export async function POST(request: Request) {
 
         const { error: updCursosErr } = await admin
           .from('profiles')
-          .update({ cursos: `CURSOS_LIST|${JSON.stringify(cursosActuales)}` })
+          .update({ cursos: cursosActuales })
           .eq('id', existente.id);
 
         if (updCursosErr) throw updCursosErr;
@@ -129,8 +131,8 @@ export async function POST(request: Request) {
       const { error: updErr } = await admin
         .from('profiles')
         .update({
-          diplomados: `DIPLOMADOS_LIST|${JSON.stringify(dipActuales)}`,
-          ...(cursosActuales.length > 0 ? { cursos: `CURSOS_LIST|${JSON.stringify(cursosActuales)}` } : {}),
+          diplomados: dipActuales,
+          ...(cursosActuales.length > 0 ? { cursos: cursosActuales } : {}),
         })
         .eq('id', existente.id);
 
@@ -195,16 +197,23 @@ export async function POST(request: Request) {
       userId = authUser.user.id;
     }
 
-    const diplomadosStr = `DIPLOMADOS_LIST|[{"id":"${dipSlug}","slug":"${dipSlug}","titulo":"${dipTitulo}","avance":0,"fecha_inscripcion":"${fechaInscripcionHoy}","modulos":[]}]`;
+    const diplomadosStr = [{
+      id: dipSlug,
+      slug: dipSlug,
+      titulo: dipTitulo,
+      avance: 0,
+      fecha_inscripcion: fechaInscripcionHoy,
+      modulos: []
+    }];
 
     const cursosSerialized = cursosArr.length > 0
-      ? `CURSOS_LIST|${JSON.stringify(cursosArr.map((titulo) => ({
+      ? cursosArr.map((titulo) => ({
           id: titulo.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
           slug: titulo.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
           titulo: titulo.toUpperCase(),
           avance: 0,
           fecha_inscripcion: fechaInscripcionHoy,
-        })))}`
+        }))
       : null;
 
     // 3. Crear el registro en profiles

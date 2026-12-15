@@ -1,3 +1,5 @@
+import { parsearDetalleFinanciero } from '@/lib/utils/detalleFinanciero';
+
 export const PAQUETES_ADQUIRIDOS = [
   "COMPLETO",
   "FULL",
@@ -223,8 +225,8 @@ export function sumarCreditosDesdePagos(pagos: any[] = []): {
 
   for (const pag of Array.isArray(pagos) ? pagos : []) {
     if (!pag || pag.is_cargo_extra) continue;
-    const rawDetalle = pag.detalle_financiero ?? pag.metodo;
-    if (typeof rawDetalle === 'string' && rawDetalle.startsWith('CARGO_EXTRA|')) continue;
+    const det = parsearDetalleFinanciero(pag.detalle_financiero ?? pag.metodo);
+    if (det.esCargoExtra) continue;
 
     if (pag.paquete_id) {
       paquetePrincipalId = String(pag.paquete_id);
@@ -365,10 +367,7 @@ export function derivePaymentStateForCredits(params: {
   const defaultCuotasTotales = paquete === 'ILIMITADO' ? 5 : 3;
 
   const creditosRows = (pagos || []).filter(
-    (p: any) => {
-      const rawDetalle = p?.detalle_financiero ?? p?.metodo;
-      return p && !p.is_cargo_extra && !(typeof rawDetalle === 'string' && rawDetalle.startsWith('CARGO_EXTRA|'));
-    }
+    (p: any) => p && !p.is_cargo_extra && !parsearDetalleFinanciero(p.detalle_financiero ?? p.metodo).esCargoExtra
   );
 
   const profileEsContado =
@@ -387,18 +386,13 @@ export function derivePaymentStateForCredits(params: {
       let rowPagado = row.total_pagado !== undefined ? Number(row.total_pagado) : 0;
       let explicitDeuda: number | undefined = row.total_deuda !== undefined ? Number(row.total_deuda) : undefined;
 
-      const rawDetalle = row.detalle_financiero ?? row.metodo;
-      if (typeof rawDetalle === 'string' && (rawDetalle.startsWith('PAGARE_') || rawDetalle.startsWith('CREDITO_'))) {
+      const detRow = parsearDetalleFinanciero(row.detalle_financiero ?? row.metodo);
+      if (detRow.data) {
         tieneCronograma = true;
-        try {
-          const jsonStr = rawDetalle.substring(rawDetalle.indexOf('|') + 1).trim();
-          const parsed = JSON.parse(jsonStr);
-          if (Array.isArray(parsed.cuotas)) cuotasArr = parsed.cuotas;
-          if (parsed.total_pagado !== undefined) rowPagado = Number(parsed.total_pagado) || 0;
-          if (parsed.total_deuda !== undefined) explicitDeuda = Number(parsed.total_deuda) || 0;
-        } catch {
-          // ignore
-        }
+        const parsed = detRow.data;
+        if (Array.isArray(parsed.cuotas)) cuotasArr = parsed.cuotas;
+        if (parsed.total_pagado !== undefined) rowPagado = Number(parsed.total_pagado) || 0;
+        if (parsed.total_deuda !== undefined) explicitDeuda = Number(parsed.total_deuda) || 0;
       }
 
       if (cuotasArr && (tieneCronograma || cuotasArr.some((c: string) => c !== 'no corresponde' && Number(c) > 0))) {

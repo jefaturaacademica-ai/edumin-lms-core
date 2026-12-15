@@ -79,14 +79,11 @@ export async function POST() {
         delete (c as any).modelo_id;
       });
 
-      const diplomadosSerialized = `DIPLOMADOS_LIST|${JSON.stringify(diplomadosList)}`;
-      const cursosSerialized = `CURSOS_LIST|${JSON.stringify(cursosList)}`;
-
       const { error: updateErr } = await admin
         .from('profiles')
         .update({
-          diplomados: diplomadosSerialized,
-          cursos: cursosSerialized
+          diplomados: diplomadosList,
+          cursos: cursosList
         })
         .eq('id', prof.id);
 

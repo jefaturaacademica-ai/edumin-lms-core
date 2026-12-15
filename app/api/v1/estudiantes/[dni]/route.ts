@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { parsearDetalleFinanciero } from '@/lib/utils/detalleFinanciero';
 import { validarApiKey } from '@/lib/auth/apiKeyValidator';
 
 export const dynamic = 'force-dynamic';
@@ -46,7 +47,7 @@ export async function GET(
     // 2. Consultar pagos asociados
     const { data: pagos } = await admin
       .from('pagos')
-      .select('id, monto, metodo, estado, created_at')
+      .select('id, monto, detalle_financiero, paquete_id, creditos, fecha_vencimiento, estado, created_at')
       .or(`numero_documento.eq.${cleanDni},profile_id.eq.${profile.id}`);
 
     const listaPagos = pagos || [];
@@ -56,28 +57,18 @@ export async function GET(
     let cuotasPagadas = 0;
 
     listaPagos.forEach((p: any) => {
-      const esCargoExtra = typeof p.metodo === 'string' && p.metodo.startsWith('CARGO_EXTRA');
-      if (esCargoExtra) return;
+      const det = parsearDetalleFinanciero(p.detalle_financiero ?? p.metodo);
+      if (det.esCargoExtra) return;
       const m = Number(p.monto) || 0;
       totalFacturado += m;
 
-      if (typeof p.metodo === 'string' && p.metodo.includes('|{')) {
-        try {
-          const jsonStr = p.metodo.substring(p.metodo.indexOf('|{') + 1);
-          const parsed = JSON.parse(jsonStr);
-          const pag = Number(parsed.total_pagado) || 0;
-          totalPagado += pag;
-          totalDeuda += Number(parsed.total_deuda ?? (m - pag));
-          const cuotas = Array.isArray(parsed.cuotas) ? parsed.cuotas : [];
-          cuotasPagadas += cuotas.filter((c: any) => c !== 'no corresponde' && Number(c) > 0).length;
-        } catch {
-          if (p.estado === 'Completado') {
-            totalPagado += m;
-            cuotasPagadas += 1;
-          } else {
-            totalDeuda += m;
-          }
-        }
+      if (det.data) {
+        const parsed = det.data;
+        const pag = Number(parsed.total_pagado) || 0;
+        totalPagado += pag;
+        totalDeuda += Number(parsed.total_deuda ?? (m - pag));
+        const cuotas = Array.isArray(parsed.cuotas) ? parsed.cuotas : [];
+        cuotasPagadas += cuotas.filter((c: any) => c !== 'no corresponde' && Number(c) > 0).length;
       } else if (p.estado === 'Completado') {
         totalPagado += m;
         cuotasPagadas += 1;
@@ -90,7 +81,9 @@ export async function GET(
 
     // 3. Extraer diplomado actual
     let diplomadoActual = profile.diplomado_1 || 'DIPLOMADO GENERAL';
-    if (typeof profile.diplomados === 'string' && profile.diplomados.includes('[')) {
+    if (Array.isArray(profile.diplomados) && profile.diplomados[0]?.titulo) {
+      diplomadoActual = profile.diplomados[0].titulo;
+    } else if (typeof profile.diplomados === 'string' && profile.diplomados.includes('[')) {
       try {
         const raw = profile.diplomados.replace('DIPLOMADOS_LIST|', '');
         const arr = JSON.parse(raw);

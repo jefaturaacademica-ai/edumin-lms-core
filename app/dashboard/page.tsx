@@ -22,6 +22,7 @@ import {
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { calculateEduminCredits, derivePaymentStateForCredits, sumarCreditosDesdePagos } from "@/lib/utils/credits";
+import { parsearDetalleFinanciero } from "@/lib/utils/detalleFinanciero";
 import { formatearFechaVisual, resolverFechaVencimiento, evaluarEstadoDeuda } from "@/lib/utils/fechasCuotas";
 import { getDiplomadoByTitleOrSlug } from "@/lib/data/diplomadosData";
 import {
@@ -235,7 +236,6 @@ export default async function DashboardPage() {
     const filterConditions: string[] = [`profile_id.eq.${safeProfile.id}`];
     if (safeProfile.numero_documento && safeProfile.numero_documento !== 'Sin DNI') {
       filterConditions.push(`numero_documento.eq.${safeProfile.numero_documento}`);
-      filterConditions.push(`detalle_financiero.ilike.%${safeProfile.numero_documento}%`);
     }
     const { data: pData } = await admin
       .from('pagos')
@@ -286,10 +286,7 @@ export default async function DashboardPage() {
 
   // Motor Financiero Dinámico: mostrar el pagaré más reciente con saldo pendiente > 0, o el más reciente si todos están cancelados
   const creditosRows = pagosReales.filter(
-    (p) => {
-      const rawDetalle = p.detalle_financiero ?? p.metodo;
-      return !p.is_cargo_extra && !(typeof rawDetalle === 'string' && rawDetalle.startsWith('CARGO_EXTRA|'));
-    }
+    (p) => !p.is_cargo_extra && !parsearDetalleFinanciero(p.detalle_financiero ?? p.metodo).esCargoExtra
   );
 
   const esContado =
@@ -311,31 +308,26 @@ export default async function DashboardPage() {
     let fechasVencimientoFila: string[] | null = null;
     let planCuotasArray: string[] | null = null;
 
-    const rawDetalle = p.detalle_financiero ?? p.metodo;
-    if (typeof rawDetalle === 'string' && (rawDetalle.startsWith('PAGARE_') || rawDetalle.startsWith('CREDITO_'))) {
-      try {
-        const jsonStr = rawDetalle.substring(rawDetalle.indexOf('|') + 1).trim();
-        const parsed = JSON.parse(jsonStr);
-        const parsedNum = Number(parsed.num_pagare ?? parsed.num_credito);
-        if (Number.isFinite(parsedNum) && parsedNum > 0) numPagare = parsedNum;
-        if (Array.isArray(parsed.cuotas)) {
-          cuotasArray = parsed.cuotas;
-        }
-        if (Array.isArray(parsed.plan_cuotas)) {
-          planCuotasArray = parsed.plan_cuotas;
-        }
-        if (Array.isArray(parsed.fechas_vencimiento)) {
-          fechasVencimientoFila = parsed.fechas_vencimiento;
-        }
-        if (parsed.total_pagado !== undefined) {
-          pagadoFila = Number(parsed.total_pagado) || 0;
-        }
-        if (parsed.total_deuda !== undefined) {
-          deudaFila = Number(parsed.total_deuda) || 0;
-          tieneDeudaExplicit = true;
-        }
-      } catch {
-        // ignore
+    const det = parsearDetalleFinanciero(p.detalle_financiero ?? p.metodo);
+    if (det.data) {
+      const parsed = det.data;
+      const parsedNum = Number(parsed.num_pagare ?? parsed.num_credito);
+      if (Number.isFinite(parsedNum) && parsedNum > 0) numPagare = parsedNum;
+      if (Array.isArray(parsed.cuotas)) {
+        cuotasArray = parsed.cuotas;
+      }
+      if (Array.isArray(parsed.plan_cuotas)) {
+        planCuotasArray = parsed.plan_cuotas;
+      }
+      if (Array.isArray(parsed.fechas_vencimiento)) {
+        fechasVencimientoFila = parsed.fechas_vencimiento;
+      }
+      if (parsed.total_pagado !== undefined) {
+        pagadoFila = Number(parsed.total_pagado) || 0;
+      }
+      if (parsed.total_deuda !== undefined) {
+        deudaFila = Number(parsed.total_deuda) || 0;
+        tieneDeudaExplicit = true;
       }
     }
 

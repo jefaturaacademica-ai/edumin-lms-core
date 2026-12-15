@@ -134,7 +134,10 @@ export function parseDiplomadosFromProfile(profile: any): DiplomadoJSON[] {
     return profile.diplomados.map(normalizeDip);
   }
 
-  // 2. Si `diplomados` o `diplomado_1` viene serializado como `DIPLOMADOS_LIST|[...]`
+  // 1. Si `diplomados` ya viene como arreglo JSONB puro o `DIPLOMADOS_LIST|[...]`
+  if (Array.isArray(profile.diplomados)) {
+    return profile.diplomados.map(normalizeDip);
+  }
   const strCandidates = [
     profile.diplomados,
     profile.diplomado_1,
@@ -142,17 +145,27 @@ export function parseDiplomadosFromProfile(profile: any): DiplomadoJSON[] {
   ];
 
   for (const candidate of strCandidates) {
-    if (typeof candidate === 'string' && (candidate.startsWith('DIPLOMADOS_LIST|') || candidate.startsWith('DIPLOMADOS_CONFIG|'))) {
-      try {
-        const jsonStr = candidate.substring(candidate.indexOf('|') + 1).trim();
-        const parsed = JSON.parse(jsonStr);
-        if (Array.isArray(parsed)) {
-          return parsed.map(normalizeDip);
-        } else if (parsed && Array.isArray(parsed.lista)) {
-          return parsed.lista.map(normalizeDip);
+    if (typeof candidate === 'string') {
+      const trimmed = candidate.trim();
+      if (trimmed.startsWith('DIPLOMADOS_LIST|') || trimmed.startsWith('DIPLOMADOS_CONFIG|')) {
+        try {
+          const jsonStr = trimmed.substring(trimmed.indexOf('|') + 1).trim();
+          const parsed = JSON.parse(jsonStr);
+          if (Array.isArray(parsed)) {
+            return parsed.map(normalizeDip);
+          } else if (parsed && Array.isArray(parsed.lista)) {
+            return parsed.lista.map(normalizeDip);
+          }
+        } catch (e) {
+          console.error('Error parsing DIPLOMADOS JSON:', e);
         }
-      } catch (e) {
-        console.error('Error parsing DIPLOMADOS JSON:', e);
+      } else if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
+        try {
+          const parsed = JSON.parse(trimmed);
+          if (Array.isArray(parsed)) return parsed.map(normalizeDip);
+        } catch {
+          // ignore
+        }
       }
     }
   }
@@ -214,6 +227,10 @@ export function parseCursosFromProfile(profile: any): CursoJSON[] {
     profile.diplomado_2,
     profile.diplomado_1
   ];
+
+  if (Array.isArray(profile.cursos)) {
+    return normalizeCursosList(profile.cursos);
+  }
 
   for (const candidate of strCandidates) {
     if (typeof candidate === 'string') {

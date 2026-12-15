@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { construirDetallePagare, parsearDetalleFinanciero } from '@/lib/utils/detalleFinanciero';
 import { validarApiKey } from '@/lib/auth/apiKeyValidator';
 
 export const dynamic = 'force-dynamic';
@@ -55,7 +56,7 @@ export async function POST(request: Request) {
       .or(`numero_documento.eq.${numDoc},profile_id.eq.${profile.id}`)
       .order('created_at', { ascending: false });
 
-    const pagoRow = (pagosList || []).find((p: any) => !String((p.detalle_financiero ?? p.metodo) || '').startsWith('CARGO_EXTRA'));
+    const pagoRow = (pagosList || []).find((p: any) => !parsearDetalleFinanciero(p.detalle_financiero ?? p.metodo).esCargoExtra);
 
     if (!pagoRow) {
       return NextResponse.json({
@@ -72,12 +73,9 @@ export async function POST(request: Request) {
       total_deuda: Number(pagoRow.monto) || 0
     };
 
-    const rawDetalleRow = pagoRow.detalle_financiero ?? pagoRow.metodo;
-    if (typeof rawDetalleRow === 'string' && rawDetalleRow.includes('|{')) {
-      try {
-        const jsonStr = rawDetalleRow.substring(rawDetalleRow.indexOf('|{') + 1);
-        parsedMetodo = JSON.parse(jsonStr);
-      } catch {}
+    const detRow = parsearDetalleFinanciero(pagoRow.detalle_financiero ?? pagoRow.metodo);
+    if (detRow.data) {
+      parsedMetodo = { ...parsedMetodo, ...detRow.data };
     }
 
     // Abonar en la primera cuota pendiente
@@ -104,17 +102,23 @@ export async function POST(request: Request) {
       parsedMetodo.total_deuda = Math.max(0, (Number(pagoRow.monto) || 0) - parsedMetodo.total_pagado);
     }
 
-    const numPagareRow = parsedMetodo.num_pagare ?? parsedMetodo.num_credito ?? 1;
-    parsedMetodo.num_pagare = numPagareRow;
-    delete parsedMetodo.num_credito;
-    const nuevoMetodoStr = `PAGARE_${numPagareRow}|${JSON.stringify(parsedMetodo)}`;
+    const nuevoDetalleObj = construirDetallePagare({
+      programa: parsedMetodo.programa,
+      fecha_compra: parsedMetodo.fecha_compra,
+      cuotas: parsedMetodo.cuotas,
+      plan_cuotas: parsedMetodo.plan_cuotas,
+      cuotas_recibos: parsedMetodo.cuotas_recibos,
+      fechas_vencimiento: parsedMetodo.fechas_vencimiento,
+      total_pagado: parsedMetodo.total_pagado,
+      total_deuda: parsedMetodo.total_deuda,
+    });
     const nuevoEstado = parsedMetodo.total_deuda === 0 ? 'Completado' : 'Pendiente';
 
     // 4. Actualizar tabla pagos
     await admin
       .from('pagos')
       .update({
-        detalle_financiero: nuevoMetodoStr,
+        detalle_financiero: nuevoDetalleObj,
         estado: nuevoEstado
       })
       .eq('id', pagoRow.id);

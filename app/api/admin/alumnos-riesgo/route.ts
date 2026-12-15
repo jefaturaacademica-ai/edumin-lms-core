@@ -58,14 +58,17 @@ export async function PATCH(request: Request) {
     // Sincronizar `fecha_vencimiento` en el contrato más reciente del alumno en `pagos`
     if (action === 'prorroga' && prorroga_hasta) {
       try {
-        const { data: ultimoPago } = await admin
+        const { data: pagosAlumno } = await admin
           .from('pagos')
-          .select('id')
+          .select('id, detalle_financiero')
           .eq('profile_id', studentId)
-          .not('metodo', 'ilike', 'CARGO_EXTRA|%')
-          .order('created_at', { ascending: false })
-          .limit(1)
-          .maybeSingle();
+          .order('created_at', { ascending: false });
+
+        const ultimoPago = (pagosAlumno || []).find((p: any) => {
+          const det = p.detalle_financiero;
+          if (det && typeof det === 'object') return String(det.tipo || '').toUpperCase() !== 'CARGO_EXTRA';
+          return !String(det || '').startsWith('CARGO_EXTRA|');
+        });
 
         if (ultimoPago?.id) {
           await admin

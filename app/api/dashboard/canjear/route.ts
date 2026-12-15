@@ -62,7 +62,7 @@ export async function POST(request: Request) {
       const { data: pData } = await admin
         .from('pagos')
         .select('*')
-        .or(`profile_id.eq.${profile.id},numero_documento.eq.${profile.numero_documento},detalle_financiero.ilike.%${profile.numero_documento}%`)
+        .or(`profile_id.eq.${profile.id},numero_documento.eq.${profile.numero_documento}`)
         .order('created_at', { ascending: true });
       rawPagos = pData || [];
     } else {
@@ -148,7 +148,7 @@ export async function POST(request: Request) {
       const { error: updateError } = await admin
         .from('profiles')
         .update({
-          cursos: `CURSOS_LIST|${JSON.stringify(cursosNuevos)}`
+          cursos: cursosNuevos
         })
         .eq('id', profile.id);
 
@@ -273,13 +273,11 @@ export async function POST(request: Request) {
     });
 
     // 4. Actualizar diplomados y cursos (talleres de regalo) en profiles
-    const diplomadosSerialized = `DIPLOMADOS_LIST|${JSON.stringify(diplomadosNuevos)}`;
-
     const { error: updateError } = await admin
       .from('profiles')
       .update({
-        diplomados: diplomadosSerialized,
-        cursos: `CURSOS_LIST|${JSON.stringify(cursosNuevos)}`
+        diplomados: diplomadosNuevos,
+        cursos: cursosNuevos
       })
       .eq('id', profile.id);
 

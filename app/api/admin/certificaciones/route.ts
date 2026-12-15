@@ -458,7 +458,7 @@ export async function POST(request: Request) {
                 }
               }
               await admin.from('profiles').update({
-                diplomados: `DIPLOMADOS_LIST|${JSON.stringify(dList)}`
+                diplomados: dList
               }).eq('id', profile.id);
             }
           } else if (tipo === 'CURSO' || tipo === 'TALLER') {
@@ -472,7 +472,7 @@ export async function POST(request: Request) {
               curTarget.horas = horasLectivas;
               (curTarget as any).modelo_id = modelo_id;
               await admin.from('profiles').update({
-                cursos: `CURSOS_LIST|${JSON.stringify(cList)}`
+                cursos: cList
               }).eq('id', profile.id);
             }
           }
@@ -831,8 +831,8 @@ export async function PATCH(request: Request) {
 
             if (modified) {
               await admin.from('profiles').update({
-                diplomados: `DIPLOMADOS_LIST|${JSON.stringify(dList)}`,
-                cursos: `CURSOS_LIST|${JSON.stringify(cList)}`
+                diplomados: dList,
+                cursos: cList
               }).eq('id', p.id);
             }
           }
@@ -933,8 +933,8 @@ export async function DELETE(request: Request) {
             await admin
               .from('profiles')
               .update({
-                diplomados: `DIPLOMADOS_LIST|${JSON.stringify(dList)}`,
-                cursos: `CURSOS_LIST|${JSON.stringify(cList)}`
+                diplomados: dList,
+                cursos: cList
               })
               .eq('id', prof.id);
           }

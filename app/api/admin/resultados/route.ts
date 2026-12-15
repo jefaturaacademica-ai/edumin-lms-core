@@ -112,7 +112,9 @@ export async function GET() {
 
       // Diplomado principal
       let dipTitulo = 'DIPLOMADO GENERAL';
-      if (typeof p.diplomados === 'string' && p.diplomados.includes('[')) {
+      if (Array.isArray(p.diplomados) && p.diplomados[0]?.titulo) {
+        dipTitulo = String(p.diplomados[0].titulo).toUpperCase().trim();
+      } else if (typeof p.diplomados === 'string' && p.diplomados.includes('[')) {
         try {
           const rawJson = p.diplomados.startsWith('DIPLOMADOS_LIST|')
             ? p.diplomados.replace('DIPLOMADOS_LIST|', '')

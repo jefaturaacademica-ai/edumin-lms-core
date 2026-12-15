@@ -227,15 +227,12 @@ export async function POST(request: Request) {
       }
     }
 
-    // 4. Serializar y guardar en la tabla profiles de Supabase
-    const diplomadosSerialized = `DIPLOMADOS_LIST|${JSON.stringify(diplomadosList)}`;
-    const cursosSerialized = `CURSOS_LIST|${JSON.stringify(cursosList)}`;
-
+    // 4. Guardar arreglos JSONB puros en la tabla profiles de Supabase
     const { data: updatedProfile, error: updateErr } = await admin
       .from('profiles')
       .update({
-        diplomados: diplomadosSerialized,
-        cursos: cursosSerialized
+        diplomados: diplomadosList,
+        cursos: cursosList
       })
       .eq('id', profile.id)
       .select()
@@ -498,7 +495,7 @@ export async function POST(request: Request) {
           await admin
             .from('profiles')
             .update({
-              cursos: `CURSOS_LIST|${JSON.stringify(cursosList)}`
+              cursos: cursosList
             })
             .eq('id', profile.id);
         } catch (eUpdCursos) {

@@ -4,25 +4,17 @@ import { obtenerSiguienteCorrelativo, parsearNumeroCorrelativo, formatearNroReci
 import { obtenerSiguientePagare } from "@/lib/utils/pagareCorrelativo";
 import { calcularFechasVencimientoPorDefecto, resolverFechaVencimiento } from "@/lib/utils/fechasCuotas";
 import { normalizarMetodoPago } from "@/lib/utils/metodosPago";
+import { construirDetalleCargoExtra, construirDetallePagare, parsearDetalleFinanciero } from "@/lib/utils/detalleFinanciero";
 import { buildUpdatedCuposCreditos, parseCuposCreditosFromProfile } from "@/lib/utils/profileParser";
 
 function parseCreditoRow(pag: any, auditLogs: any[]) {
-  const rawDetalle = pag.detalle_financiero ?? pag.metodo;
-  if (typeof rawDetalle === 'string' && rawDetalle.startsWith('CARGO_EXTRA|')) {
-    const rawContent = rawDetalle.replace('CARGO_EXTRA|', '');
-    let concepto = rawContent;
-    let nro_recibo: string | undefined = pag.nro_recibo || undefined;
-    let nro_operacion: string | undefined = pag.nro_operacion || undefined;
-    let metodoCargo: string | null = null;
-    if (rawContent.startsWith('{')) {
-      try {
-        const parsedCargo = JSON.parse(rawContent);
-        concepto = parsedCargo.concepto || concepto;
-        nro_recibo = parsedCargo.nro_recibo || nro_recibo;
-        nro_operacion = parsedCargo.nro_operacion || nro_operacion;
-        metodoCargo = normalizarMetodoPago(parsedCargo.metodo_pago);
-      } catch {}
-    }
+  const det = parsearDetalleFinanciero(pag.detalle_financiero ?? pag.metodo);
+  if (det.esCargoExtra) {
+    const parsedCargo = det.data || {};
+    const concepto = parsedCargo.concepto || det.textoPlano || 'Cargo Extra';
+    const nro_recibo = parsedCargo.nro_recibo || pag.nro_recibo || undefined;
+    const nro_operacion = parsedCargo.nro_operacion || pag.nro_operacion || undefined;
+    const metodoCargo = normalizarMetodoPago(parsedCargo.metodo_pago);
     return {
       id: pag.id,
       profile_id: pag.profile_id,
@@ -69,11 +61,9 @@ function parseCreditoRow(pag: any, auditLogs: any[]) {
   let nro_operacion: string | undefined = pag.nro_operacion || undefined;
   let comprobante: string | undefined = pag.comprobante || undefined;
 
-  if (typeof rawDetalle === 'string' && (rawDetalle.startsWith('PAGARE_') || rawDetalle.startsWith('CREDITO_'))) {
-    try {
-      const jsonStr = rawDetalle.substring(rawDetalle.indexOf('|') + 1).trim();
-      const parsed = JSON.parse(jsonStr);
-      num_credito = parsed.num_pagare ?? parsed.num_credito ?? num_credito;
+  if (det.data) {
+    const parsed = det.data;
+    num_credito = parsed.num_pagare ?? parsed.num_credito ?? num_credito;
       if (parsed.nro_pagare) nro_pagare = parsed.nro_pagare;
       if (parsed.paquete) paquete = parsed.paquete;
       if (parsed.paquete_nombre) paquete_nombre = parsed.paquete_nombre;
@@ -104,9 +94,6 @@ function parseCreditoRow(pag: any, auditLogs: any[]) {
       if (parsed.total_deuda !== undefined) {
         explicitDeuda = Number(parsed.total_deuda);
       }
-    } catch {
-      // ignore
-    }
   }
 
   if (!parsedFromMetodo) {
@@ -186,7 +173,7 @@ function parseCreditoRow(pag: any, auditLogs: any[]) {
     nro_operacion,
     comprobante,
     monto: montoTotal,
-    metodo: typeof rawDetalle === 'string' && !rawDetalle.startsWith('PAGARE_') && !rawDetalle.startsWith('CREDITO_') ? normalizarMetodoPago(rawDetalle) : null,
+    metodo: det.textoPlano ? normalizarMetodoPago(det.textoPlano) : null,
     paquete,
     paquete_nombre,
     programa,
@@ -295,8 +282,7 @@ export async function POST(request: Request) {
     const reciboYaExiste = nroReciboFinal && (todosPagos || []).some((p: any) => {
       if (p.id === pagoId && !isCargoExtra) return false;
       if (p.nro_recibo === nroReciboFinal) return true;
-      if (typeof p.detalle_financiero === 'string' && p.detalle_financiero.includes(`"nro_recibo":"${nroReciboFinal}"`)) return true;
-      if (typeof p.metodo === 'string' && p.metodo.includes(`"nro_recibo":"${nroReciboFinal}"`)) return true;
+      if (p.detalle_financiero && JSON.stringify(p.detalle_financiero).includes(`"nro_recibo":"${nroReciboFinal}"`)) return true;
       return false;
     });
 
@@ -308,19 +294,16 @@ export async function POST(request: Request) {
 
     // CASO ESPECIAL: REGISTRAR CARGO EXTRA (Examen sustitutorio, mora, etc.)
     if (isCargoExtra) {
-      const cargoMetadata = JSON.stringify({
-        concepto: conceptoCargo,
-        nro_recibo: nroReciboFinal,
-        nro_operacion: nroOperacionFinal,
-        metodo_pago: metodo,
-        fecha: new Date().toISOString()
-      });
-
       const extraPayload: Record<string, any> = {
         profile_id: student.id,
         numero_documento: student.numero_documento,
         monto: montoPago,
-        detalle_financiero: `CARGO_EXTRA|${cargoMetadata}`,
+        detalle_financiero: construirDetalleCargoExtra({
+          concepto: conceptoCargo,
+          nro_recibo: nroReciboFinal,
+          nro_operacion: nroOperacionFinal,
+          metodo_pago: metodo,
+        }),
         estado: "APROBADO"
       };
 
@@ -418,13 +401,11 @@ export async function POST(request: Request) {
     if (!parsedCredito || parsedCredito.is_cargo_extra) {
       const { data: allPagosForPagare } = await admin.from("pagos").select("nro_pagare, detalle_financiero");
       const nuevoPagare = obtenerSiguientePagare(allPagosForPagare || [], auditLogs || []);
-      const metadataMetodo = `PAGARE_1|${JSON.stringify({
-        num_pagare: 1,
-        nro_pagare: nuevoPagare,
+      const metadataMetodo = construirDetallePagare({
         cuotas: [String(montoPago), 'no corresponde', 'no corresponde', 'no corresponde', 'no corresponde', 'no corresponde'],
         total_pagado: montoPago,
         total_deuda: 0
-      })}`;
+      });
 
       const { data: newPago } = await admin.from("pagos").insert({
         profile_id: student.id,
@@ -514,28 +495,16 @@ export async function POST(request: Request) {
         };
       });
 
-      const metadataMetodo = `PAGARE_${parsedCredito.num_credito}|${JSON.stringify({
-        num_pagare: parsedCredito.num_credito,
-        nro_pagare: parsedCredito.nro_pagare || undefined,
-        ...(parsedCredito.paquete ? { paquete: parsedCredito.paquete } : {}),
-        ...(parsedCredito.paquete_nombre ? { paquete_nombre: parsedCredito.paquete_nombre } : {}),
-        ...(parsedCredito.programa ? { programa: parsedCredito.programa } : {}),
-        ...(parsedCredito.fecha_compra ? { fecha_compra: parsedCredito.fecha_compra } : {}),
+      const metadataMetodo = construirDetallePagare({
+        programa: parsedCredito.programa,
+        fecha_compra: parsedCredito.fecha_compra,
         cuotas: updatedCuotas,
         plan_cuotas: parsedCredito.plan_cuotas || null,
         cuotas_recibos: currentCuotasRecibos,
         fechas_vencimiento: parsedCredito.fechas_vencimiento || null,
         total_pagado: newTotalPagado,
         total_deuda: newTotalDeuda,
-        ultimo_pago: {
-          monto: montoPago,
-          metodo,
-          nro_recibo: nroReciboFinal,
-          nro_operacion: nroOperacionFinal,
-          comprobante: nroReciboFinal,
-          fecha: new Date().toISOString()
-        }
-      })}`;
+      });
 
       const updatePayload: Record<string, any> = {
         detalle_financiero: metadataMetodo,
@@ -663,18 +632,14 @@ export async function PATCH(request: Request) {
         admin.from('pagos').select('id, numero_documento, num_credito, detalle_financiero, nro_pagare'),
         admin.from('audit_logs').select('detalles')
       ]);
-      const creditRows = (pagosExistentes || []).filter((row: any) => row.numero_documento === student.numero_documento && !((row.detalle_financiero ?? row.metodo) || '').startsWith('CARGO_EXTRA|'));
+      const creditRows = (pagosExistentes || []).filter((row: any) => row.numero_documento === student.numero_documento && !parsearDetalleFinanciero(row.detalle_financiero ?? row.metodo).esCargoExtra);
       const maxNumeroCredito = creditRows.reduce((max: number, row: any) => {
         const parsed = parseCreditoRow(row, auditorias || []);
         return Math.max(max, Number(parsed.num_credito) || 0);
       }, 0);
       const numCredito = maxNumeroCredito + 1;
       const nroPagare = obtenerSiguientePagare(pagosExistentes || [], auditorias || []);
-      const creditoMetadata = `PAGARE_${numCredito}|${JSON.stringify({
-        num_pagare: numCredito,
-        nro_pagare: nroPagare,
-        paquete: packageId,
-        paquete_nombre: packageConfig.nombre,
+      const creditoMetadata = construirDetallePagare({
         programa: body.programa || body.diplomado || student.diplomado_1 || '',
         fecha_compra: fechaCompra,
         cuotas: cuotasIniciales,
@@ -683,7 +648,7 @@ export async function PATCH(request: Request) {
         fechas_vencimiento: fechas,
         total_pagado: 0,
         total_deuda: total
-      })}`;
+      });
 
       const durMeses = Number(packageConfig.duracionMeses ?? 12);
       const fechaVencContrato = (() => {
@@ -764,8 +729,7 @@ export async function PATCH(request: Request) {
       }
 
       // Si es un cargo extra suelto, eliminar o marcar estado Anulado
-      const rawTargetDetalle = targetCredit.detalle_financiero ?? targetCredit.metodo;
-      if (typeof rawTargetDetalle === 'string' && rawTargetDetalle.startsWith('CARGO_EXTRA|')) {
+      if (parsearDetalleFinanciero(targetCredit.detalle_financiero ?? targetCredit.metodo).esCargoExtra) {
         await admin.from("pagos").update({ estado: "ANULADO" }).eq("id", targetCredit.id);
 
         try {
@@ -803,20 +767,16 @@ export async function PATCH(request: Request) {
 
       const newTotalDeuda = Math.max(0, parsedCredito.monto - newTotalPagado);
 
-      const metadataMetodo = `PAGARE_${parsedCredito.num_credito}|${JSON.stringify({
-        num_pagare: parsedCredito.num_credito,
-        nro_pagare: parsedCredito.nro_pagare || undefined,
-        ...(parsedCredito.paquete ? { paquete: parsedCredito.paquete } : {}),
-        ...(parsedCredito.paquete_nombre ? { paquete_nombre: parsedCredito.paquete_nombre } : {}),
-        ...(parsedCredito.programa ? { programa: parsedCredito.programa } : {}),
-        ...(parsedCredito.fecha_compra ? { fecha_compra: parsedCredito.fecha_compra } : {}),
+      const metadataMetodo = construirDetallePagare({
+        programa: parsedCredito.programa,
+        fecha_compra: parsedCredito.fecha_compra,
         cuotas: updatedCuotas,
         plan_cuotas: parsedCredito.plan_cuotas || null,
         cuotas_recibos: parsedCredito.cuotas_recibos || {},
         fechas_vencimiento: parsedCredito.fechas_vencimiento || null,
         total_pagado: newTotalPagado,
         total_deuda: newTotalDeuda
-      })}`;
+      });
 
       await admin.from("pagos").update({
         detalle_financiero: metadataMetodo,
@@ -925,20 +885,16 @@ export async function PATCH(request: Request) {
       }
       const fechasVencimientoFinal = Array.isArray(fechas_vencimiento) ? fechas_vencimiento : (prevParsed.fechas_vencimiento || null);
 
-      const metadataMetodo = `PAGARE_${num_credito || creditRow.num_credito || 1}|${JSON.stringify({
-        num_pagare: num_credito || creditRow.num_credito || 1,
-        nro_pagare: nroPagareFinal || undefined,
-        ...(prevParsed.paquete ? { paquete: prevParsed.paquete } : {}),
-        ...(prevParsed.paquete_nombre ? { paquete_nombre: prevParsed.paquete_nombre } : {}),
-        ...(prevParsed.programa ? { programa: prevParsed.programa } : {}),
-        ...(prevParsed.fecha_compra ? { fecha_compra: prevParsed.fecha_compra } : {}),
+      const metadataMetodo = construirDetallePagare({
+        programa: prevParsed.programa,
+        fecha_compra: prevParsed.fecha_compra,
         cuotas: updatedCuotas,
         plan_cuotas: planCuotasArray,
         cuotas_recibos: prevParsed.cuotas_recibos || {},
         fechas_vencimiento: fechasVencimientoFinal,
         total_pagado: totalPagadoCalculado,
         total_deuda: totalDeudaCalculada
-      })}`;
+      });
 
       const updatePayload: Record<string, any> = {
         monto: totalMontoCredito,
@@ -1002,8 +958,7 @@ export async function DELETE(request: Request) {
     }
 
     // Si es un cargo extra suelto, marcar estado Anulado
-    const rawDelDetalle = targetCredit.detalle_financiero ?? targetCredit.metodo;
-    if (is_cargo_extra || (typeof rawDelDetalle === 'string' && rawDelDetalle.startsWith('CARGO_EXTRA|'))) {
+    if (is_cargo_extra || parsearDetalleFinanciero(targetCredit.detalle_financiero ?? targetCredit.metodo).esCargoExtra) {
       await admin.from("pagos").update({ estado: "ANULADO" }).eq("id", targetCredit.id);
 
       try {
@@ -1044,20 +999,16 @@ export async function DELETE(request: Request) {
     const currentCuotasRecibos = { ...(parsedCredito.cuotas_recibos || {}) };
     delete currentCuotasRecibos[idxToReset];
 
-    const metadataMetodo = `PAGARE_${parsedCredito.num_credito}|${JSON.stringify({
-      num_pagare: parsedCredito.num_credito,
-      nro_pagare: parsedCredito.nro_pagare || undefined,
-      ...(parsedCredito.paquete ? { paquete: parsedCredito.paquete } : {}),
-      ...(parsedCredito.paquete_nombre ? { paquete_nombre: parsedCredito.paquete_nombre } : {}),
-      ...(parsedCredito.programa ? { programa: parsedCredito.programa } : {}),
-      ...(parsedCredito.fecha_compra ? { fecha_compra: parsedCredito.fecha_compra } : {}),
+    const metadataMetodo = construirDetallePagare({
+      programa: parsedCredito.programa,
+      fecha_compra: parsedCredito.fecha_compra,
       cuotas: updatedCuotas,
       plan_cuotas: parsedCredito.plan_cuotas || null,
       cuotas_recibos: currentCuotasRecibos,
       fechas_vencimiento: parsedCredito.fechas_vencimiento || null,
       total_pagado: newTotalPagado,
       total_deuda: newTotalDeuda
-    })}`;
+    });
 
     const updateDeletePayload: Record<string, any> = {
       detalle_financiero: metadataMetodo,

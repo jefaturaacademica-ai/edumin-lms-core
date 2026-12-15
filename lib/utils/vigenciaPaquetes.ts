@@ -1,4 +1,5 @@
 import { PaqueteDefinicion } from '@/lib/types/paquetes';
+import { parsearDetalleFinanciero } from '@/lib/utils/detalleFinanciero';
 
 export interface ResultadoVigenciaAcceso {
   cuentaDesactivada: boolean;
@@ -114,8 +115,8 @@ export function evaluarVigenciaAccesoEstudiante(
   let tieneFechaExplicitaEnPagos = false;
   for (const pag of Array.isArray(rawPagos) ? rawPagos : []) {
     if (!pag || pag.is_cargo_extra) continue;
-    const rawDetalle = pag.detalle_financiero ?? pag.metodo;
-    if (typeof rawDetalle === 'string' && rawDetalle.startsWith('CARGO_EXTRA|')) continue;
+    const det = parsearDetalleFinanciero(pag.detalle_financiero ?? pag.metodo);
+    if (det.esCargoExtra) continue;
 
     const fechaExplicita = extraerFechaIso(pag.fecha_vencimiento);
     if (fechaExplicita) {
@@ -129,15 +130,11 @@ export function evaluarVigenciaAccesoEstudiante(
     let paqueteFila: string | null = pag.paquete_id || pag.paquete || pag.paquete_adquirido || pag.concepto || null;
     let duracionFila = Number(pag.paquete_snapshot?.duracionMeses || 0);
 
-    if (typeof rawDetalle === 'string' && (rawDetalle.startsWith('PAGARE_') || rawDetalle.startsWith('CREDITO_'))) {
-      try {
-        const parsed = JSON.parse(rawDetalle.substring(rawDetalle.indexOf('|') + 1).trim());
-        paqueteFila = parsed.paquete || parsed.paquete_adquirido || parsed.concepto || paqueteFila;
-        duracionFila = duracionFila || Number(parsed.duracionMeses || parsed.duracion_meses || 0);
-        fechaPago = extraerFechaIso(parsed.fecha_compra || parsed.fechas_vencimiento?.[0]) || fechaPago;
-      } catch {
-        // ignorar
-      }
+    if (det.data) {
+      const parsed = det.data;
+      paqueteFila = parsed.paquete || parsed.paquete_adquirido || parsed.concepto || paqueteFila;
+      duracionFila = duracionFila || Number(parsed.duracionMeses || parsed.duracion_meses || 0);
+      fechaPago = extraerFechaIso(parsed.fecha_compra || parsed.fechas_vencimiento?.[0]) || fechaPago;
     }
 
     if (!fechaPago) continue;

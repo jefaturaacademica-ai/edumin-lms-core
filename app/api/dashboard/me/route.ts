@@ -16,6 +16,7 @@ import { calcularFechasVencimientoPorDefecto } from '@/lib/utils/fechasCuotas';
 import { evaluarVigenciaAccesoEstudiante } from '@/lib/utils/vigenciaPaquetes';
 import { registrarConexionUsuario } from '@/lib/utils/conexiones';
 import { normalizarMetodoPago } from '@/lib/utils/metodosPago';
+import { parsearDetalleFinanciero } from '@/lib/utils/detalleFinanciero';
 
 async function resolverFotoPerfil(admin: any, profile: any): Promise<string | null> {
   if (!profile) return null;
@@ -76,22 +77,13 @@ function parseCreditoRow(pag: any) {
   const nro_operacion = pag.nro_operacion || undefined;
   const comprobante = pag.comprobante || undefined;
 
-  const rawDetalle = pag.detalle_financiero ?? pag.metodo;
-  if (typeof rawDetalle === 'string' && rawDetalle.startsWith('CARGO_EXTRA|')) {
-    const rawContent = rawDetalle.replace('CARGO_EXTRA|', '');
-    let concepto = rawContent;
-    let extraRecibo = nro_recibo;
-    let extraOperacion = nro_operacion;
-    let extraMetodo: string | null = null;
-    if (rawContent.startsWith('{')) {
-      try {
-        const parsedCargo = JSON.parse(rawContent);
-        concepto = parsedCargo.concepto || concepto;
-        extraRecibo = parsedCargo.nro_recibo || extraRecibo;
-        extraOperacion = parsedCargo.nro_operacion || extraOperacion;
-        extraMetodo = normalizarMetodoPago(parsedCargo.metodo_pago);
-      } catch {}
-    }
+  const det = parsearDetalleFinanciero(pag.detalle_financiero ?? pag.metodo);
+  if (det.esCargoExtra) {
+    const parsedCargo = det.data || {};
+    const concepto = parsedCargo.concepto || det.textoPlano || 'Cargo extra';
+    const extraRecibo = parsedCargo.nro_recibo || nro_recibo;
+    const extraOperacion = parsedCargo.nro_operacion || nro_operacion;
+    const extraMetodo = normalizarMetodoPago(parsedCargo.metodo_pago);
     return {
       id: pag.id,
       profile_id: pag.profile_id,
@@ -134,11 +126,9 @@ function parseCreditoRow(pag: any) {
   let programa: string | undefined = undefined;
   let ultimoMetodo = 'Sin registro';
 
-  if (typeof rawDetalle === 'string' && (rawDetalle.startsWith('PAGARE_') || rawDetalle.startsWith('CREDITO_'))) {
-    try {
-      const jsonStr = rawDetalle.substring(rawDetalle.indexOf('|') + 1).trim();
-      const parsed = JSON.parse(jsonStr);
-      num_credito = parsed.num_pagare ?? parsed.num_credito ?? num_credito;
+  if (det.data) {
+    const parsed = det.data;
+    num_credito = parsed.num_pagare ?? parsed.num_credito ?? num_credito;
       if (parsed.nro_pagare) nro_pagare = parsed.nro_pagare;
       if (parsed.paquete) paquete = parsed.paquete;
       if (parsed.programa) programa = parsed.programa;
@@ -165,9 +155,6 @@ function parseCreditoRow(pag: any) {
       if (parsed.total_deuda !== undefined) {
         explicitDeuda = Number(parsed.total_deuda);
       }
-    } catch {
-      // ignore
-    }
   }
 
   const cuotasActivasTotal = cuotas.filter(c => c !== 'no corresponde').length;
@@ -175,8 +162,8 @@ function parseCreditoRow(pag: any) {
     fechas_vencimiento = calcularFechasVencimientoPorDefecto(pag.created_at, Math.max(1, cuotasActivasTotal));
   }
 
-  const metodoResolved = typeof rawDetalle === 'string' && !rawDetalle.startsWith('PAGARE_') && !rawDetalle.startsWith('CREDITO_')
-    ? (normalizarMetodoPago(rawDetalle) || null)
+  const metodoResolved = det.textoPlano
+    ? (normalizarMetodoPago(det.textoPlano) || null)
     : (ultimoMetodo === 'Sin registro' ? null : ultimoMetodo);
 
   if (Array.isArray(cuotas)) {
@@ -493,7 +480,7 @@ export async function GET(req: Request) {
       const { data: pData } = await admin
         .from('pagos')
         .select('*')
-        .or(`profile_id.eq.${profile.id},numero_documento.eq.${docNum},detalle_financiero.ilike.%${docNum}%`)
+        .or(`profile_id.eq.${profile.id},numero_documento.eq.${docNum}`)
         .order('created_at', { ascending: true });
       rawPagos = pData || [];
     } else {

@@ -1,3 +1,5 @@
+import { parsearDetalleFinanciero } from '@/lib/utils/detalleFinanciero';
+
 /**
  * Utilidades para cálculo y formateo de fechas de vencimiento de cuotas en EDUMIN LMS.
  * 
@@ -177,20 +179,15 @@ export function evaluarEstadoDeuda(profile?: any, pagos: any[] = []): Evaluacion
     let pagadoFila = pago.total_pagado !== undefined ? Number(pago.total_pagado) : 0;
     let deudaFila = pago.total_deuda !== undefined ? Number(pago.total_deuda) : undefined;
 
-    const rawDetalle = pago.detalle_financiero ?? pago.metodo;
-    if (typeof rawDetalle === 'string' && (rawDetalle.startsWith('PAGARE_') || rawDetalle.startsWith('CREDITO_'))) {
-      try {
-        const jsonStr = rawDetalle.substring(rawDetalle.indexOf('|') + 1).trim();
-        const parsed = JSON.parse(jsonStr);
-        if (Array.isArray(parsed.cuotas)) cuotasArray = parsed.cuotas;
-        if (Array.isArray(parsed.fechas_vencimiento)) fechasVenc = parsed.fechas_vencimiento;
-        if (parsed.total_pagado !== undefined) pagadoFila = Number(parsed.total_pagado) || 0;
-        if (parsed.total_deuda !== undefined) {
-          deudaFila = Number(parsed.total_deuda) || 0;
-          tieneExplicitDeuda = true;
-        }
-      } catch {
-        // ignore
+    const detPago = parsearDetalleFinanciero(pago.detalle_financiero ?? pago.metodo);
+    if (detPago.data) {
+      const parsed = detPago.data;
+      if (Array.isArray(parsed.cuotas)) cuotasArray = parsed.cuotas;
+      if (Array.isArray(parsed.fechas_vencimiento)) fechasVenc = parsed.fechas_vencimiento;
+      if (parsed.total_pagado !== undefined) pagadoFila = Number(parsed.total_pagado) || 0;
+      if (parsed.total_deuda !== undefined) {
+        deudaFila = Number(parsed.total_deuda) || 0;
+        tieneExplicitDeuda = true;
       }
     }
 

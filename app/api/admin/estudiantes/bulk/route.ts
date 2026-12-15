@@ -235,8 +235,8 @@ export async function POST(request: Request) {
           telefono: item.telefono ? String(item.telefono).trim() : '',
           roles: { administrativo: null, academico: 'ESTUDIANTE' },
           cuotas_pagadas: 1,
-          diplomados: `DIPLOMADOS_LIST|${JSON.stringify(diplomadosJson)}`,
-          cursos: `CURSOS_LIST|${JSON.stringify(cursosJson)}`,
+          diplomados: diplomadosJson,
+          cursos: cursosJson,
           debe_cambiar_password: true,
           fecha_nacimiento: item.fecha_nacimiento ? String(item.fecha_nacimiento).trim() : null,
           created_at: new Date().toISOString()

@@ -1,3 +1,5 @@
+import { parsearDetalleFinanciero } from '@/lib/utils/detalleFinanciero';
+
 /**
  * Utilidad institucional para gestión de correlativos únicos de pagarés EDUMIN.
  * Formato oficial único: YYYY-XXXXXXX (ej: 2026-0000001, 2026-0000002)
@@ -42,15 +44,9 @@ export function obtenerSiguientePagare(
     if (!pago) return;
     evaluar(pago.nro_pagare);
 
-    const rawDetalle = pago.detalle_financiero ?? pago.metodo;
-    if (typeof rawDetalle === 'string' && (rawDetalle.startsWith('PAGARE_') || rawDetalle.startsWith('CREDITO_'))) {
-      try {
-        const jsonStr = rawDetalle.substring(rawDetalle.indexOf('|') + 1).trim();
-        const parsed = JSON.parse(jsonStr);
-        evaluar(parsed?.nro_pagare);
-      } catch {
-        // ignore JSON parse error
-      }
+    const det = parsearDetalleFinanciero(pago.detalle_financiero ?? pago.metodo);
+    if (det.data?.nro_pagare) {
+      evaluar(det.data.nro_pagare);
     }
   });
 
