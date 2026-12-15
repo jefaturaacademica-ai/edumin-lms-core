@@ -57,17 +57,26 @@ export async function POST(req: Request) {
     const mensajeFinal = typeof mensajePlantilla === 'string' && mensajePlantilla.trim()
       ? mensajePlantilla.trim()
       : actual.mensajePlantilla || '¡Hola, {nombre}, bienvenid@ a tu ruta de aprendizaje!';
+
+    if (!mensajeFinal.includes('{nombre}')) {
+      return NextResponse.json(
+        { error: 'El mensaje de bienvenida debe incluir la variable {nombre}.' },
+        { status: 400 }
+      );
+    }
+
     const imagenFinal = typeof imagenFondo === 'string' && imagenFondo.trim()
       ? imagenFondo.trim()
       : actual.imagenFondo || 'https://img.magnific.com/foto-gratis/retrato-ingenieros-horas-trabajo-sitio-trabajo_23-2151589536.jpg?semt=ais_hybrid&w=740&q=80';
     let historialSaludos = Array.isArray(actual.historialSaludos) ? [...actual.historialSaludos] : [];
     let historialImagenes = Array.isArray(actual.historialImagenes) ? [...actual.historialImagenes] : [];
 
-    // Guardar saludo en historial evitando duplicados exactos
+    // Guardar saludo en historial evitando duplicados por texto del mensaje
     const saludoExiste = historialSaludos.find(
-      (s) => s.mensajePlantilla === mensajeFinal && s.imagenFondo === imagenFinal
+      (s) => s.mensajePlantilla.trim().toLowerCase() === mensajeFinal.toLowerCase()
     );
     if (saludoExiste) {
+      saludoExiste.imagenFondo = imagenFinal;
       saludoExiste.fecha = new Date().toISOString();
     } else {
       historialSaludos.unshift({

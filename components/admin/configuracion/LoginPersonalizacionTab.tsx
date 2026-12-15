@@ -281,60 +281,56 @@ export function LoginPersonalizacionTab() {
       {modo === 'html' && (
         <div className="bg-white border border-slate-200 rounded-2xl p-6 shadow-sm space-y-5 animate-in fade-in duration-200">
           
-          {/* Cabecera y Herramientas Rápidas */}
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
-            <div>
-              <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider flex items-center gap-2">
-                <Code2 className="size-4 text-amber-600" />
-                <span>Editor de contenido HTML para la campaña</span>
-              </h3>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Puedes subir un archivo <code className="tabular-nums bg-slate-100 px-1 py-0.5 rounded">.html</code> que hayas diseñado o escribir el código directamente.
-              </p>
-            </div>
-
-            {/* Botones de acción rápida: Subir archivo y plantillas */}
-            <div className="flex flex-wrap items-center gap-2">
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept=".html,.htm"
-                onChange={handleSubirArchivoHtml}
-                className="hidden"
-                id="upload-html-file"
-              />
-              <label
-                htmlFor="upload-html-file"
-                className="inline-flex items-center gap-1.5 px-3 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-xl text-xs font-bold transition cursor-pointer shadow-xs"
-                title="Cargar un archivo .html desde tu computadora"
-              >
-                <Upload className="size-3.5" />
-                <span>Subir archivo .html</span>
-              </label>
-            </div>
+          {/* Cabecera */}
+          <div className="border-b border-slate-100 pb-4">
+            <h3 className="text-sm font-bold text-slate-900 uppercase tracking-wider flex items-center gap-2">
+              <Code2 className="size-4 text-amber-600" />
+              <span>Editor de contenido HTML para la campaña</span>
+            </h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Puedes subir un archivo <code className="tabular-nums bg-slate-100 px-1 py-0.5 rounded">.html</code> que hayas diseñado o escribir el código directamente.
+            </p>
           </div>
 
-          {/* Grid: Columna 1 (Nombre + Vista previa real / Código HTML) + Columna 2 (Campañas guardadas) */}
+          {/* Grid: Columna 1 (Nombre + Subir .html + Vista previa real / Código HTML) + Columna 2 (Campañas guardadas) */}
           <div className="grid grid-cols-1 lg:grid-cols-[1.45fr_0.95fr] gap-5 items-start">
             
-            {/* Columna Izquierda: Nombre + Toggle entre Vista previa real y Código HTML */}
+            {/* Columna Izquierda: Nombre + Subir .html + Toggle entre Vista previa real y Código HTML */}
             <div className="space-y-3">
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1" htmlFor="titulo-campana">
                   Nombre de la campaña o cartel (opcional, para tu control):
                 </label>
-                <input
-                  id="titulo-campana"
-                  type="text"
-                  value={tituloCampana}
-                  onChange={(e) => setTituloCampana(e.target.value)}
-                  placeholder="Ej: Campaña Navideña 2026, Inicio de Diplomados Enero, etc."
-                  className={`w-full bg-slate-50 border focus:bg-white px-3.5 py-2 rounded-xl text-xs sm:text-sm text-slate-900 outline-none ${
-                    existeNombreDuplicado
-                      ? 'border-rose-500 focus:border-rose-600'
-                      : 'border-slate-300 focus:border-indigo-600'
-                  }`}
-                />
+                <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+                  <input
+                    id="titulo-campana"
+                    type="text"
+                    value={tituloCampana}
+                    onChange={(e) => setTituloCampana(e.target.value)}
+                    placeholder="Ej: Campaña Navideña 2026, Inicio de Diplomados Enero, etc."
+                    className={`flex-1 min-w-0 bg-slate-50 border focus:bg-white px-3.5 py-2 rounded-xl text-xs sm:text-sm text-slate-900 outline-none ${
+                      existeNombreDuplicado
+                        ? 'border-rose-500 focus:border-rose-600'
+                        : 'border-slate-300 focus:border-indigo-600'
+                    }`}
+                  />
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept=".html,.htm"
+                    onChange={handleSubirArchivoHtml}
+                    className="hidden"
+                    id="upload-html-file"
+                  />
+                  <label
+                    htmlFor="upload-html-file"
+                    className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-xl text-xs font-bold transition cursor-pointer shadow-xs shrink-0"
+                    title="Cargar un archivo .html desde tu computadora"
+                  >
+                    <Upload className="size-3.5" />
+                    <span>Subir archivo .html</span>
+                  </label>
+                </div>
                 {existeNombreDuplicado && (
                   <p className="mt-1.5 text-xs font-semibold text-rose-600">
                     Ya existe una campaña guardada con ese nombre. Usa un nombre distinto para poder guardar.
@@ -380,10 +376,10 @@ export function LoginPersonalizacionTab() {
               </div>
 
               {vistaEditor === 'preview' ? (
-                <div className="bg-slate-950 border border-slate-800 rounded-xl p-6 min-h-[380px] flex flex-col justify-between relative overflow-hidden shadow-inner">
+                <div className="bg-slate-950 border border-slate-800 rounded-xl p-6 h-[400px] flex flex-col justify-between relative overflow-y-auto shadow-inner">
                   <div className="absolute inset-0 bg-gradient-to-br from-slate-950/90 via-slate-950/80 to-slate-950/95 pointer-events-none" />
 
-                  <div className="relative z-10 flex items-center justify-between border-b border-slate-800/80 pb-3">
+                  <div className="relative z-10 flex items-center justify-between border-b border-slate-800/80 pb-3 shrink-0">
                     <img
                       src="/logo-blanco.png"
                       alt="EDUMIN"
@@ -400,7 +396,7 @@ export function LoginPersonalizacionTab() {
                         title="Vista previa de campaña HTML"
                         srcDoc={`<!DOCTYPE html><html><head><meta charset="utf-8"><style>html,body{margin:0;padding:0;background:transparent;overflow-x:hidden;}</style></head><body>${htmlPersonalizado}</body></html>`}
                         sandbox="allow-scripts allow-popups"
-                        className="w-full min-h-[290px] border-0 bg-transparent rounded-xl"
+                        className="w-full h-[290px] border-0 bg-transparent rounded-xl"
                       />
                     ) : (
                       <div className="text-center py-12 text-slate-500 text-xs italic">
@@ -410,19 +406,13 @@ export function LoginPersonalizacionTab() {
                   </div>
                 </div>
               ) : (
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-end text-[10px] tabular-nums text-slate-400 px-1">
-                    {htmlPersonalizado.length} caracteres
-                  </div>
-                  <textarea
-                    value={htmlPersonalizado}
-                    onChange={(e) => setHtmlPersonalizado(e.target.value)}
-                    placeholder="Pega aquí tu código HTML con clases de Tailwind CSS o estilos en línea..."
-                    rows={16}
-                    spellCheck={false}
-                    className="w-full bg-slate-950 text-emerald-400 tabular-nums text-xs p-4 rounded-xl border border-slate-800 focus:border-indigo-500 outline-none resize-y leading-relaxed shadow-inner min-h-[380px]"
-                  />
-                </div>
+                <textarea
+                  value={htmlPersonalizado}
+                  onChange={(e) => setHtmlPersonalizado(e.target.value)}
+                  placeholder="Pega aquí tu código HTML con clases de Tailwind CSS o estilos en línea..."
+                  spellCheck={false}
+                  className="w-full h-[400px] bg-slate-950 text-emerald-400 tabular-nums text-xs p-4 rounded-xl border border-slate-800 focus:border-indigo-500 outline-none resize-none leading-relaxed shadow-inner overflow-y-auto"
+                />
               )}
             </div>
 

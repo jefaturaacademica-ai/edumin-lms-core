@@ -38,6 +38,14 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: 'La imagen excede el límite máximo de 8MB.' }, { status: 400 });
     }
 
+    const { data: existentes } = await admin.storage.from(bucketName).list('hero', { limit: 100 });
+    if (Array.isArray(existentes) && existentes.some((f) => Number(f?.metadata?.size) === file.size)) {
+      return NextResponse.json(
+        { error: 'Esta imagen ya está guardada en tu galería de portadas (archivo duplicado).' },
+        { status: 409 }
+      );
+    }
+
     let fileExt = 'jpg';
     let mimeType = 'image/jpeg';
     if (file.type.includes('png')) {
