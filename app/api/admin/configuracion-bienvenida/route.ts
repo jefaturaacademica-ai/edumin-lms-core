@@ -51,9 +51,73 @@ export async function POST(req: Request) {
     }
 
     const body = await req.json();
-    const { mensajePlantilla, imagenFondo } = body;
+    const { mensajePlantilla, imagenFondo, soloAgregarSaludo, soloAgregarImagen } = body;
 
     const actual = await obtenerConfiguracionBienvenida();
+
+    if (typeof soloAgregarSaludo === 'string') {
+      const nuevoSaludo = soloAgregarSaludo.trim();
+      if (!nuevoSaludo.includes('{nombre}')) {
+        return NextResponse.json(
+          { error: 'El mensaje de bienvenida debe incluir la variable {nombre}.' },
+          { status: 400 }
+        );
+      }
+      const lista = Array.isArray(actual.historialSaludos) ? [...actual.historialSaludos] : [];
+      if (
+        nuevoSaludo.toLowerCase() === '¡hola, {nombre}, bienvenid@ a tu ruta de aprendizaje!' ||
+        lista.some((s) => s.mensajePlantilla.trim().toLowerCase() === nuevoSaludo.toLowerCase())
+      ) {
+        return NextResponse.json(
+          { error: 'Este saludo ya existe en tu historial.' },
+          { status: 409 }
+        );
+      }
+      lista.unshift({
+        id: `saludo_${Date.now()}`,
+        mensajePlantilla: nuevoSaludo,
+        imagenFondo: actual.imagenFondo,
+        fecha: new Date().toISOString(),
+      });
+      const cfgActualizada: BienvenidaConfig = {
+        ...actual,
+        historialSaludos: lista.slice(0, 20),
+      };
+      const ok = await guardarConfiguracionBienvenida(cfgActualizada);
+      if (!ok) {
+        return NextResponse.json({ success: false, error: 'No se pudo guardar el saludo.' }, { status: 500 });
+      }
+      return NextResponse.json({ success: true, config: cfgActualizada });
+    }
+
+    if (typeof soloAgregarImagen === 'string') {
+      const nuevaUrl = soloAgregarImagen.trim();
+      if (!nuevaUrl) {
+        return NextResponse.json({ error: 'Ingresa una URL de imagen válida.' }, { status: 400 });
+      }
+      const listaImg = Array.isArray(actual.historialImagenes) ? [...actual.historialImagenes] : [];
+      if (listaImg.some((i) => i.url.trim() === nuevaUrl)) {
+        return NextResponse.json(
+          { error: 'Esta imagen ya está guardada en tu galería.' },
+          { status: 409 }
+        );
+      }
+      listaImg.unshift({
+        id: `img_${Date.now()}`,
+        url: nuevaUrl,
+        nombre: 'Imagen de portada',
+        fecha: new Date().toISOString(),
+      });
+      const cfgActualizada: BienvenidaConfig = {
+        ...actual,
+        historialImagenes: listaImg.slice(0, 20),
+      };
+      const ok = await guardarConfiguracionBienvenida(cfgActualizada);
+      if (!ok) {
+        return NextResponse.json({ success: false, error: 'No se pudo guardar la imagen.' }, { status: 500 });
+      }
+      return NextResponse.json({ success: true, config: cfgActualizada });
+    }
     const mensajeFinal = typeof mensajePlantilla === 'string' && mensajePlantilla.trim()
       ? mensajePlantilla.trim()
       : actual.mensajePlantilla || '¡Hola, {nombre}, bienvenid@ a tu ruta de aprendizaje!';

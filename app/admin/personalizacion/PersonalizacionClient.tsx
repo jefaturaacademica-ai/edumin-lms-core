@@ -40,11 +40,12 @@ export default function PersonalizacionClient({
   const [bienvenidaFondo, setBienvenidaFondo] = useState(
     initialBienvenida?.imagenFondo || DEFAULT_FONDO_BIENVENIDA
   );
-  const [editandoTextoNuevo, setEditandoTextoNuevo] = useState(false);
-  const [editandoUrlNueva, setEditandoUrlNueva] = useState(false);
-  const [guardandoBienvenida, setGuardandoBienvenida] = useState(false);
+  const [nuevoSaludoInput, setNuevoSaludoInput] = useState('');
+  const [nuevaImagenUrlInput, setNuevaImagenUrlInput] = useState('');
   const [archivoPortadaPendiente, setArchivoPortadaPendiente] = useState<File | null>(null);
-  const [previewLocalUrl, setPreviewLocalUrl] = useState<string | null>(null);
+  const [guardandoBienvenida, setGuardandoBienvenida] = useState(false);
+  const [guardandoImagen, setGuardandoImagen] = useState(false);
+  const [guardandoSaludo, setGuardandoSaludo] = useState(false);
   const [historialSaludos, setHistorialSaludos] = useState<
     Array<{ id: string; mensajePlantilla: string; imagenFondo: string; fecha: string }>
   >(initialBienvenida?.historialSaludos || []);
@@ -78,66 +79,36 @@ export default function PersonalizacionClient({
     }
   };
 
-  const faltaVariableNombre = !bienvenidaPlantilla.includes('{nombre}');
-  const mensajeNormalizado = bienvenidaPlantilla.trim().toLowerCase();
+  const faltaVariableNombre = nuevoSaludoInput.trim().length > 0 && !nuevoSaludoInput.includes('{nombre}');
+  const mensajeNormalizado = nuevoSaludoInput.trim().toLowerCase();
   const existeMensajeDuplicado =
-    editandoTextoNuevo &&
     Boolean(mensajeNormalizado) &&
     (mensajeNormalizado === DEFAULT_MENSAJE_BIENVENIDA.toLowerCase() ||
       historialSaludos.some((s) => s.mensajePlantilla.trim().toLowerCase() === mensajeNormalizado));
 
-  const urlNormalizada = bienvenidaFondo.trim();
+  const urlNormalizada = nuevaImagenUrlInput.trim();
   const existeImagenDuplicada =
-    editandoUrlNueva &&
+    !archivoPortadaPendiente &&
     Boolean(urlNormalizada) &&
     (urlNormalizada === DEFAULT_FONDO_BIENVENIDA ||
       historialImagenes.some((img) => img.url.trim() === urlNormalizada));
 
   const guardarConfigBienvenida = async () => {
-    if (faltaVariableNombre || existeMensajeDuplicado || existeImagenDuplicada) return;
     setGuardandoBienvenida(true);
     try {
-      let imagenFinal = bienvenidaFondo;
-
-      if (archivoPortadaPendiente) {
-        const formData = new FormData();
-        formData.append('file', archivoPortadaPendiente);
-        const uploadRes = await fetch('/api/admin/configuracion-bienvenida/upload-imagen', {
-          method: 'POST',
-          body: formData,
-        });
-        const uploadData = await uploadRes.json().catch(() => null);
-        if (!uploadRes.ok || !uploadData?.url) {
-          alert(uploadData?.error || 'No se pudo subir la imagen de portada a Supabase.');
-          return;
-        }
-        imagenFinal = uploadData.url;
-        setBienvenidaFondo(uploadData.url);
-        if (Array.isArray(uploadData.historialImagenes)) {
-          setHistorialImagenes(uploadData.historialImagenes);
-        }
-        if (previewLocalUrl) {
-          URL.revokeObjectURL(previewLocalUrl);
-          setPreviewLocalUrl(null);
-        }
-        setArchivoPortadaPendiente(null);
-      }
-
       const res = await fetch('/api/admin/configuracion-bienvenida', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           mensajePlantilla: bienvenidaPlantilla,
-          imagenFondo: imagenFinal,
+          imagenFondo: bienvenidaFondo,
         }),
       });
       if (res.ok) {
         const data = await res.json();
         if (Array.isArray(data.config?.historialSaludos)) setHistorialSaludos(data.config.historialSaludos);
         if (Array.isArray(data.config?.historialImagenes)) setHistorialImagenes(data.config.historialImagenes);
-        setMensajeExito('¡Mensaje de bienvenida y portada del estudiante actualizados con éxito!');
-        setEditandoTextoNuevo(false);
-        setEditandoUrlNueva(false);
+        setMensajeExito('¡Portada del estudiante publicada con éxito!');
         setTimeout(() => setMensajeExito(null), 4000);
       } else {
         const errData = await res.json().catch(() => null);
@@ -151,16 +122,81 @@ export default function PersonalizacionClient({
     }
   };
 
-  const handleSubirImagenPortada = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleElegirArchivoImagen = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
-    if (previewLocalUrl) URL.revokeObjectURL(previewLocalUrl);
-    const localUrl = URL.createObjectURL(file);
     setArchivoPortadaPendiente(file);
-    setPreviewLocalUrl(localUrl);
-    setMensajeExito('Imagen cargada en vista previa. Haz clic en "Guardar portada" para subirla y aplicarla.');
-    setTimeout(() => setMensajeExito(null), 4000);
+    setNuevaImagenUrlInput(file.name);
     e.target.value = '';
+  };
+
+  const handleGuardarNuevaImagen = async () => {
+    if (!archivoPortadaPendiente && !urlNormalizada) return;
+    if (existeImagenDuplicada) return;
+    setGuardandoImagen(true);
+    try {
+      if (archivoPortadaPendiente) {
+        const formData = new FormData();
+        formData.append('file', archivoPortadaPendiente);
+        const uploadRes = await fetch('/api/admin/configuracion-bienvenida/upload-imagen', {
+          method: 'POST',
+          body: formData,
+        });
+        const uploadData = await uploadRes.json().catch(() => null);
+        if (!uploadRes.ok || !uploadData?.url) {
+          alert(uploadData?.error || 'No se pudo subir la imagen a Supabase.');
+          return;
+        }
+        await cargarConfigBienvenida();
+        setArchivoPortadaPendiente(null);
+        setNuevaImagenUrlInput('');
+        setMensajeExito('Imagen guardada en tu galería de portadas.');
+        setTimeout(() => setMensajeExito(null), 4000);
+      } else {
+        const res = await fetch('/api/admin/configuracion-bienvenida', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ soloAgregarImagen: urlNormalizada }),
+        });
+        const data = await res.json().catch(() => null);
+        if (!res.ok) {
+          alert(data?.error || 'No se pudo guardar la imagen.');
+          return;
+        }
+        await cargarConfigBienvenida();
+        setNuevaImagenUrlInput('');
+        setMensajeExito('Imagen guardada en tu galería de portadas.');
+        setTimeout(() => setMensajeExito(null), 4000);
+      }
+    } finally {
+      setGuardandoImagen(false);
+    }
+  };
+
+  const handleGuardarNuevoSaludo = async () => {
+    const texto = nuevoSaludoInput.trim();
+    if (!texto || faltaVariableNombre || existeMensajeDuplicado) return;
+    setGuardandoSaludo(true);
+    try {
+      const res = await fetch('/api/admin/configuracion-bienvenida', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ soloAgregarSaludo: texto }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        alert(data?.error || 'No se pudo guardar el saludo.');
+        return;
+      }
+      if (Array.isArray(data.config?.historialSaludos)) {
+        setHistorialSaludos(data.config.historialSaludos);
+      }
+      setNuevoSaludoInput('');
+      setMensajeExito('Saludo guardado en tu galería.');
+      setTimeout(() => setMensajeExito(null), 4000);
+    } finally {
+      setGuardandoSaludo(false);
+    }
   };
 
   const handleEliminarHistorialBienvenida = async (tipo: 'saludo' | 'imagen', id: string) => {
@@ -239,7 +275,7 @@ export default function PersonalizacionClient({
                   </h3>
                   <button
                     onClick={guardarConfigBienvenida}
-                    disabled={guardandoBienvenida || faltaVariableNombre || existeMensajeDuplicado || existeImagenDuplicada}
+                    disabled={guardandoBienvenida}
                     className="bg-indigo-600 hover:bg-indigo-700 text-white px-5 py-2.5 rounded-xl font-bold text-xs shadow-md transition inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     <Save className="w-4 h-4" /> {guardandoBienvenida ? 'Guardando...' : 'Guardar portada'}
@@ -250,11 +286,7 @@ export default function PersonalizacionClient({
                   <div
                     className="absolute inset-0 -z-20 bg-cover bg-center bg-no-repeat"
                     style={{
-                      backgroundImage: `url('${
-                        previewLocalUrl ||
-                        bienvenidaFondo ||
-                        DEFAULT_FONDO_BIENVENIDA
-                      }')`,
+                      backgroundImage: `url('${bienvenidaFondo || DEFAULT_FONDO_BIENVENIDA}')`,
                     }}
                   />
                   <div className="absolute inset-0 -z-10 bg-gradient-to-b from-slate-950/85 via-slate-950/50 to-slate-950/90" />
@@ -278,218 +310,216 @@ export default function PersonalizacionClient({
                 </div>
               </div>
 
-              {/* 2. Imágenes de portada guardadas + selector para subir nueva */}
-              {(() => {
-                const imagenesMostrar = [
-                  {
-                    id: 'default-imagen-portada',
-                    url: DEFAULT_FONDO_BIENVENIDA,
-                    nombre: 'Portada predeterminada',
-                    fecha: '',
-                    esDefault: true,
-                  },
-                  ...historialImagenes
-                    .filter((img) => img.url !== DEFAULT_FONDO_BIENVENIDA)
-                    .map((img) => ({ ...img, esDefault: false })),
-                ];
-                return (
-                  <div className="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 space-y-4">
-                    <div className="flex flex-wrap items-center justify-between gap-3">
+              {/* 2. Dos columnas: Imágenes de portada guardadas | Saludos anteriores */}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+                {/* Columna Izquierda: Imágenes de portada guardadas */}
+                {(() => {
+                  const imagenesMostrar = [
+                    {
+                      id: 'default-imagen-portada',
+                      url: DEFAULT_FONDO_BIENVENIDA,
+                      nombre: 'Portada predeterminada',
+                      fecha: '',
+                      esDefault: true,
+                    },
+                    ...historialImagenes
+                      .filter((img) => img.url !== DEFAULT_FONDO_BIENVENIDA)
+                      .map((img) => ({ ...img, esDefault: false })),
+                  ];
+                  return (
+                    <div className="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 space-y-4">
                       <h3 className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5 uppercase tracking-wider">
                         <ImageIcon className="w-4 h-4 text-indigo-500" /> Imágenes de portada guardadas (
                         {imagenesMostrar.length})
                       </h3>
-                      <label className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-bold cursor-pointer transition">
-                        <Upload className="w-3.5 h-3.5" />
-                        <span>{archivoPortadaPendiente ? 'Cambiar imagen elegida' : 'Subir nueva imagen'}</span>
-                        <input
-                          type="file"
-                          accept="image/png,image/jpeg,image/webp"
-                          onChange={handleSubirImagenPortada}
-                          disabled={guardandoBienvenida}
-                          className="hidden"
-                        />
-                      </label>
-                    </div>
 
-                    <div className="flex gap-3 overflow-x-auto pb-2">
-                      {previewLocalUrl && (
-                        <div className="relative rounded-xl overflow-hidden border-2 border-amber-500 ring-2 ring-amber-500/30 shrink-0 w-40 h-24">
-                          <img src={previewLocalUrl} alt="Nueva imagen pendiente" className="w-full h-full object-cover" />
-                          <span className="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded bg-amber-600 text-[9px] font-bold text-white pointer-events-none">
-                            Sin guardar
-                          </span>
-                        </div>
-                      )}
-                      {imagenesMostrar.map((img) => (
-                        <div
-                          key={img.id}
-                          className={`group relative rounded-xl overflow-hidden border transition shrink-0 w-40 h-24 ${
-                            bienvenidaFondo === img.url && !previewLocalUrl
-                              ? 'border-indigo-500 ring-2 ring-indigo-500/30'
-                              : 'border-slate-200 dark:border-slate-700'
-                          }`}
-                        >
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (previewLocalUrl) {
-                                URL.revokeObjectURL(previewLocalUrl);
-                                setPreviewLocalUrl(null);
-                              }
+                      <div className="flex gap-3 overflow-x-auto pb-2">
+                        {imagenesMostrar.map((img) => (
+                          <div
+                            key={img.id}
+                            className={`group relative rounded-xl overflow-hidden border transition shrink-0 w-36 h-24 ${
+                              bienvenidaFondo === img.url
+                                ? 'border-indigo-500 ring-2 ring-indigo-500/30'
+                                : 'border-slate-200 dark:border-slate-700'
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => setBienvenidaFondo(img.url)}
+                              className="w-full h-full block cursor-pointer"
+                              title={`Seleccionar ${img.nombre}`}
+                            >
+                              <img src={img.url} alt={img.nombre} className="w-full h-full object-cover" />
+                            </button>
+                            {img.esDefault ? (
+                              <span className="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded bg-slate-900/75 text-[9px] font-bold text-white pointer-events-none">
+                                Por defecto
+                              </span>
+                            ) : (
+                              <button
+                                type="button"
+                                onClick={() => handleEliminarHistorialBienvenida('imagen', img.id)}
+                                className="absolute top-1.5 right-1.5 p-1 rounded-md bg-slate-900/75 text-white opacity-0 group-hover:opacity-100 hover:bg-rose-600 transition cursor-pointer"
+                                title="Eliminar imagen"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                              </button>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+
+                      {/* Fila para agregar nueva imagen (URL o archivo + botón guardar imagen) */}
+                      <div className="pt-1 space-y-1.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <input
+                            type="text"
+                            value={nuevaImagenUrlInput}
+                            onChange={(e) => {
                               setArchivoPortadaPendiente(null);
-                              setEditandoUrlNueva(false);
-                              setBienvenidaFondo(img.url);
+                              setNuevaImagenUrlInput(e.target.value);
                             }}
-                            className="w-full h-full block cursor-pointer"
-                            title={`Usar ${img.nombre}`}
-                          >
-                            <img src={img.url} alt={img.nombre} className="w-full h-full object-cover" />
-                          </button>
-                          {img.esDefault ? (
-                            <span className="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded bg-slate-900/75 text-[9px] font-bold text-white pointer-events-none">
-                              Por defecto
-                            </span>
-                          ) : (
-                            <button
-                              type="button"
-                              onClick={() => handleEliminarHistorialBienvenida('imagen', img.id)}
-                              className="absolute top-1.5 right-1.5 p-1 rounded-md bg-slate-900/75 text-white opacity-0 group-hover:opacity-100 hover:bg-rose-600 transition cursor-pointer"
-                              title="Eliminar imagen"
-                            >
-                              <Trash2 className="w-3 h-3" />
-                            </button>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-
-                    <div className="pt-1">
-                      <input
-                        type="text"
-                        value={bienvenidaFondo}
-                        onChange={(e) => {
-                          if (previewLocalUrl) {
-                            URL.revokeObjectURL(previewLocalUrl);
-                            setPreviewLocalUrl(null);
-                          }
-                          setArchivoPortadaPendiente(null);
-                          setEditandoUrlNueva(true);
-                          setBienvenidaFondo(e.target.value);
-                        }}
-                        placeholder="O pega una URL de imagen externa (https://...)"
-                        className={`w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 ${
-                          existeImagenDuplicada
-                            ? 'border-rose-500 focus:ring-rose-500'
-                            : 'border-slate-200 dark:border-slate-800 focus:ring-indigo-600'
-                        }`}
-                      />
-                      {existeImagenDuplicada && (
-                        <p className="text-[11px] font-semibold text-rose-600 mt-1">
-                          Esta imagen ya está guardada en tu galería de portadas.
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                );
-              })()}
-
-              {/* 3. Saludos anteriores + campo para escribir nuevo saludo */}
-              {(() => {
-                const saludosMostrar = [
-                  {
-                    id: 'default-saludo-portada',
-                    mensajePlantilla: DEFAULT_MENSAJE_BIENVENIDA,
-                    imagenFondo: DEFAULT_FONDO_BIENVENIDA,
-                    fecha: '',
-                    esDefault: true,
-                  },
-                  ...historialSaludos
-                    .filter((item) => item.mensajePlantilla !== DEFAULT_MENSAJE_BIENVENIDA)
-                    .map((item) => ({ ...item, esDefault: false })),
-                ];
-                return (
-                  <div className="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 space-y-4">
-                    <h3 className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5 uppercase tracking-wider">
-                      <History className="w-4 h-4 text-indigo-500" /> Saludos anteriores (
-                      {saludosMostrar.length})
-                    </h3>
-
-                    <div className="flex gap-3 overflow-x-auto pb-2">
-                      {saludosMostrar.map((item) => (
-                        <div
-                          key={item.id}
-                          className={`flex items-center justify-between gap-2 p-3.5 rounded-xl border transition shrink-0 w-72 ${
-                            bienvenidaPlantilla === item.mensajePlantilla
-                              ? 'border-indigo-500 bg-indigo-50/60 dark:bg-indigo-950/30 ring-1 ring-indigo-500/20'
-                              : 'border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 hover:border-indigo-300'
-                          }`}
-                        >
+                            placeholder="Pega URL o elige un archivo..."
+                            className={`flex-1 min-w-[160px] px-3 py-2 bg-slate-50 dark:bg-slate-950 border rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 ${
+                              existeImagenDuplicada
+                                ? 'border-rose-500 focus:ring-rose-500'
+                                : 'border-slate-200 dark:border-slate-800 focus:ring-indigo-600'
+                            }`}
+                          />
+                          <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-bold cursor-pointer transition shrink-0">
+                            <Upload className="w-3.5 h-3.5" />
+                            <span>Subir nueva imagen</span>
+                            <input
+                              type="file"
+                              accept="image/png,image/jpeg,image/webp"
+                              onChange={handleElegirArchivoImagen}
+                              disabled={guardandoImagen}
+                              className="hidden"
+                            />
+                          </label>
                           <button
                             type="button"
-                            onClick={() => {
-                              setEditandoTextoNuevo(false);
-                              setBienvenidaPlantilla(item.mensajePlantilla);
-                            }}
-                            className="text-left min-w-0 flex-1 cursor-pointer"
-                            title="Usar este saludo"
+                            onClick={handleGuardarNuevaImagen}
+                            disabled={guardandoImagen || (!archivoPortadaPendiente && !urlNormalizada) || existeImagenDuplicada}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
                           >
-                            <p className="text-xs font-bold text-slate-900 dark:text-white line-clamp-2">
-                              {item.mensajePlantilla}
-                            </p>
-                            <p className="text-[11px] text-slate-500 mt-1">
-                              {item.esDefault
-                                ? 'Por defecto'
-                                : new Date(item.fecha).toLocaleDateString('es-PE', {
-                                    day: '2-digit',
-                                    month: 'short',
-                                    year: 'numeric',
-                                  })}
-                            </p>
+                            <Save className="w-3.5 h-3.5" />
+                            <span>{guardandoImagen ? 'Guardando...' : 'Guardar imagen'}</span>
                           </button>
-                          {!item.esDefault && (
+                        </div>
+                        {existeImagenDuplicada && (
+                          <p className="text-[11px] font-semibold text-rose-600">
+                            Esta imagen ya está guardada en tu galería de portadas.
+                          </p>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })()}
+
+                {/* Columna Derecha: Saludos anteriores */}
+                {(() => {
+                  const saludosMostrar = [
+                    {
+                      id: 'default-saludo-portada',
+                      mensajePlantilla: DEFAULT_MENSAJE_BIENVENIDA,
+                      imagenFondo: DEFAULT_FONDO_BIENVENIDA,
+                      fecha: '',
+                      esDefault: true,
+                    },
+                    ...historialSaludos
+                      .filter((item) => item.mensajePlantilla !== DEFAULT_MENSAJE_BIENVENIDA)
+                      .map((item) => ({ ...item, esDefault: false })),
+                  ];
+                  return (
+                    <div className="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 space-y-4">
+                      <h3 className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5 uppercase tracking-wider">
+                        <History className="w-4 h-4 text-indigo-500" /> Saludos anteriores (
+                        {saludosMostrar.length})
+                      </h3>
+
+                      <div className="flex gap-3 overflow-x-auto pb-2">
+                        {saludosMostrar.map((item) => (
+                          <div
+                            key={item.id}
+                            className={`flex items-center justify-between gap-2 p-3.5 rounded-xl border transition shrink-0 w-64 h-24 ${
+                              bienvenidaPlantilla === item.mensajePlantilla
+                                ? 'border-indigo-500 bg-indigo-50/60 dark:bg-indigo-950/30 ring-1 ring-indigo-500/20'
+                                : 'border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 hover:border-indigo-300'
+                            }`}
+                          >
                             <button
                               type="button"
-                              onClick={() => handleEliminarHistorialBienvenida('saludo', item.id)}
-                              className="p-1.5 text-slate-400 hover:text-rose-600 transition cursor-pointer shrink-0"
-                              title="Eliminar del historial"
+                              onClick={() => setBienvenidaPlantilla(item.mensajePlantilla)}
+                              className="text-left min-w-0 flex-1 cursor-pointer"
+                              title="Seleccionar este saludo"
                             >
-                              <Trash2 className="size-3.5" />
+                              <p className="text-xs font-bold text-slate-900 dark:text-white line-clamp-2">
+                                {item.mensajePlantilla}
+                              </p>
+                              <p className="text-[11px] text-slate-500 mt-1">
+                                {item.esDefault
+                                  ? 'Por defecto'
+                                  : new Date(item.fecha).toLocaleDateString('es-PE', {
+                                      day: '2-digit',
+                                      month: 'short',
+                                      year: 'numeric',
+                                    })}
+                              </p>
                             </button>
-                          )}
-                        </div>
-                      ))}
-                    </div>
+                            {!item.esDefault && (
+                              <button
+                                type="button"
+                                onClick={() => handleEliminarHistorialBienvenida('saludo', item.id)}
+                                className="p-1.5 text-slate-400 hover:text-rose-600 transition cursor-pointer shrink-0"
+                                title="Eliminar del historial"
+                              >
+                                <Trash2 className="size-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        ))}
+                      </div>
 
-                    <div className="pt-1">
-                      <input
-                        type="text"
-                        value={bienvenidaPlantilla}
-                        onChange={(e) => {
-                          setEditandoTextoNuevo(true);
-                          setBienvenidaPlantilla(e.target.value);
-                        }}
-                        placeholder="Escribe un nuevo mensaje usando {nombre}..."
-                        className={`w-full px-3 py-2 bg-slate-50 dark:bg-slate-950 border rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 ${
-                          faltaVariableNombre || existeMensajeDuplicado
-                            ? 'border-rose-500 focus:ring-rose-500'
-                            : 'border-slate-200 dark:border-slate-800 focus:ring-indigo-600'
-                        }`}
-                      />
-                      {faltaVariableNombre && (
-                        <p className="text-[11px] font-semibold text-rose-600 mt-1">
-                          El mensaje debe incluir la variable {'{nombre}'} para poder guardar.
-                        </p>
-                      )}
-                      {!faltaVariableNombre && existeMensajeDuplicado && (
-                        <p className="text-[11px] font-semibold text-rose-600 mt-1">
-                          Este mensaje ya existe en tu historial de saludos guardados.
-                        </p>
-                      )}
+                      {/* Fila para agregar nuevo saludo + botón guardar saludo */}
+                      <div className="pt-1 space-y-1.5">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <input
+                            type="text"
+                            value={nuevoSaludoInput}
+                            onChange={(e) => setNuevoSaludoInput(e.target.value)}
+                            placeholder="Escribe un nuevo saludo con {nombre}..."
+                            className={`flex-1 min-w-[180px] px-3 py-2 bg-slate-50 dark:bg-slate-950 border rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 ${
+                              faltaVariableNombre || existeMensajeDuplicado
+                                ? 'border-rose-500 focus:ring-rose-500'
+                                : 'border-slate-200 dark:border-slate-800 focus:ring-indigo-600'
+                            }`}
+                          />
+                          <button
+                            type="button"
+                            onClick={handleGuardarNuevoSaludo}
+                            disabled={guardandoSaludo || !nuevoSaludoInput.trim() || faltaVariableNombre || existeMensajeDuplicado}
+                            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed shrink-0"
+                          >
+                            <Save className="w-3.5 h-3.5" />
+                            <span>{guardandoSaludo ? 'Guardando...' : 'Guardar saludo'}</span>
+                          </button>
+                        </div>
+                        {faltaVariableNombre && (
+                          <p className="text-[11px] font-semibold text-rose-600">
+                            El mensaje debe incluir la variable {'{nombre}'} para poder guardar.
+                          </p>
+                        )}
+                        {!faltaVariableNombre && existeMensajeDuplicado && (
+                          <p className="text-[11px] font-semibold text-rose-600">
+                            Este mensaje ya existe en tu historial de saludos guardados.
+                          </p>
+                        )}
+                      </div>
                     </div>
-                  </div>
-                );
-              })()}
+                  );
+                })()}
+              </div>
             </div>
           )}
         </main>
