@@ -33,17 +33,19 @@ export const BIENVENIDA_DEFAULT: BienvenidaConfig = {
 export async function obtenerConfiguracionBienvenida(): Promise<BienvenidaConfig> {
   try {
     const admin = createAdminClient();
-    const { data } = await admin
-      .from('configuraciones_sistema')
-      .select('valor')
-      .eq('id', 'bienvenida_dashboard')
-      .maybeSingle();
+    const { data, error } = await admin.storage
+      .from('portadas')
+      .download('hero/bienvenida-config.json');
 
-    if (data?.valor && typeof data.valor === 'object') {
-      return { ...BIENVENIDA_DEFAULT, ...data.valor };
+    if (!error && data) {
+      const text = await data.text();
+      const parsed = JSON.parse(text);
+      if (parsed && typeof parsed === 'object') {
+        return { ...BIENVENIDA_DEFAULT, ...parsed };
+      }
     }
   } catch {
-    // Si no existe la tabla o falla supabase, fallback local
+    // Fallback local si no existe aún en Storage
   }
 
   try {
@@ -65,19 +67,23 @@ export async function guardarConfiguracionBienvenida(config: BienvenidaConfig): 
       fs.mkdirSync(dir, { recursive: true });
     }
     fs.writeFileSync(FILE_PATH, JSON.stringify(config, null, 2), 'utf-8');
-  } catch (err) {
-    console.error('Error escribiendo bienvenidaConfig.json:', err);
+  } catch {
+    // En Vercel el sistema de archivos es de solo lectura
   }
 
-  try {
-    const admin = createAdminClient();
-    await admin.from('configuraciones_sistema').upsert({
-      id: 'bienvenida_dashboard',
-      valor: config,
-      updated_at: new Date().toISOString()
+  const admin = createAdminClient();
+  const payload = Buffer.from(JSON.stringify(config, null, 2), 'utf-8');
+  const { error } = await admin.storage
+    .from('portadas')
+    .upload('hero/bienvenida-config.json', payload, {
+      contentType: 'application/json',
+      upsert: true,
+      cacheControl: '0',
     });
-    return true;
-  } catch {
-    return true;
+
+  if (error) {
+    console.error('Error guardando bienvenida-config.json en Storage:', error);
+    return false;
   }
+  return true;
 }
