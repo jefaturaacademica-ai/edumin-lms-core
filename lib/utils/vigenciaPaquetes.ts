@@ -110,27 +110,30 @@ export function evaluarVigenciaAccesoEstudiante(
 
   const fechasFin: string[] = [];
 
-  // 1. Paquete principal del perfil
-  const fechaInicioPerfil = extraerFechaIso(profile.created_at);
-  if (fechaInicioPerfil && duracionPrincipal > 0) {
-    fechasFin.push(sumarMesesCalendarioIso(fechaInicioPerfil, duracionPrincipal));
-  }
-
-  // 2. Contratos / paquetes registrados en `pagos` (si tiene 2 o más, se toma la fecha más lejana)
+  // 2. Contratos / paquetes registrados en `pagos` (priorizar `fecha_vencimiento` explícita de cada contrato)
+  let tieneFechaExplicitaEnPagos = false;
   for (const pag of Array.isArray(rawPagos) ? rawPagos : []) {
     if (!pag || pag.is_cargo_extra) continue;
-    if (typeof pag.metodo === 'string' && pag.metodo.startsWith('CARGO_EXTRA|')) continue;
+    const rawDetalle = pag.detalle_financiero ?? pag.metodo;
+    if (typeof rawDetalle === 'string' && rawDetalle.startsWith('CARGO_EXTRA|')) continue;
+
+    const fechaExplicita = extraerFechaIso(pag.fecha_vencimiento);
+    if (fechaExplicita) {
+      fechasFin.push(fechaExplicita);
+      tieneFechaExplicitaEnPagos = true;
+      continue;
+    }
 
     let fechaPago = extraerFechaIso(pag.created_at);
 
-    let paqueteFila: string | null = pag.paquete || pag.paquete_adquirido || pag.concepto || null;
-    let duracionFila = 0;
+    let paqueteFila: string | null = pag.paquete_id || pag.paquete || pag.paquete_adquirido || pag.concepto || null;
+    let duracionFila = Number(pag.paquete_snapshot?.duracionMeses || 0);
 
-    if (typeof pag.metodo === 'string' && (pag.metodo.startsWith('PAGARE_') || pag.metodo.startsWith('CREDITO_'))) {
+    if (typeof rawDetalle === 'string' && (rawDetalle.startsWith('PAGARE_') || rawDetalle.startsWith('CREDITO_'))) {
       try {
-        const parsed = JSON.parse(pag.metodo.substring(pag.metodo.indexOf('|') + 1).trim());
+        const parsed = JSON.parse(rawDetalle.substring(rawDetalle.indexOf('|') + 1).trim());
         paqueteFila = parsed.paquete || parsed.paquete_adquirido || parsed.concepto || paqueteFila;
-        duracionFila = Number(parsed.duracionMeses || parsed.duracion_meses || 0);
+        duracionFila = duracionFila || Number(parsed.duracionMeses || parsed.duracion_meses || 0);
         fechaPago = extraerFechaIso(parsed.fecha_compra || parsed.fechas_vencimiento?.[0]) || fechaPago;
       } catch {
         // ignorar
@@ -146,6 +149,14 @@ export function evaluarVigenciaAccesoEstudiante(
 
     if (duracionEfectiva > 0) {
       fechasFin.push(sumarMesesCalendarioIso(fechaPago, duracionEfectiva));
+    }
+  }
+
+  // 1. Paquete principal del perfil (solo como respaldo si ningún contrato en `pagos` trajo fecha_vencimiento explícita)
+  if (!tieneFechaExplicitaEnPagos) {
+    const fechaInicioPerfil = extraerFechaIso(profile.created_at);
+    if (fechaInicioPerfil && duracionPrincipal > 0) {
+      fechasFin.push(sumarMesesCalendarioIso(fechaInicioPerfil, duracionPrincipal));
     }
   }
 

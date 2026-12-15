@@ -349,6 +349,55 @@ export default function Ficha360Modal({
     };
   }, [alumnoSeleccionado?.numero_documento]);
 
+  const [anulandoCertCodigo, setAnulandoCertCodigo] = useState<string | null>(null);
+
+  const handleAnularEmisionCertificado = async (cert: any) => {
+    const codigo = cert.codigo_verificacion || cert.codigo || '';
+    if (!codigo || codigo === '-') return;
+
+    const confirmado = window.confirm(
+      `¿Seguro que deseas anular y eliminar la emisión ${codigo}?\n\n` +
+      `• Este código QR dejará de ser válido.\n` +
+      `• El estudiante conservará su avance y nota para generar un nuevo certificado.`
+    );
+    if (!confirmado) return;
+
+    setAnulandoCertCodigo(codigo);
+    try {
+      const res = await fetch('/api/admin/certificaciones', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: cert.id, codigo })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        alert(data.error || 'No se pudo anular la emisión del certificado.');
+        return;
+      }
+      setCertificaciones(prev => prev.filter(c => c.id !== cert.id && c.codigo_verificacion !== codigo && c.codigo !== codigo));
+      // Limpiar referencias en memoria del alumno para refrescar inmediatamente todasCertificaciones
+      if (Array.isArray(alumnoSeleccionado?.diplomados_json)) {
+        alumnoSeleccionado.diplomados_json.forEach((d: any) => {
+          if (d.codigo === codigo) delete d.codigo;
+          (d.modulos || []).forEach((m: any) => {
+            if (m.codigo_cert === codigo) delete m.codigo_cert;
+          });
+        });
+      }
+      if (Array.isArray(alumnoSeleccionado?.cursos_json)) {
+        alumnoSeleccionado.cursos_json.forEach((c: any) => {
+          if (c.codigo === codigo) delete c.codigo;
+          if (c.codigo_cert === codigo) delete c.codigo_cert;
+        });
+      }
+    } catch (err) {
+      console.error('Error al anular emisión en Ficha 360:', err);
+      alert('Error de red al intentar anular la emisión.');
+    } finally {
+      setAnulandoCertCodigo(null);
+    }
+  };
+
   if (!alumnoSeleccionado) return null;
 
   const creditosAlumno = alumnoSeleccionado.creditos || [];
@@ -1940,15 +1989,27 @@ export default function Ficha360Modal({
                               </td>
 
                               <td className="py-3 px-4 text-right">
-                                <a
-                                  href={`/validar/${codigo}`}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/50 dark:hover:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300 text-[11px] font-bold transition-colors border border-indigo-200/60 dark:border-indigo-800/60 cursor-pointer"
-                                >
-                                  <span>Validar</span>
-                                  <ExternalLink className="size-3" />
-                                </a>
+                                <div className="inline-flex items-center justify-end gap-1.5">
+                                  <a
+                                    href={`/validar/${codigo}`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/50 dark:hover:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300 text-[11px] font-bold transition-colors border border-indigo-200/60 dark:border-indigo-800/60 cursor-pointer"
+                                  >
+                                    <span>Validar</span>
+                                    <ExternalLink className="size-3" />
+                                  </a>
+                                  <button
+                                    type="button"
+                                    disabled={anulandoCertCodigo === codigo}
+                                    onClick={() => handleAnularEmisionCertificado(cert)}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/50 dark:hover:bg-rose-900/50 text-rose-600 dark:text-rose-400 text-[11px] font-bold transition-colors border border-rose-200/60 dark:border-rose-800/60 cursor-pointer disabled:opacity-50"
+                                    title="Anular y eliminar emisión"
+                                  >
+                                    <Trash2 className="size-3" />
+                                    <span>{anulandoCertCodigo === codigo ? 'Anulando...' : 'Anular'}</span>
+                                  </button>
+                                </div>
                               </td>
                             </tr>
                           );

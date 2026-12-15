@@ -205,6 +205,63 @@ export function calculateEduminCredits(params: {
 }
 
 /**
+ * Suma los créditos contratados (`diplomados` y `cursos`) desde las filas de `pagos`
+ * que ya cuentan con la columna `creditos` y/o `paquete_id` / `paquete_snapshot`.
+ */
+export function sumarCreditosDesdePagos(pagos: any[] = []): {
+  tieneDatosEnPagos: boolean;
+  creditosDiplomadosTotal: number;
+  creditosCursosTotal: number;
+  diplomadosRenovables: boolean;
+  paquetePrincipalId: string | null;
+} {
+  let tieneDatosEnPagos = false;
+  let creditosDiplomadosTotal = 0;
+  let creditosCursosTotal = 0;
+  let diplomadosRenovables = false;
+  let paquetePrincipalId: string | null = null;
+
+  for (const pag of Array.isArray(pagos) ? pagos : []) {
+    if (!pag || pag.is_cargo_extra) continue;
+    const rawDetalle = pag.detalle_financiero ?? pag.metodo;
+    if (typeof rawDetalle === 'string' && rawDetalle.startsWith('CARGO_EXTRA|')) continue;
+
+    if (pag.paquete_id) {
+      paquetePrincipalId = String(pag.paquete_id);
+    }
+
+    const credObj = pag.creditos && typeof pag.creditos === 'object' ? pag.creditos : null;
+    if (credObj && (credObj.diplomados !== undefined || credObj.cursos !== undefined)) {
+      const dip = Math.max(0, Number(credObj.diplomados ?? 0));
+      const cur = Math.max(0, Number(credObj.cursos ?? 0));
+      if (dip > 0 || cur > 0 || pag.paquete_id || pag.paquete_snapshot) {
+        tieneDatosEnPagos = true;
+      }
+      creditosDiplomadosTotal += dip;
+      creditosCursosTotal += cur;
+      if (credObj.diplomados_renovables || pag.paquete_snapshot?.diplomadosRenovables) {
+        diplomadosRenovables = true;
+      }
+    } else if (pag.paquete_snapshot && typeof pag.paquete_snapshot === 'object') {
+      tieneDatosEnPagos = true;
+      creditosDiplomadosTotal += Math.max(0, Number(pag.paquete_snapshot.creditosDiplomados ?? 0));
+      creditosCursosTotal += Math.max(0, Number(pag.paquete_snapshot.creditosCursos ?? 0));
+      if (pag.paquete_snapshot.diplomadosRenovables) {
+        diplomadosRenovables = true;
+      }
+    }
+  }
+
+  return {
+    tieneDatosEnPagos,
+    creditosDiplomadosTotal,
+    creditosCursosTotal,
+    diplomadosRenovables,
+    paquetePrincipalId,
+  };
+}
+
+/**
  * Función retrocompatible para módulos existentes que consultan cupos de diplomados
  */
 export function calculateReleasedCredits(

@@ -273,259 +273,7 @@ export async function GET(request?: Request) {
         });
       }
 
-      // 2. Sincronización automática de cursos/talleres/modulares completados desde profiles que falten en certificaciones
-      try {
-        let modelosConfig: any[] = [];
-        try {
-          const { modelos } = await obtenerModelosCertificados(admin);
-          modelosConfig = modelos;
-        } catch {
-          // Ignorar fallback de modelos
-        }
-
-        const resolverModeloVigente = (tipo: string, productoTitulo?: string, productoId?: string) => {
-          const tipoRaw = tipo.toUpperCase();
-          // Taller comparte internamente la plantilla de CURSO
-          const tipoUpper = tipoRaw === 'TALLER' ? 'CURSO' : tipoRaw;
-          const limpiar = (s: string) => (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
-          const titNorm = limpiar(productoTitulo || '');
-          const idNorm = (productoId || '').trim().toUpperCase();
-
-          if (productoTitulo || productoId) {
-            const porProducto = modelosConfig.find((m: any) => {
-              const mTipo = String(m.tipo).toUpperCase();
-              const coincideTipo = mTipo === tipoUpper || (tipoRaw === 'TALLER' && mTipo === 'TALLER');
-              if (!coincideTipo || m.asignacionAlcance !== 'PRODUCTO_ESPECIFICO') return false;
-              if (idNorm && (
-                m.recursoAsignadoCodigo?.toUpperCase() === idNorm ||
-                m.recursoAsignadoId?.toUpperCase() === idNorm ||
-                m.recursoAsignadoId === productoId
-              )) return true;
-              if (m.recursoAsignadoNombre) {
-                const nomNorm = limpiar(m.recursoAsignadoNombre);
-                if (nomNorm && titNorm && (titNorm.includes(nomNorm) || nomNorm.includes(titNorm))) return true;
-              }
-              if (m.nombre) {
-                const modNomNorm = limpiar(m.nombre);
-                if (modNomNorm && titNorm && (titNorm.includes(modNomNorm) || modNomNorm.includes(titNorm))) return true;
-              }
-              return false;
-            });
-            if (porProducto) return porProducto;
-          }
-          return modelosConfig.find((m: any) =>
-            String(m.tipo).toUpperCase() === tipoUpper &&
-            (m.asignacionAlcance === 'SUPERPLANTILLA_GLOBAL' || m.esPredeterminado)
-          ) || null;
-        };
-
-        const resolverCreditosModelo = (modelo: any, tipo: string): string | null => {
-          const dis = modelo?.disenoCoordenadas;
-          if (dis?.creditos?.visible !== true) return null;
-          const val = String(dis?.creditos?.creditosValor || modelo?.creditos || '').trim();
-          const num = val.match(/\d+/)?.[0] || (tipo === 'DIPLOMA' ? '13' : '4');
-          const sufijo = String(dis?.creditos?.sufijo ?? dis?.creditos?.sufijoCreditos ?? '').trim() || 'créditos académicos';
-          return `${num} ${sufijo}`;
-        };
-
-        const construirSnapshot = (
-          modelo: any,
-          fallbackId: string,
-          fallbackOrientacion: 'horizontal' | 'vertical',
-          horasVal: string,
-          fechaVal: string,
-          creditosVal?: string | null
-        ) => ({
-          ...(modelo ? {
-            modelo_id: modelo.id,
-            nombre: modelo.nombre,
-            orientacion: modelo.orientacion || fallbackOrientacion,
-            imagenFondoUrl: modelo.imagenFondoUrl,
-            disenoCoordenadas: modelo.disenoCoordenadas,
-            incluyeQr: modelo.incluyeQr !== false,
-          } : {
-            modelo_id: fallbackId,
-            orientacion: fallbackOrientacion,
-            incluyeQr: true,
-          }),
-          horas: horasVal,
-          ...(creditosVal ? { creditos: creditosVal } : {}),
-          fechaEmision: fechaVal,
-        });
-
-        // Cargar catálogo de diplomados y cursos desde Supabase para leer la duración y créditos reales configurados por producto
-        const { data: catalogoBd } = await admin
-          .from('diplomados_y_cursos')
-          .select('id, codigo, titulo, tipo, horas, creditos');
-
-        const normalizarStr = (s: string) => (s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
-
-        const buscarProductoEnCatalogo = (id?: string, codigo?: string, titulo?: string) => {
-          if (!catalogoBd || catalogoBd.length === 0) return null;
-          const idNorm = normalizarStr(id || '');
-          const codNorm = normalizarStr(codigo || '');
-          const titNorm = normalizarStr(titulo || '');
-          return catalogoBd.find((p: any) => {
-            if (idNorm && normalizarStr(p.id) === idNorm) return true;
-            if (codNorm && normalizarStr(p.codigo) === codNorm) return true;
-            if (titNorm && normalizarStr(p.titulo) === titNorm) return true;
-            if (titNorm && normalizarStr(p.titulo).includes(titNorm)) return true;
-            if (titNorm && titNorm.includes(normalizarStr(p.titulo))) return true;
-            return false;
-          }) || null;
-        };
-
-        const { data: profiles } = await admin
-          .from('profiles')
-          .select('id, numero_documento, tipo_documento, nombres, apellidos, bloqueado, diplomados, cursos');
-
-        if (profiles && profiles.length > 0) {
-          for (const p of profiles) {
-            const dni = p.numero_documento;
-            if (!dni) continue;
-            const docTipo = p.tipo_documento || 'DNI';
-            const estudianteNombre = `${p.nombres || ''} ${p.apellidos || ''}`.trim() || 'Estudiante EDUMIN';
-
-            // Sincronizar modulares
-            const dips = parseDiplomadosFromProfile(p);
-            for (const d of dips) {
-              const modsList = d.modulos || [];
-              for (let mIdx = 0; mIdx < modsList.length; mIdx++) {
-                const m = modsList[mIdx];
-                const estaAprobado = Boolean(m.completado) || Boolean(m.codigo_cert) || (Number(m.nota) >= 12 && (m as any).rendido);
-                if (estaAprobado) {
-                  const modNombre = m.nombre || m.codigo || 'Módulo';
-                  const cod = m.codigo_cert || normalizarCodigoCertificado(generarCodigoUnicoCertificado());
-                  const key1 = cod;
-                  const key2 = `${dni}-MODULAR-${d.titulo}-${modNombre}`;
-                  if (!codigosExistentes.has(key1) && !codigosExistentes.has(key2)) {
-                    codigosExistentes.add(key1);
-                    codigosExistentes.add(key2);
-                    const modeloVigenteMod = resolverModeloVigente('MODULAR', d.titulo, d.id);
-                    const horasMod = m.horas || formatearHorasModulo(mIdx, modsList.length, (d as any).horas || 325);
-                    const creditosMod = resolverCreditosModelo(modeloVigenteMod, 'MODULAR');
-                    const fechaMod = m.fecha || new Date().toISOString().split('T')[0];
-                    const snapshotMod = construirSnapshot(modeloVigenteMod, 'mod-avanza-mod', 'horizontal', horasMod, fechaMod, creditosMod);
-
-                    const nuevoCert = {
-                      codigo_verificacion: cod,
-                      profile_id: p.id,
-                      numero_documento: dni,
-                      tipo_documento: docTipo,
-                      estudiante_nombre: estudianteNombre,
-                      tipo: 'MODULAR',
-                      programa_titulo: d.titulo,
-                      modulo_titulo: modNombre,
-                      horas_lectivas: horasMod,
-                      creditos: creditosMod,
-                      nota_final: typeof m.nota === 'number' && m.nota > 0 ? Math.round(m.nota) : 16,
-                      fecha_emision: fechaMod,
-                      estado_financiero_al_dia: !p.bloqueado,
-                      plantilla_snapshot: snapshotMod
-                    };
-                    const { error: errInsMod } = await admin.from('certificaciones').insert(nuevoCert);
-                    if (errInsMod && /creditos/i.test(errInsMod.message || '')) {
-                      const { creditos: _omit, ...sinCreditos } = nuevoCert;
-                      await admin.from('certificaciones').insert(sinCreditos);
-                    }
-                    realEmitidos.push({
-                      id: `sync-${cod}`,
-                      codigo: cod,
-                      tipo: 'MODULAR',
-                      estudiante: estudianteNombre,
-                      dni: dni,
-                      numero_documento: dni,
-                      tipo_documento: docTipo,
-                      email: `${dni}@edumin.pe`,
-                      programa: d.titulo,
-                      modulo: modNombre,
-                      nota: typeof m.nota === 'number' && m.nota > 0 ? Math.round(m.nota) : 16,
-                      horas: horasMod,
-                      fecha: fechaMod,
-                      estadoFinanciero: !p.bloqueado ? 'AL_DIA' : 'DEUDA_PENDIENTE',
-                      habilitado: !p.bloqueado,
-                      modelo_id: snapshotMod.modelo_id,
-                      plantilla_snapshot: snapshotMod,
-                      categoria: 'Diplomados Oficiales'
-                    });
-                  }
-                }
-              }
-            }
-
-            // Sincronizar cursos y talleres
-            const cursos = parseCursosFromProfile(p);
-            for (const c of cursos) {
-              const completado = Boolean(c.completado) || Number(c.avance) >= 100 || Boolean((c as any).codigo_cert);
-              if (completado) {
-                const esTaller = (c as any).tipo === 'TALLER' || c.id?.toLowerCase().startsWith('tal-') || c.codigo?.toLowerCase().startsWith('tal-') || c.titulo?.toUpperCase().includes('TALLER');
-                const tipoCert = esTaller ? 'TALLER' : 'CURSO';
-                const cod = (c as any).codigo_cert || normalizarCodigoCertificado(generarCodigoUnicoCertificado());
-                const key1 = cod;
-                const key2 = `${dni}-${tipoCert}-${c.titulo}-GENERAL`;
-                if (!codigosExistentes.has(key1) && !codigosExistentes.has(key2)) {
-                  codigosExistentes.add(key1);
-                  codigosExistentes.add(key2);
-                  const modeloVigenteCur = resolverModeloVigente(tipoCert, c.titulo, c.id);
-                  const prodCatCur = buscarProductoEnCatalogo(c.id, c.codigo, c.titulo);
-                  const horasCatalogoCur = prodCatCur?.horas ? (String(prodCatCur.horas).toLowerCase().includes('hora') ? String(prodCatCur.horas) : `${prodCatCur.horas} horas académicas`) : '';
-                  const duracionRawCur = c.horas || c.duracion || horasCatalogoCur;
-                  const horasCur = duracionRawCur
-                    ? (String(duracionRawCur).toLowerCase().includes('hora') ? String(duracionRawCur) : `${duracionRawCur} horas académicas`)
-                    : (modeloVigenteCur?.horas && !modeloVigenteCur.horas.includes('325') ? modeloVigenteCur.horas : (esTaller ? '10 horas académicas' : '30 horas académicas'));
-                  const creditosCur = resolverCreditosModelo(modeloVigenteCur, tipoCert);
-                  const fechaCur = c.fecha || new Date().toISOString().split('T')[0];
-                  const snapshotCur = construirSnapshot(modeloVigenteCur, 'mod-226455', 'vertical', horasCur, fechaCur, creditosCur);
-
-                  const nuevoCert = {
-                    codigo_verificacion: cod,
-                    profile_id: p.id,
-                    numero_documento: dni,
-                    tipo_documento: docTipo,
-                    estudiante_nombre: estudianteNombre,
-                    tipo: tipoCert,
-                    programa_titulo: c.titulo,
-                    modulo_titulo: null,
-                    horas_lectivas: horasCur,
-                    creditos: creditosCur,
-                    nota_final: typeof c.nota === 'number' && c.nota > 0 ? Math.round(c.nota) : null,
-                    fecha_emision: fechaCur,
-                    estado_financiero_al_dia: !p.bloqueado,
-                    plantilla_snapshot: snapshotCur
-                  };
-                  const { error: errInsCur } = await admin.from('certificaciones').insert(nuevoCert);
-                  if (errInsCur && /creditos/i.test(errInsCur.message || '')) {
-                    const { creditos: _omit, ...sinCreditos } = nuevoCert;
-                    await admin.from('certificaciones').insert(sinCreditos);
-                  }
-                  realEmitidos.push({
-                    id: `sync-${cod}`,
-                    codigo: cod,
-                    tipo: tipoCert,
-                    estudiante: estudianteNombre,
-                    dni: dni,
-                    numero_documento: dni,
-                    tipo_documento: docTipo,
-                    email: `${dni}@edumin.pe`,
-                    programa: c.titulo,
-                    modulo: null,
-                    nota: typeof c.nota === 'number' && c.nota > 0 ? Math.round(c.nota) : null,
-                    horas: horasCur,
-                    fecha: fechaCur,
-                    estadoFinanciero: !p.bloqueado ? 'AL_DIA' : 'DEUDA_PENDIENTE',
-                    habilitado: !p.bloqueado,
-                    modelo_id: snapshotCur.modelo_id,
-                    plantilla_snapshot: snapshotCur,
-                    categoria: esTaller ? 'Talleres' : 'Cursos de Alta Especialización'
-                  });
-                }
-              }
-            }
-          }
-        }
-      } catch (errSync) {
-        console.warn('Advertencia en sincronización de perfiles con certificaciones:', errSync);
-      }
+      // La emisión de certificados la genera el estudiante desde su portal o manualmente desde admin (sin auto-emisión en GET)
     } catch (err) {
       console.error('Error al consultar tabla certificaciones:', err);
     }
@@ -1097,5 +845,127 @@ export async function PATCH(request: Request) {
     return NextResponse.json({ success: true, message: 'Certificación actualizada exitosamente en Supabase.' });
   } catch (err: any) {
     return NextResponse.json({ error: err.message || 'Error al actualizar certificación' }, { status: 500 });
+  }
+}
+
+export async function DELETE(request: Request) {
+  try {
+    const { searchParams } = new URL(request.url);
+    let id = searchParams.get('id') || '';
+    let codigo = searchParams.get('codigo') || '';
+
+    if (!id && !codigo) {
+      try {
+        const body = await request.json();
+        id = body?.id || '';
+        codigo = body?.codigo || '';
+      } catch {
+        // Sin body JSON
+      }
+    }
+
+    if (!id && !codigo) {
+      return NextResponse.json({ error: 'Se requiere id o código de verificación para anular la emisión.' }, { status: 400 });
+    }
+
+    const admin = createAdminClient();
+    const isUuid = id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+
+    let certEncontrado: any = null;
+    if (isUuid) {
+      const { data } = await admin.from('certificaciones').select('*').eq('id', id).maybeSingle();
+      certEncontrado = data;
+    }
+    if (!certEncontrado && codigo) {
+      const { data } = await admin.from('certificaciones').select('*').eq('codigo_verificacion', codigo).maybeSingle();
+      certEncontrado = data;
+    }
+
+    if (!certEncontrado) {
+      return NextResponse.json({ error: 'No se encontró la emisión del certificado en la base de datos.' }, { status: 404 });
+    }
+
+    const codigoReal = certEncontrado.codigo_verificacion;
+    const { error: deleteErr } = await admin.from('certificaciones').delete().eq('id', certEncontrado.id);
+    if (deleteErr) {
+      return NextResponse.json({ error: deleteErr.message || 'Error al eliminar la emisión.' }, { status: 500 });
+    }
+
+    // Limpiar el código guardado en el perfil del estudiante (si existe), conservando intacto su avance y nota
+    if (certEncontrado.profile_id && codigoReal) {
+      try {
+        const { data: prof } = await admin
+          .from('profiles')
+          .select('id, diplomados, cursos')
+          .eq('id', certEncontrado.profile_id)
+          .maybeSingle();
+
+        if (prof) {
+          let modified = false;
+          const dList = parseDiplomadosFromProfile(prof);
+          const cList = parseCursosFromProfile(prof);
+
+          dList.forEach((d: any) => {
+            if (d.codigo === codigoReal) {
+              delete d.codigo;
+              modified = true;
+            }
+            (d.modulos || []).forEach((m: any) => {
+              if (m.codigo_cert === codigoReal) {
+                delete m.codigo_cert;
+                modified = true;
+              }
+            });
+          });
+
+          cList.forEach((c: any) => {
+            if (c.codigo === codigoReal) {
+              delete c.codigo;
+              modified = true;
+            }
+            if (c.codigo_cert === codigoReal) {
+              delete c.codigo_cert;
+              modified = true;
+            }
+          });
+
+          if (modified) {
+            await admin
+              .from('profiles')
+              .update({
+                diplomados: `DIPLOMADOS_LIST|${JSON.stringify(dList)}`,
+                cursos: `CURSOS_LIST|${JSON.stringify(cList)}`
+              })
+              .eq('id', prof.id);
+          }
+        }
+      } catch (errProf) {
+        console.warn('Advertencia limpiando código de certificado en perfil:', errProf);
+      }
+    }
+
+    try {
+      await admin.from('audit_logs').insert({
+        accion: 'ANULAR_EMISION_CERTIFICADO',
+        usuario_email: 'admin@edumin.pe',
+        detalles: {
+          certificado_id: certEncontrado.id,
+          codigo_verificacion: codigoReal,
+          tipo: certEncontrado.tipo,
+          estudiante: certEncontrado.estudiante_nombre,
+          programa: certEncontrado.programa_titulo,
+          modulo: certEncontrado.modulo_titulo || null,
+        }
+      });
+    } catch {
+      // No bloquear si falla el log
+    }
+
+    return NextResponse.json({
+      success: true,
+      message: `Emisión ${codigoReal} anulada correctamente. El código ya no es válido y el estudiante puede generar uno nuevo.`
+    });
+  } catch (err: any) {
+    return NextResponse.json({ error: err.message || 'Error al anular emisión' }, { status: 500 });
   }
 }

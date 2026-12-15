@@ -1666,15 +1666,39 @@ export async function POST(request: Request) {
       }
     })}`;
 
+    const duracionMesesInicial = Number(pkgConfig?.duracionMeses ?? 12);
+    const fechaVencimientoInicial = (() => {
+      const d = new Date();
+      d.setMonth(d.getMonth() + duracionMesesInicial);
+      return d.toISOString().split('T')[0];
+    })();
+
+    const pagoBasePayload = {
+      profile_id: studentId,
+      numero_documento: normalizedDni,
+      monto: montoTotalNum,
+      metodo: initialMetodo,
+      nro_pagare: initialPagare,
+      estado: initialDeuda === 0 ? 'Completado' : 'Pendiente'
+    };
+
     try {
-      await admin.from('pagos').insert({
-        profile_id: studentId,
-        numero_documento: normalizedDni,
-        monto: montoTotalNum,
-        metodo: initialMetodo,
-        nro_pagare: initialPagare,
-        estado: initialDeuda === 0 ? 'Completado' : 'Pendiente'
+      const { error: pagInsertErr } = await admin.from('pagos').insert({
+        ...pagoBasePayload,
+        paquete_id: paqueteFinal,
+        creditos: {
+          diplomados: cuposDiplomadosFinal,
+          cursos: cuposCursosFinal,
+          diplomados_renovables: Boolean(pkgConfig?.diplomadosRenovables),
+        },
+        fecha_vencimiento: fechaVencimientoInicial,
+        paquete_snapshot: insertPayload.cupos_creditos.paquete_snapshot,
+        detalle_financiero: initialMetodo,
       });
+      if (pagInsertErr) {
+        // Respaldo si aún no se ejecutó la migración SQL de las nuevas columnas
+        await admin.from('pagos').insert(pagoBasePayload);
+      }
     } catch (pagErr) {
       console.error('Advertencia insertando pago:', pagErr);
     }

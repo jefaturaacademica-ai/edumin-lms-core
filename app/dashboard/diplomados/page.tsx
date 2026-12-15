@@ -558,8 +558,8 @@ export default function DiplomadosPage() {
                               <Lock className="size-3.5" /> Bloqueado por cuota
                             </span>
                           ) : estaEnEspera ? (
-                            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-amber-600 text-white shadow-sm border border-amber-400/30">
-                              <Clock className="size-3.5" /> En espera
+                            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold bg-slate-700 text-white shadow-sm border border-slate-500/30">
+                              <CircleDashed className="size-3.5" /> Por iniciar
                             </span>
                           ) : (
                             <div className="flex flex-col gap-1.5 min-w-[150px] sm:min-w-[180px]">
@@ -634,14 +634,14 @@ export default function DiplomadosPage() {
                                 }
                               : estaEnEspera
                               ? {
-                                  label: 'En espera',
-                                  Icono: Clock,
-                                  badgeBg: 'bg-amber-600 border-amber-400/30 text-white',
-                                  duracionIconColor: 'text-amber-400',
-                                  porcentajeColor: esOscuro ? 'text-amber-400' : 'text-amber-600',
-                                  barraBg: 'bg-amber-600',
-                                  botonBg: 'bg-amber-600 hover:bg-amber-700 shadow-amber-600/20 text-white font-bold cursor-pointer',
-                                  botonTexto: 'En espera',
+                                  label: 'Por iniciar',
+                                  Icono: CircleDashed,
+                                  badgeBg: 'bg-slate-700 border-slate-500/30 text-white',
+                                  duracionIconColor: 'text-slate-400',
+                                  porcentajeColor: esOscuro ? 'text-slate-400' : 'text-slate-700',
+                                  barraBg: 'bg-slate-700',
+                                  botonBg: 'bg-slate-700 group-hover:bg-slate-800 text-white font-bold shadow-slate-700/20 cursor-pointer',
+                                  botonTexto: 'Iniciar clases',
                                   enlaceHref: '#'
                                 }
                               : esModuloDesaprobado100
@@ -730,7 +730,7 @@ export default function DiplomadosPage() {
 
                                   <TarjetaBloqueoOverlay
                                     visible={mostrarMensajeBloqueo}
-                                    mensaje={estaEnEspera ? 'Culmina tus diplomados pendientes para iniciar este.' : undefined}
+                                    mensaje={estaEnEspera ? 'Este diplomado se habilitará automáticamente al culminar tus diplomados pendientes.' : undefined}
                                     onAutoHide={() =>
                                       setTarjetaBloqueoVisibleId((prev) =>
                                         prev === cardBloqueoKey ? null : prev
@@ -787,7 +787,7 @@ export default function DiplomadosPage() {
                                       className={`w-full sm:w-auto text-xs font-bold px-5 py-2.5 rounded-xl transition-all inline-flex items-center justify-center shadow-sm ${infoEstadoModulo.botonBg}`}
                                     >
                                       <span>{infoEstadoModulo.botonTexto}</span>
-                                      <Clock className="w-3.5 h-3.5 ml-1.5" />
+                                      <ArrowRight className="w-3.5 h-3.5 ml-1.5 transition-transform group-hover:translate-x-0.5" />
                                     </button>
                                   ) : esModuloDesaprobado100 ? (
                                     <a

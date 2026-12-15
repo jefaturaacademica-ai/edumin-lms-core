@@ -21,7 +21,7 @@ import {
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
-import { calculateEduminCredits, derivePaymentStateForCredits } from "@/lib/utils/credits";
+import { calculateEduminCredits, derivePaymentStateForCredits, sumarCreditosDesdePagos } from "@/lib/utils/credits";
 import { formatearFechaVisual, resolverFechaVencimiento, evaluarEstadoDeuda } from "@/lib/utils/fechasCuotas";
 import { getDiplomadoByTitleOrSlug } from "@/lib/data/diplomadosData";
 import {
@@ -262,18 +262,26 @@ export default async function DashboardPage() {
     profile: safeProfile,
   });
 
+  const creditosPagos = sumarCreditosDesdePagos(pagosReales);
+
   const eduminCredits = calculateEduminCredits({
-    paqueteAdquirido: safeProfile.paquete_adquirido || '',
+    paqueteAdquirido: creditosPagos.paquetePrincipalId || safeProfile.paquete_adquirido || '',
     cuotasPagadas: paymentState.cuotasPagadas,
     cuotasTotales: paymentState.cuotasTotales,
     tipoPago: paymentState.tipoPago,
     diplomadosConsumidos: cupos.diplomados.canjeados,
     cursosConsumidos: filtrarCursosReales(parsedCursos).length,
-    creditosExtraDiplomados: cupos.diplomados.adicionales,
-    creditosExtraCursos: cupos.cursos.adicionales,
-    diplomadosRenovables: configPaqueteActual?.diplomadosRenovables,
-    creditosDiplomadosBase: Math.max(Number(configPaqueteActual?.creditosDiplomados ?? 0), cupos.diplomados.asignados),
-    creditosCursosBase: Math.max(Number(configPaqueteActual?.creditosCursos ?? 0), cupos.cursos.asignados),
+    creditosExtraDiplomados: creditosPagos.tieneDatosEnPagos ? 0 : cupos.diplomados.adicionales,
+    creditosExtraCursos: creditosPagos.tieneDatosEnPagos ? 0 : cupos.cursos.adicionales,
+    diplomadosRenovables: creditosPagos.tieneDatosEnPagos
+      ? creditosPagos.diplomadosRenovables
+      : configPaqueteActual?.diplomadosRenovables,
+    creditosDiplomadosBase: creditosPagos.tieneDatosEnPagos
+      ? creditosPagos.creditosDiplomadosTotal
+      : Math.max(Number(configPaqueteActual?.creditosDiplomados ?? 0), cupos.diplomados.asignados),
+    creditosCursosBase: creditosPagos.tieneDatosEnPagos
+      ? creditosPagos.creditosCursosTotal
+      : Math.max(Number(configPaqueteActual?.creditosCursos ?? 0), cupos.cursos.asignados),
   });
 
   // Motor Financiero Dinámico: mostrar el pagaré más reciente con saldo pendiente > 0, o el más reciente si todos están cancelados

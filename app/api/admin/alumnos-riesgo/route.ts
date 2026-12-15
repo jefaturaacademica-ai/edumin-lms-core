@@ -59,6 +59,29 @@ export async function PATCH(request: Request) {
       return NextResponse.json({ error: `Error al actualizar perfil: ${error.message}` }, { status: 500 });
     }
 
+    // Sincronizar `fecha_vencimiento` en el contrato más reciente del alumno en `pagos`
+    if (action === 'prorroga' && prorroga_hasta) {
+      try {
+        const { data: ultimoPago } = await admin
+          .from('pagos')
+          .select('id')
+          .eq('profile_id', studentId)
+          .not('metodo', 'ilike', 'CARGO_EXTRA|%')
+          .order('created_at', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+
+        if (ultimoPago?.id) {
+          await admin
+            .from('pagos')
+            .update({ fecha_vencimiento: String(prorroga_hasta).split('T')[0] })
+            .eq('id', ultimoPago.id);
+        }
+      } catch {
+        // Ignorar si la columna aún no fue migrada
+      }
+    }
+
     // Registrar auditoría
     try {
       await admin.from('audit_logs').insert({

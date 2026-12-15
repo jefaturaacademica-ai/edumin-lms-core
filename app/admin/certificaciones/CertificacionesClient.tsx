@@ -873,6 +873,37 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
     setTimeout(() => setMensajeExito(null), 4000);
   };
 
+  // Anular/eliminar una emisión de certificado para invalidar su código QR y permitir regenerarlo
+  const anularEmisionCertificado = async (cert: any) => {
+    const confirmado = window.confirm(
+      `¿Seguro que deseas anular y eliminar la emisión ${cert.codigo} (${cert.estudiante})?\n\n` +
+      `• Este código QR dejará de ser válido.\n` +
+      `• El estudiante conservará su avance y nota para generar un nuevo certificado.`
+    );
+    if (!confirmado) return;
+
+    try {
+      const res = await fetch('/api/admin/certificaciones', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: cert.id, codigo: cert.codigo })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        alert(data.error || 'No se pudo anular la emisión del certificado.');
+        return;
+      }
+      setCertificadosEmitidos(prev => prev.filter(c => c.id !== cert.id && c.codigo !== cert.codigo));
+      if (certificadoParaVer && (certificadoParaVer.id === cert.id || certificadoParaVer.codigo === cert.codigo)) {
+        setCertificadoParaVer(null);
+      }
+      alert(data.message || 'Emisión anulada correctamente.');
+    } catch (err) {
+      console.error('Error al anular emisión:', err);
+      alert('Error de red al intentar anular la emisión.');
+    }
+  };
+
   // Forzar manualmente la actualización del diseño de un certificado ya emitido usando la última versión de su plantilla
   const forzarActualizacionDisenoCertificado = async (cert: any) => {
     const tipoUpper = String(cert.tipo || 'DIPLOMA').toUpperCase();
@@ -2004,6 +2035,14 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                                   title="Copiar enlace de validación QR"
                                 >
                                   <Copy className="w-4 h-4" />
+                                </button>
+
+                                <button
+                                  onClick={() => anularEmisionCertificado(cert)}
+                                  className="p-1.5 bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400 hover:bg-rose-100 dark:hover:bg-rose-900 rounded-xl transition cursor-pointer"
+                                  title="Anular y eliminar emisión"
+                                >
+                                  <Trash2 className="w-4 h-4" />
                                 </button>
                               </div>
                             </td>
