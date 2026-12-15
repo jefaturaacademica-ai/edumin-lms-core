@@ -41,6 +41,17 @@ export async function POST(req: Request) {
     const tituloLimpio = (tituloCampana || '').trim();
 
     if (modo === 'html' && htmlLimpio.trim()) {
+      if (
+        tituloLimpio &&
+        historial.some(
+          (h) => h.titulo.trim().toLowerCase() === tituloLimpio.toLowerCase() && h.html.trim() !== htmlLimpio.trim()
+        )
+      ) {
+        return NextResponse.json(
+          { error: 'Ya existe una campaña guardada con ese nombre. Usa un nombre distinto.' },
+          { status: 400 }
+        );
+      }
       const existe = historial.find((h) => h.html.trim() === htmlLimpio.trim());
       if (existe) {
         existe.titulo = tituloLimpio || existe.titulo;

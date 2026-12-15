@@ -15,7 +15,6 @@ import {
   ExternalLink,
   Layers,
   X,
-  Lightbulb,
   History,
   Trash2
 } from 'lucide-react';
@@ -29,9 +28,18 @@ export function LoginPersonalizacionTab() {
   
   const [cargando, setCargando] = useState(true);
   const [guardando, setGuardando] = useState(false);
+  const [vistaEditor, setVistaEditor] = useState<'preview' | 'codigo'>('preview');
   const [mensaje, setMensaje] = useState<{ tipo: 'exito' | 'error'; texto: string } | null>(null);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const nombreNormalizado = tituloCampana.trim().toLowerCase();
+  const existeNombreDuplicado =
+    modo === 'html' &&
+    Boolean(nombreNormalizado) &&
+    historial.some(
+      (h) => h.titulo.trim().toLowerCase() === nombreNormalizado && h.html.trim() !== htmlPersonalizado.trim()
+    );
 
   useEffect(() => {
     cargarConfiguracion();
@@ -80,6 +88,13 @@ export function LoginPersonalizacionTab() {
   };
 
   const handleGuardar = async () => {
+    if (existeNombreDuplicado) {
+      setMensaje({
+        tipo: 'error',
+        texto: 'Ya existe una campaña guardada con ese nombre. Cambia el nombre para poder guardar.',
+      });
+      return;
+    }
     setGuardando(true);
     setMensaje(null);
     try {
@@ -174,87 +189,87 @@ export function LoginPersonalizacionTab() {
           </p>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-1">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 pt-1">
           {/* Opción 1: Canales de contacto */}
           <button
             type="button"
             onClick={() => setModo('contactos')}
-            className={`text-left p-4 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between gap-3 ${
+            className={`text-left p-4 rounded-2xl border transition-all cursor-pointer flex flex-col gap-2 ${
               modo === 'contactos'
                 ? 'bg-indigo-50/80 border-indigo-500 shadow-sm ring-2 ring-indigo-500/20'
                 : 'bg-slate-50 hover:bg-slate-100/80 border-slate-200'
             }`}
           >
-            <div className="flex items-center justify-between">
-              <div className="size-9 rounded-xl bg-indigo-100 text-indigo-700 grid place-items-center font-bold">
-                <HelpCircle className="size-5" />
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="size-8 rounded-xl bg-indigo-100 text-indigo-700 grid place-items-center font-bold shrink-0">
+                  <HelpCircle className="size-4" />
+                </div>
+                <p className="text-sm font-bold text-slate-900 truncate">Canales de soporte y ayuda</p>
               </div>
               {modo === 'contactos' && (
-                <span className="size-2 rounded-full bg-indigo-600 animate-pulse" />
+                <span className="size-2 rounded-full bg-indigo-600 animate-pulse shrink-0" />
               )}
             </div>
-            <div>
-              <p className="text-sm font-bold text-slate-900">Canales de soporte y ayuda</p>
-              <p className="text-[11px] text-slate-500 mt-1 leading-relaxed">
-                Muestra las tarjetas oficiales de WhatsApp para consultas académicas, pagos, correo y teléfono institucional.
-              </p>
-            </div>
+            <p className="text-[11px] text-slate-500 leading-relaxed">
+              Muestra las tarjetas oficiales de WhatsApp para consultas académicas, pagos, correo y teléfono institucional.
+            </p>
           </button>
 
           {/* Opción 2: Campaña / HTML Personalizado */}
           <button
             type="button"
             onClick={() => setModo('html')}
-            className={`text-left p-4 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between gap-3 ${
+            className={`text-left p-4 rounded-2xl border transition-all cursor-pointer flex flex-col gap-2 ${
               modo === 'html'
                 ? 'bg-amber-50/80 border-amber-500 shadow-sm ring-2 ring-amber-500/20'
                 : 'bg-slate-50 hover:bg-slate-100/80 border-slate-200'
             }`}
           >
-            <div className="flex items-center justify-between">
-              <div className="size-9 rounded-xl bg-amber-100 text-amber-700 grid place-items-center font-bold">
-                <Sparkles className="size-5" />
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="size-8 rounded-xl bg-amber-100 text-amber-700 grid place-items-center font-bold shrink-0">
+                  <Sparkles className="size-4" />
+                </div>
+                <p className="text-sm font-bold text-slate-900 truncate">Campaña o HTML personalizado</p>
               </div>
               {modo === 'html' && (
-                <span className="size-2 rounded-full bg-amber-600 animate-pulse" />
+                <span className="size-2 rounded-full bg-amber-600 animate-pulse shrink-0" />
               )}
             </div>
-            <div>
-              <p className="text-sm font-bold text-slate-900">Campaña o HTML personalizado</p>
-              <p className="text-[11px] text-slate-500 mt-1 leading-relaxed">
-                Sube o pega tu propio diseño HTML (cartel navideño, afiche de nuevos diplomados, comunicado, etc.).
-              </p>
-            </div>
+            <p className="text-[11px] text-slate-500 leading-relaxed">
+              Sube o pega tu propio diseño HTML (cartel navideño, afiche de nuevos diplomados, comunicado, etc.).
+            </p>
           </button>
 
           {/* Opción 3: Solo video limpio */}
           <button
             type="button"
             onClick={() => setModo('vacio')}
-            className={`text-left p-4 rounded-2xl border transition-all cursor-pointer flex flex-col justify-between gap-3 ${
+            className={`text-left p-4 rounded-2xl border transition-all cursor-pointer flex flex-col gap-2 ${
               modo === 'vacio'
                 ? 'bg-slate-900 text-white border-slate-800 shadow-sm'
                 : 'bg-slate-50 hover:bg-slate-100/80 border-slate-200'
             }`}
           >
-            <div className="flex items-center justify-between">
-              <div className={`size-9 rounded-xl grid place-items-center font-bold ${
-                modo === 'vacio' ? 'bg-slate-800 text-white' : 'bg-slate-200 text-slate-700'
-              }`}>
-                <Video className="size-5" />
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className={`size-8 rounded-xl grid place-items-center font-bold shrink-0 ${
+                  modo === 'vacio' ? 'bg-slate-800 text-white' : 'bg-slate-200 text-slate-700'
+                }`}>
+                  <Video className="size-4" />
+                </div>
+                <p className={`text-sm font-bold truncate ${modo === 'vacio' ? 'text-white' : 'text-slate-900'}`}>
+                  Solo video de fondo
+                </p>
               </div>
               {modo === 'vacio' && (
-                <span className="size-2 rounded-full bg-emerald-400" />
+                <span className="size-2 rounded-full bg-emerald-400 shrink-0" />
               )}
             </div>
-            <div>
-              <p className={`text-sm font-bold ${modo === 'vacio' ? 'text-white' : 'text-slate-900'}`}>
-                Solo video de fondo
-              </p>
-              <p className={`text-[11px] mt-1 leading-relaxed ${modo === 'vacio' ? 'text-slate-300' : 'text-slate-500'}`}>
-                Pantalla limpia mostrando únicamente el video institucional de operaciones mineras y el logotipo de EDUMIN.
-              </p>
-            </div>
+            <p className={`text-[11px] leading-relaxed ${modo === 'vacio' ? 'text-slate-300' : 'text-slate-500'}`}>
+              Pantalla limpia mostrando únicamente el video institucional de operaciones mineras y el logotipo de EDUMIN.
+            </p>
           </button>
         </div>
       </div>
@@ -323,42 +338,50 @@ export function LoginPersonalizacionTab() {
               value={tituloCampana}
               onChange={(e) => setTituloCampana(e.target.value)}
               placeholder="Ej: Campaña Navideña 2026, Inicio de Diplomados Enero, etc."
-              className="w-full bg-slate-50 border border-slate-300 focus:bg-white focus:border-indigo-600 px-3.5 py-2 rounded-xl text-xs sm:text-sm text-slate-900 outline-none"
+              className={`w-full bg-slate-50 border focus:bg-white px-3.5 py-2 rounded-xl text-xs sm:text-sm text-slate-900 outline-none ${
+                existeNombreDuplicado
+                  ? 'border-rose-500 focus:border-rose-600'
+                  : 'border-slate-300 focus:border-indigo-600'
+              }`}
             />
+            {existeNombreDuplicado && (
+              <p className="mt-1.5 text-xs font-semibold text-rose-600">
+                Ya existe una campaña guardada con ese nombre. Usa un nombre distinto para poder guardar.
+              </p>
+            )}
           </div>
 
-          {/* Grid: Editor a la Izquierda + Vista Previa a la Derecha */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 items-start">
+          {/* Grid: Columna 1 (Vista previa real / Código HTML) + Columna 2 (Campañas guardadas) */}
+          <div className="grid grid-cols-1 lg:grid-cols-[1.45fr_0.95fr] gap-5 items-start">
             
-            {/* Columna Izquierda: Textarea con Código HTML */}
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between text-xs text-slate-500 font-semibold px-1">
-                <span>Código HTML y Tailwind / CSS:</span>
-                <span className="tabular-nums text-[10px] text-slate-400">
-                  {htmlPersonalizado.length} caracteres
-                </span>
-              </div>
-              <textarea
-                value={htmlPersonalizado}
-                onChange={(e) => setHtmlPersonalizado(e.target.value)}
-                placeholder="Pega aquí tu código HTML con clases de Tailwind CSS o estilos en línea..."
-                rows={16}
-                spellCheck={false}
-                className="w-full bg-slate-950 text-emerald-400 tabular-nums text-xs p-4 rounded-xl border border-slate-800 focus:border-indigo-500 outline-none resize-y leading-relaxed shadow-inner"
-              />
-              <p className="text-[11px] text-slate-400 leading-relaxed flex items-start gap-1.5">
-                <Lightbulb className="size-3.5 text-amber-500 shrink-0 mt-0.5" />
-                <span><strong>Tip:</strong> Puedes usar clases estándar de Tailwind CSS (como <code>bg-amber-500</code>, <code>rounded-2xl</code>, <code>text-white</code>, <code>font-bold</code>), imágenes con etiquetas <code>&lt;img&gt;</code> y enlaces con <code>&lt;a target=&quot;_blank&quot;&gt;</code>.</span>
-              </p>
-            </div>
+            {/* Columna Izquierda: Toggle entre Vista previa real y Código HTML */}
+            <div className="space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 px-1">
+                <div className="inline-flex items-center rounded-xl bg-slate-100 p-1 border border-slate-200">
+                  <button
+                    type="button"
+                    onClick={() => setVistaEditor('preview')}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition inline-flex items-center gap-1.5 cursor-pointer ${
+                      vistaEditor === 'preview'
+                        ? 'bg-white text-indigo-700 shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <Eye className="size-3.5" /> Vista previa real
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setVistaEditor('codigo')}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition inline-flex items-center gap-1.5 cursor-pointer ${
+                      vistaEditor === 'codigo'
+                        ? 'bg-white text-indigo-700 shadow-xs'
+                        : 'text-slate-600 hover:text-slate-900'
+                    }`}
+                  >
+                    <Code2 className="size-3.5" /> Código HTML
+                  </button>
+                </div>
 
-            {/* Columna Derecha: Vista Previa en Vivo del Login */}
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between text-xs text-slate-500 font-semibold px-1">
-                <span className="flex items-center gap-1.5">
-                  <Eye className="size-3.5 text-indigo-600" />
-                  <span>Vista previa en tiempo real (sobre fondo oscuro del Login):</span>
-                </span>
                 <a
                   href="/login"
                   target="_blank"
@@ -370,87 +393,113 @@ export function LoginPersonalizacionTab() {
                 </a>
               </div>
 
-              {/* Contenedor que simula la pantalla izquierda del login */}
-              <div className="bg-slate-950 border border-slate-800 rounded-xl p-6 min-h-[360px] flex flex-col justify-between relative overflow-hidden shadow-inner">
-                {/* Gradiente idéntico al login */}
-                <div className="absolute inset-0 bg-gradient-to-br from-slate-950/90 via-slate-950/80 to-slate-950/95 pointer-events-none" />
+              {vistaEditor === 'preview' ? (
+                <div className="bg-slate-950 border border-slate-800 rounded-xl p-6 min-h-[380px] flex flex-col justify-between relative overflow-hidden shadow-inner">
+                  <div className="absolute inset-0 bg-gradient-to-br from-slate-950/90 via-slate-950/80 to-slate-950/95 pointer-events-none" />
 
-                {/* Header con Logo */}
-                <div className="relative z-10 flex items-center justify-between border-b border-slate-800/80 pb-3">
-                  <img
-                    src="/logo-blanco.png"
-                    alt="EDUMIN"
-                    className="h-7 w-auto object-contain"
-                  />
-                  <span className="text-[10px] tabular-nums text-slate-400 uppercase tracking-wider">
-                    Simulación de Login
-                  </span>
-                </div>
-
-                {/* Renderizado en Vivo del HTML */}
-                <div className="relative z-10 my-auto py-4">
-                  {htmlPersonalizado.trim() ? (
-                    <iframe
-                      title="Vista previa de campaña HTML"
-                      srcDoc={`<!DOCTYPE html><html><head><meta charset="utf-8"><style>html,body{margin:0;padding:0;background:transparent;overflow-x:hidden;}</style></head><body>${htmlPersonalizado}</body></html>`}
-                      sandbox="allow-scripts allow-popups"
-                      className="w-full min-h-[280px] border-0 bg-transparent rounded-xl"
+                  <div className="relative z-10 flex items-center justify-between border-b border-slate-800/80 pb-3">
+                    <img
+                      src="/logo-blanco.png"
+                      alt="EDUMIN"
+                      className="h-7 w-auto object-contain"
                     />
-                  ) : (
-                    <div className="text-center py-12 text-slate-500 text-xs italic">
-                      Escribe o pega código HTML a la izquierda para ver cómo lucirá aquí.
-                    </div>
-                  )}
+                    <span className="text-[10px] tabular-nums text-slate-400 uppercase tracking-wider">
+                      Simulación de Login
+                    </span>
+                  </div>
+
+                  <div className="relative z-10 my-auto py-4">
+                    {htmlPersonalizado.trim() ? (
+                      <iframe
+                        title="Vista previa de campaña HTML"
+                        srcDoc={`<!DOCTYPE html><html><head><meta charset="utf-8"><style>html,body{margin:0;padding:0;background:transparent;overflow-x:hidden;}</style></head><body>${htmlPersonalizado}</body></html>`}
+                        sandbox="allow-scripts allow-popups"
+                        className="w-full min-h-[290px] border-0 bg-transparent rounded-xl"
+                      />
+                    ) : (
+                      <div className="text-center py-12 text-slate-500 text-xs italic">
+                        Sube un archivo .html o cambia a &laquo;Código HTML&raquo; para ver cómo lucirá aquí.
+                      </div>
+                    )}
+                  </div>
                 </div>
-              </div>
+              ) : (
+                <div className="space-y-1.5">
+                  <div className="flex items-center justify-end text-[10px] tabular-nums text-slate-400 px-1">
+                    {htmlPersonalizado.length} caracteres
+                  </div>
+                  <textarea
+                    value={htmlPersonalizado}
+                    onChange={(e) => setHtmlPersonalizado(e.target.value)}
+                    placeholder="Pega aquí tu código HTML con clases de Tailwind CSS o estilos en línea..."
+                    rows={16}
+                    spellCheck={false}
+                    className="w-full bg-slate-950 text-emerald-400 tabular-nums text-xs p-4 rounded-xl border border-slate-800 focus:border-indigo-500 outline-none resize-y leading-relaxed shadow-inner min-h-[380px]"
+                  />
+                </div>
+              )}
             </div>
 
-          </div>
-
-          {/* Historial de campañas HTML guardadas */}
-          {historial.length > 0 && (
-            <div className="pt-4 border-t border-slate-100 space-y-2.5">
+            {/* Columna Derecha: Campañas HTML guardadas */}
+            <div className="space-y-2.5 bg-slate-50/70 border border-slate-200 rounded-xl p-4">
               <div className="flex items-center gap-2">
                 <History className="size-4 text-indigo-600" />
                 <h4 className="text-xs font-bold text-slate-800 uppercase tracking-wider">
                   Campañas HTML guardadas ({historial.length})
                 </h4>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                {historial.map((item) => (
-                  <div
-                    key={item.id}
-                    className="flex items-center justify-between gap-2 p-3 rounded-xl border border-slate-200 bg-slate-50/70 hover:border-indigo-300 transition"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setTituloCampana(item.titulo);
-                        setHtmlPersonalizado(item.html);
-                        setMensaje({ tipo: 'exito', texto: `Campaña "${item.titulo}" cargada en el editor.` });
-                        setTimeout(() => setMensaje(null), 3000);
-                      }}
-                      className="text-left min-w-0 flex-1 cursor-pointer"
-                      title="Cargar esta campaña en el editor"
-                    >
-                      <p className="text-xs font-bold text-slate-900 truncate">{item.titulo}</p>
-                      <p className="text-[11px] text-slate-500">
-                        {new Date(item.fecha).toLocaleDateString('es-PE', { day: '2-digit', month: 'short', year: 'numeric' })}
-                      </p>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => handleEliminarHistorial(item.id)}
-                      className="p-1.5 text-slate-400 hover:text-rose-600 transition cursor-pointer shrink-0"
-                      title="Eliminar del historial"
-                    >
-                      <Trash2 className="size-3.5" />
-                    </button>
-                  </div>
-                ))}
-              </div>
+              {historial.length === 0 ? (
+                <p className="text-xs text-slate-500 italic py-8 text-center">
+                  Aún no hay campañas guardadas.
+                </p>
+              ) : (
+                <div className="space-y-2 max-h-[350px] overflow-y-auto pr-1">
+                  {historial.map((item) => {
+                    const estaActiva =
+                      item.titulo.trim().toLowerCase() === tituloCampana.trim().toLowerCase() &&
+                      item.html.trim() === htmlPersonalizado.trim();
+                    return (
+                      <div
+                        key={item.id}
+                        className={`flex items-center justify-between gap-2 p-3 rounded-xl border transition ${
+                          estaActiva
+                            ? 'border-indigo-500 bg-indigo-50/70 ring-1 ring-indigo-500/20'
+                            : 'border-slate-200 bg-white hover:border-indigo-300'
+                        }`}
+                      >
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setTituloCampana(item.titulo);
+                            setHtmlPersonalizado(item.html);
+                            setVistaEditor('preview');
+                            setMensaje({ tipo: 'exito', texto: `Campaña "${item.titulo}" cargada en la vista previa.` });
+                            setTimeout(() => setMensaje(null), 3000);
+                          }}
+                          className="text-left min-w-0 flex-1 cursor-pointer"
+                          title="Cargar esta campaña en la vista previa"
+                        >
+                          <p className="text-xs font-bold text-slate-900 truncate">{item.titulo}</p>
+                          <p className="text-[11px] text-slate-500">
+                            {new Date(item.fecha).toLocaleDateString('es-PE', { day: '2-digit', month: 'short', year: 'numeric' })}
+                          </p>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleEliminarHistorial(item.id)}
+                          className="p-1.5 text-slate-400 hover:text-rose-600 transition cursor-pointer shrink-0"
+                          title="Eliminar del historial"
+                        >
+                          <Trash2 className="size-3.5" />
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
-          )}
+
+          </div>
 
         </div>
       )}
@@ -472,7 +521,7 @@ export function LoginPersonalizacionTab() {
         <button
           type="button"
           onClick={handleGuardar}
-          disabled={guardando}
+          disabled={guardando || existeNombreDuplicado}
           className="w-full sm:w-auto px-6 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white font-bold text-xs sm:text-sm transition flex items-center justify-center gap-2 shadow-md cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
         >
           {guardando ? (
