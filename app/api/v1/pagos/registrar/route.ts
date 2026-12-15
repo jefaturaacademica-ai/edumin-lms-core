@@ -65,8 +65,8 @@ export async function POST(request: Request) {
     }
 
     // 3. Procesar cuotas en metodo JSON
-    let parsedMetodo = {
-      num_credito: 1,
+    let parsedMetodo: any = {
+      num_pagare: 1,
       cuotas: ['0', '0', '0', 'no corresponde', 'no corresponde', 'no corresponde'],
       total_pagado: 0,
       total_deuda: Number(pagoRow.monto) || 0
@@ -104,7 +104,10 @@ export async function POST(request: Request) {
       parsedMetodo.total_deuda = Math.max(0, (Number(pagoRow.monto) || 0) - parsedMetodo.total_pagado);
     }
 
-    const nuevoMetodoStr = `PAGARE_${parsedMetodo.num_credito || 1}|${JSON.stringify(parsedMetodo)}`;
+    const numPagareRow = parsedMetodo.num_pagare ?? parsedMetodo.num_credito ?? 1;
+    parsedMetodo.num_pagare = numPagareRow;
+    delete parsedMetodo.num_credito;
+    const nuevoMetodoStr = `PAGARE_${numPagareRow}|${JSON.stringify(parsedMetodo)}`;
     const nuevoEstado = parsedMetodo.total_deuda === 0 ? 'Completado' : 'Pendiente';
 
     // 4. Actualizar tabla pagos

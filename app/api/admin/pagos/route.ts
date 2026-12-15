@@ -73,7 +73,7 @@ function parseCreditoRow(pag: any, auditLogs: any[]) {
     try {
       const jsonStr = rawDetalle.substring(rawDetalle.indexOf('|') + 1).trim();
       const parsed = JSON.parse(jsonStr);
-      num_credito = parsed.num_credito || num_credito;
+      num_credito = parsed.num_pagare ?? parsed.num_credito ?? num_credito;
       if (parsed.nro_pagare) nro_pagare = parsed.nro_pagare;
       if (parsed.paquete) paquete = parsed.paquete;
       if (parsed.paquete_nombre) paquete_nombre = parsed.paquete_nombre;
@@ -419,7 +419,7 @@ export async function POST(request: Request) {
       const { data: allPagosForPagare } = await admin.from("pagos").select("nro_pagare, detalle_financiero");
       const nuevoPagare = obtenerSiguientePagare(allPagosForPagare || [], auditLogs || []);
       const metadataMetodo = `PAGARE_1|${JSON.stringify({
-        num_credito: 1,
+        num_pagare: 1,
         nro_pagare: nuevoPagare,
         cuotas: [String(montoPago), 'no corresponde', 'no corresponde', 'no corresponde', 'no corresponde', 'no corresponde'],
         total_pagado: montoPago,
@@ -515,13 +515,12 @@ export async function POST(request: Request) {
       });
 
       const metadataMetodo = `PAGARE_${parsedCredito.num_credito}|${JSON.stringify({
-        num_credito: parsedCredito.num_credito,
+        num_pagare: parsedCredito.num_credito,
         nro_pagare: parsedCredito.nro_pagare || undefined,
         ...(parsedCredito.paquete ? { paquete: parsedCredito.paquete } : {}),
         ...(parsedCredito.paquete_nombre ? { paquete_nombre: parsedCredito.paquete_nombre } : {}),
         ...(parsedCredito.programa ? { programa: parsedCredito.programa } : {}),
         ...(parsedCredito.fecha_compra ? { fecha_compra: parsedCredito.fecha_compra } : {}),
-        ...(parsedCredito.creditos_snapshot ? { creditos_snapshot: parsedCredito.creditos_snapshot } : {}),
         cuotas: updatedCuotas,
         plan_cuotas: parsedCredito.plan_cuotas || null,
         cuotas_recibos: currentCuotasRecibos,
@@ -672,7 +671,7 @@ export async function PATCH(request: Request) {
       const numCredito = maxNumeroCredito + 1;
       const nroPagare = obtenerSiguientePagare(pagosExistentes || [], auditorias || []);
       const creditoMetadata = `PAGARE_${numCredito}|${JSON.stringify({
-        num_credito: numCredito,
+        num_pagare: numCredito,
         nro_pagare: nroPagare,
         paquete: packageId,
         paquete_nombre: packageConfig.nombre,
@@ -683,11 +682,7 @@ export async function PATCH(request: Request) {
         cuotas_recibos: {},
         fechas_vencimiento: fechas,
         total_pagado: 0,
-        total_deuda: total,
-        creditos_snapshot: {
-          diplomados: Number(packageConfig.creditosDiplomados || 0),
-          cursos: Number(packageConfig.creditosCursos || 0)
-        }
+        total_deuda: total
       })}`;
 
       const durMeses = Number(packageConfig.duracionMeses ?? 12);
@@ -809,13 +804,12 @@ export async function PATCH(request: Request) {
       const newTotalDeuda = Math.max(0, parsedCredito.monto - newTotalPagado);
 
       const metadataMetodo = `PAGARE_${parsedCredito.num_credito}|${JSON.stringify({
-        num_credito: parsedCredito.num_credito,
+        num_pagare: parsedCredito.num_credito,
         nro_pagare: parsedCredito.nro_pagare || undefined,
         ...(parsedCredito.paquete ? { paquete: parsedCredito.paquete } : {}),
         ...(parsedCredito.paquete_nombre ? { paquete_nombre: parsedCredito.paquete_nombre } : {}),
         ...(parsedCredito.programa ? { programa: parsedCredito.programa } : {}),
         ...(parsedCredito.fecha_compra ? { fecha_compra: parsedCredito.fecha_compra } : {}),
-        ...(parsedCredito.creditos_snapshot ? { creditos_snapshot: parsedCredito.creditos_snapshot } : {}),
         cuotas: updatedCuotas,
         plan_cuotas: parsedCredito.plan_cuotas || null,
         cuotas_recibos: parsedCredito.cuotas_recibos || {},
@@ -932,13 +926,12 @@ export async function PATCH(request: Request) {
       const fechasVencimientoFinal = Array.isArray(fechas_vencimiento) ? fechas_vencimiento : (prevParsed.fechas_vencimiento || null);
 
       const metadataMetodo = `PAGARE_${num_credito || creditRow.num_credito || 1}|${JSON.stringify({
-        num_credito: num_credito || creditRow.num_credito || 1,
+        num_pagare: num_credito || creditRow.num_credito || 1,
         nro_pagare: nroPagareFinal || undefined,
         ...(prevParsed.paquete ? { paquete: prevParsed.paquete } : {}),
         ...(prevParsed.paquete_nombre ? { paquete_nombre: prevParsed.paquete_nombre } : {}),
         ...(prevParsed.programa ? { programa: prevParsed.programa } : {}),
         ...(prevParsed.fecha_compra ? { fecha_compra: prevParsed.fecha_compra } : {}),
-        ...(prevParsed.creditos_snapshot ? { creditos_snapshot: prevParsed.creditos_snapshot } : {}),
         cuotas: updatedCuotas,
         plan_cuotas: planCuotasArray,
         cuotas_recibos: prevParsed.cuotas_recibos || {},
@@ -1052,13 +1045,12 @@ export async function DELETE(request: Request) {
     delete currentCuotasRecibos[idxToReset];
 
     const metadataMetodo = `PAGARE_${parsedCredito.num_credito}|${JSON.stringify({
-      num_credito: parsedCredito.num_credito,
+      num_pagare: parsedCredito.num_credito,
       nro_pagare: parsedCredito.nro_pagare || undefined,
       ...(parsedCredito.paquete ? { paquete: parsedCredito.paquete } : {}),
       ...(parsedCredito.paquete_nombre ? { paquete_nombre: parsedCredito.paquete_nombre } : {}),
       ...(parsedCredito.programa ? { programa: parsedCredito.programa } : {}),
       ...(parsedCredito.fecha_compra ? { fecha_compra: parsedCredito.fecha_compra } : {}),
-      ...(parsedCredito.creditos_snapshot ? { creditos_snapshot: parsedCredito.creditos_snapshot } : {}),
       cuotas: updatedCuotas,
       plan_cuotas: parsedCredito.plan_cuotas || null,
       cuotas_recibos: currentCuotasRecibos,

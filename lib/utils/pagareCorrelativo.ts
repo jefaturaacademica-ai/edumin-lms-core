@@ -1,6 +1,6 @@
 /**
  * Utilidad institucional para gestión de correlativos únicos de pagarés EDUMIN.
- * Formato oficial único: YYYY-XXXXX (ej: 2026-00001, 2026-00002)
+ * Formato oficial único: YYYY-XXXXXXX (ej: 2026-0000001, 2026-0000002)
  */
 
 export function parsearCorrelativoPagare(
@@ -20,7 +20,7 @@ export function parsearCorrelativoPagare(
 
 export function formatearNroPagare(numero: number, anio: number = new Date().getFullYear()): string {
   const correlativo = Math.max(1, numero);
-  const pad = String(correlativo).padStart(5, '0');
+  const pad = String(correlativo).padStart(7, '0');
   return `${anio}-${pad}`;
 }
 

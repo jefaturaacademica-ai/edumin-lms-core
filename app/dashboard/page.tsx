@@ -302,7 +302,7 @@ export default async function DashboardPage() {
     : (configPaqueteActual?.precioContado ?? 0);
 
   const calcularResumenCredito = (p: any, idx: number) => {
-    let numCredito = idx + 1;
+    let numPagare = idx + 1;
     let totalCuotasFila = totalCuotas;
     let pagadoFila = 0;
     let deudaFila = 0;
@@ -316,8 +316,8 @@ export default async function DashboardPage() {
       try {
         const jsonStr = rawDetalle.substring(rawDetalle.indexOf('|') + 1).trim();
         const parsed = JSON.parse(jsonStr);
-        const parsedNum = Number(parsed.num_credito);
-        if (Number.isFinite(parsedNum) && parsedNum > 0) numCredito = parsedNum;
+        const parsedNum = Number(parsed.num_pagare ?? parsed.num_credito);
+        if (Number.isFinite(parsedNum) && parsedNum > 0) numPagare = parsedNum;
         if (Array.isArray(parsed.cuotas)) {
           cuotasArray = parsed.cuotas;
         }
@@ -399,7 +399,7 @@ export default async function DashboardPage() {
 
     return {
       row: p,
-      numCredito,
+      numCredito: numPagare,
       totalCuotas: totalCuotasFila,
       costoTotal: costoFila,
       montoPagado: pagadoFila,

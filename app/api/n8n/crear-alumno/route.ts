@@ -70,7 +70,7 @@ export async function POST(request: Request) {
     const montoCuota1 = paqueteUpper === 'ILIMITADO' ? 300 : 180;
     
     const initialMetodo = `PAGARE_1|${JSON.stringify({
-      num_credito: 1,
+      num_pagare: 1,
       cuotas: [String(montoCuota1), '0', '0', 'no corresponde', 'no corresponde', 'no corresponde'],
       total_pagado: montoCuota1,
       total_deuda: Math.max(0, montoTotal - montoCuota1)

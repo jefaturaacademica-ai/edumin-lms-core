@@ -105,7 +105,7 @@ function parseCreditoRow(pag: any, auditLogs: any[]) {
     try {
       const jsonStr = rawDetalle.substring(rawDetalle.indexOf('|') + 1).trim();
       const parsed = JSON.parse(jsonStr);
-      num_credito = parsed.num_credito || num_credito;
+      num_credito = parsed.num_pagare ?? parsed.num_credito ?? num_credito;
       if (parsed.nro_pagare) nro_pagare = parsed.nro_pagare;
       if (parsed.paquete) paquete = parsed.paquete;
       if (parsed.paquete_nombre) paquete_nombre = parsed.paquete_nombre;
@@ -1666,7 +1666,7 @@ export async function POST(request: Request) {
     };
 
     const initialMetodo = `PAGARE_1|${JSON.stringify({
-      num_credito: 1,
+      num_pagare: 1,
       nro_pagare: initialPagare,
       paquete: paqueteFinal,
       paquete_nombre: pkgConfig?.nombre || paqueteFinal,

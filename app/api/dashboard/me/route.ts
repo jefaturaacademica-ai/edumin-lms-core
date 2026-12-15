@@ -138,7 +138,7 @@ function parseCreditoRow(pag: any) {
     try {
       const jsonStr = rawDetalle.substring(rawDetalle.indexOf('|') + 1).trim();
       const parsed = JSON.parse(jsonStr);
-      num_credito = parsed.num_credito || num_credito;
+      num_credito = parsed.num_pagare ?? parsed.num_credito ?? num_credito;
       if (parsed.nro_pagare) nro_pagare = parsed.nro_pagare;
       if (parsed.paquete) paquete = parsed.paquete;
       if (parsed.programa) programa = parsed.programa;
