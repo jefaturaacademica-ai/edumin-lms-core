@@ -10,7 +10,6 @@ import {
   HelpCircle, 
   Video, 
   CheckCircle2, 
-  RotateCcw,
   FileCode,
   ExternalLink,
   Layers,
@@ -312,22 +311,6 @@ export function LoginPersonalizacionTab() {
                 <Upload className="size-3.5" />
                 <span>Subir archivo .html</span>
               </label>
-
-              {/* Botón Limpiar */}
-              {htmlPersonalizado && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (confirm('¿Deseas vaciar el contenido del editor?')) {
-                      setHtmlPersonalizado('');
-                    }
-                  }}
-                  className="px-2.5 py-2 text-slate-400 hover:text-rose-600 transition text-xs font-semibold"
-                  title="Vaciar editor"
-                >
-                  <RotateCcw className="size-3.5" />
-                </button>
-              )}
             </div>
           </div>
 

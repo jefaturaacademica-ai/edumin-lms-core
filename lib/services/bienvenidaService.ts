@@ -35,6 +35,20 @@ export async function obtenerConfiguracionBienvenida(): Promise<BienvenidaConfig
   noStore();
   try {
     const admin = createAdminClient();
+    const { data: signed } = await admin.storage
+      .from('configuraciones')
+      .createSignedUrl('bienvenida-config.json', 60);
+
+    if (signed?.signedUrl) {
+      const res = await fetch(`${signed.signedUrl}&cb=${Date.now()}`, { cache: 'no-store' });
+      if (res.ok) {
+        const parsed = await res.json();
+        if (parsed && typeof parsed === 'object') {
+          return { ...BIENVENIDA_DEFAULT, ...parsed };
+        }
+      }
+    }
+
     const { data, error } = await admin.storage
       .from('configuraciones')
       .download('bienvenida-config.json');

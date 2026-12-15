@@ -26,9 +26,23 @@ const DEFAULT_CONFIG: LoginBannerConfig = {
  */
 export async function obtenerConfiguracionLogin(): Promise<LoginBannerConfig> {
   noStore();
-  // 1. Intentar desde Supabase Storage (bucket portadas)
+  // 1. Intentar desde Supabase Storage (bucket configuraciones) sin caché
   try {
     const admin = createAdminClient();
+    const { data: signed } = await admin.storage
+      .from('configuraciones')
+      .createSignedUrl('login-banner-config.json', 60);
+
+    if (signed?.signedUrl) {
+      const res = await fetch(`${signed.signedUrl}&cb=${Date.now()}`, { cache: 'no-store' });
+      if (res.ok) {
+        const parsed = await res.json();
+        if (parsed && typeof parsed === 'object') {
+          return { ...DEFAULT_CONFIG, ...(parsed as LoginBannerConfig) };
+        }
+      }
+    }
+
     const { data, error } = await admin.storage
       .from('configuraciones')
       .download('login-banner-config.json');
