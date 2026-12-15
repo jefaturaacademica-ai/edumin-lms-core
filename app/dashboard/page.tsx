@@ -803,11 +803,11 @@ export default async function DashboardPage() {
               </div>
               <div className="flex justify-between items-center border-b border-slate-100 dark:border-slate-800 pb-2.5">
                 <span className="text-xs text-slate-500 dark:text-slate-400">Monto total</span>
-                <span className="text-sm font-semibold tabular-nums text-slate-900 dark:text-white">S/ {Number(costoTotal || 0).toLocaleString('es-PE', { maximumFractionDigits: 2 })}</span>
+                <span className="text-sm font-semibold tabular-nums text-slate-900 dark:text-white">S/ {Number(costoTotal || 0).toLocaleString('es-PE', { useGrouping: false, maximumFractionDigits: 2 })}</span>
               </div>
               <div className="flex justify-between items-center border-b border-slate-100 dark:border-slate-800 pb-2.5">
                 <span className="text-xs text-slate-500 dark:text-slate-400">Total pagado</span>
-                <span className="text-sm font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">S/ {Number(montoPagado || 0).toLocaleString('es-PE', { maximumFractionDigits: 2 })}</span>
+                <span className="text-sm font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">S/ {Number(montoPagado || 0).toLocaleString('es-PE', { useGrouping: false, maximumFractionDigits: 2 })}</span>
               </div>
               <div className="flex justify-between items-center">
                 <span className="text-xs text-slate-500 dark:text-slate-400">Saldo pendiente</span>
@@ -815,7 +815,7 @@ export default async function DashboardPage() {
                   saldoPendiente > 0
                     ? (tieneDeudaVencida ? 'text-red-600 dark:text-red-400' : 'text-amber-600 dark:text-amber-400')
                     : 'text-emerald-600 dark:text-emerald-400'
-                }`}>S/ {Number(saldoPendiente || 0).toLocaleString('es-PE', { maximumFractionDigits: 2 })}</span>
+                }`}>S/ {Number(saldoPendiente || 0).toLocaleString('es-PE', { useGrouping: false, maximumFractionDigits: 2 })}</span>
               </div>
             </div>
           </div>

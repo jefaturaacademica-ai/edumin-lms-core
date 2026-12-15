@@ -125,13 +125,39 @@ export function parseDiplomadosFromProfile(profile: any): DiplomadoJSON[] {
       : d.modulos
   });
 
+  const normKey = (s?: string) =>
+    String(s || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+  const dedupeDipList = (list: any[]): DiplomadoJSON[] => {
+    const map = new Map<string, DiplomadoJSON>();
+    for (const raw of list) {
+      const d = normalizeDip(raw);
+      const key = normKey(d.titulo) || d.slug || d.id;
+      if (!key) continue;
+      const prev = map.get(key);
+      if (!prev) {
+        map.set(key, d);
+      } else {
+        const prevScore = Number(prev.avance || 0) + (prev.completado ? 1000 : 0) + Object.keys(prev.completadosMap || {}).length;
+        const curScore = Number(d.avance || 0) + (d.completado ? 1000 : 0) + Object.keys(d.completadosMap || {}).length;
+        if (curScore > prevScore) map.set(key, d);
+      }
+    }
+    return Array.from(map.values());
+  };
+
   // 1. Si existe la propiedad `diplomados` o `diplomados_json` (array ya parseado/enriquecido)
   if (Array.isArray(profile.diplomados_json)) {
-    return profile.diplomados_json.map(normalizeDip);
+    return dedupeDipList(profile.diplomados_json);
   }
 
   if (Array.isArray(profile.diplomados)) {
-    return profile.diplomados.map(normalizeDip);
+    return dedupeDipList(profile.diplomados);
   }
 
   // 1. Si `diplomados` ya viene como arreglo JSONB puro o `DIPLOMADOS_LIST|[...]`
@@ -152,9 +178,9 @@ export function parseDiplomadosFromProfile(profile: any): DiplomadoJSON[] {
           const jsonStr = trimmed.substring(trimmed.indexOf('|') + 1).trim();
           const parsed = JSON.parse(jsonStr);
           if (Array.isArray(parsed)) {
-            return parsed.map(normalizeDip);
+            return dedupeDipList(parsed);
           } else if (parsed && Array.isArray(parsed.lista)) {
-            return parsed.lista.map(normalizeDip);
+            return dedupeDipList(parsed.lista);
           }
         } catch (e) {
           console.error('Error parsing DIPLOMADOS JSON:', e);
@@ -162,7 +188,7 @@ export function parseDiplomadosFromProfile(profile: any): DiplomadoJSON[] {
       } else if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
         try {
           const parsed = JSON.parse(trimmed);
-          if (Array.isArray(parsed)) return parsed.map(normalizeDip);
+          if (Array.isArray(parsed)) return dedupeDipList(parsed);
         } catch {
           // ignore
         }
@@ -209,11 +235,34 @@ export function parseDiplomadosFromProfile(profile: any): DiplomadoJSON[] {
 export function parseCursosFromProfile(profile: any): CursoJSON[] {
   if (!profile) return [];
 
-  const normalizeCursosList = (list: any[]): CursoJSON[] =>
-    list.map((c: any) => ({
-      ...c,
-      titulo: String(c.titulo || c.nombre || '').trim().toUpperCase(),
-    }));
+  const normCursoKey = (s?: string) =>
+    String(s || '')
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim();
+
+  const normalizeCursosList = (list: any[]): CursoJSON[] => {
+    const map = new Map<string, CursoJSON>();
+    for (const raw of list) {
+      const c: CursoJSON = {
+        ...raw,
+        titulo: String(raw.titulo || raw.nombre || '').trim().toUpperCase(),
+      };
+      const key = normCursoKey(c.titulo) || normCursoKey(c.codigo) || normCursoKey(c.id);
+      if (!key) continue;
+      const prev = map.get(key);
+      if (!prev) {
+        map.set(key, c);
+      } else {
+        const prevScore = Number(prev.avance || 0) + (prev.completado ? 1000 : 0) + Number(prev.nota || 0);
+        const curScore = Number(c.avance || 0) + (c.completado ? 1000 : 0) + Number(c.nota || 0);
+        if (curScore > prevScore) map.set(key, c);
+      }
+    }
+    return Array.from(map.values());
+  };
 
   if (Array.isArray(profile.cursos)) {
     return normalizeCursosList(profile.cursos);

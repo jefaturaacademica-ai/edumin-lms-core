@@ -128,7 +128,10 @@ export async function POST(request: Request) {
           estado: 'EN_CURSO'
         });
 
-        if (!cursosNuevos.some(c => String(c.id) === String(itemId) || c.titulo?.toUpperCase() === itemTitulo?.toUpperCase())) {
+        const normTitulo = (s?: string) =>
+          String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
+
+        if (!cursosNuevos.some(c => String(c.id) === String(itemId) || normTitulo(c.titulo) === normTitulo(itemTitulo))) {
           cursosNuevos.push({
             id: String(itemId),
             codigo: (typeof item === 'object' && item.codigo) ? item.codigo : `CUR-${itemId}`,
@@ -207,8 +210,11 @@ export async function POST(request: Request) {
         ? programaTitulos[itemId] 
         : `DIPLOMADO EN ${itemId.toUpperCase().replace(/-/g, ' ')}`;
 
-      // Agregar a diplomados_json si no existe
-      if (!diplomadosNuevos.some(d => d.slug === itemId || d.id === itemId)) {
+      const normDipTit = (s?: string) =>
+        String(s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim();
+
+      // Agregar a diplomados_json si no existe (comparando por slug, id y título normalizado)
+      if (!diplomadosNuevos.some(d => d.slug === itemId || d.id === itemId || normDipTit(d.titulo) === normDipTit(tituloProg))) {
         const dipInfo = getDiplomadoByTitleOrSlug(itemId) || getDiplomadoByTitleOrSlug(tituloProg);
         const modulosList: ModuloJSON[] = (dipInfo?.modulos && dipInfo.modulos.length > 0)
           ? dipInfo.modulos.map((m: any, mIdx: number) => {
