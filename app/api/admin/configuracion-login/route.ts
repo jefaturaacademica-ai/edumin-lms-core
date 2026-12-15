@@ -7,6 +7,8 @@ import {
 } from '@/lib/services/loginBannerService';
 import { createClient } from '@/lib/supabase/server';
 
+export const dynamic = 'force-dynamic';
+
 export async function GET() {
   try {
     const config = await obtenerConfiguracionLogin();

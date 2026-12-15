@@ -27,7 +27,7 @@ export interface BienvenidaConfig {
 const FILE_PATH = path.join(process.cwd(), 'lib', 'data', 'bienvenidaConfig.json');
 
 export const BIENVENIDA_DEFAULT: BienvenidaConfig = {
-  mensajePlantilla: '¡Hola, {nombre}, bienvenido a tu portal de especialización ejecutiva!',
+  mensajePlantilla: '¡Hola, {nombre}, bienvenid@ a tu ruta de aprendizaje!',
   imagenFondo: 'https://img.magnific.com/foto-gratis/retrato-ingenieros-horas-trabajo-sitio-trabajo_23-2151589536.jpg?semt=ais_hybrid&w=740&q=80'
 };
 

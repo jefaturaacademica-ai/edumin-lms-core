@@ -9,6 +9,8 @@ import {
 } from '@/lib/services/bienvenidaService';
 import { createClient } from '@/lib/supabase/server';
 
+export const dynamic = 'force-dynamic';
+
 function combinarHistorialImagenes(
   guardadas: BienvenidaConfig['historialImagenes'] = [],
   storage: BienvenidaConfig['historialImagenes'] = []
@@ -54,7 +56,7 @@ export async function POST(req: Request) {
     const actual = await obtenerConfiguracionBienvenida();
     const mensajeFinal = typeof mensajePlantilla === 'string' && mensajePlantilla.trim()
       ? mensajePlantilla.trim()
-      : actual.mensajePlantilla || '¡Hola, {nombre}, bienvenido a tu portal de especialización ejecutiva!';
+      : actual.mensajePlantilla || '¡Hola, {nombre}, bienvenid@ a tu ruta de aprendizaje!';
     const imagenFinal = typeof imagenFondo === 'string' && imagenFondo.trim()
       ? imagenFondo.trim()
       : actual.imagenFondo || 'https://img.magnific.com/foto-gratis/retrato-ingenieros-horas-trabajo-sitio-trabajo_23-2151589536.jpg?semt=ais_hybrid&w=740&q=80';

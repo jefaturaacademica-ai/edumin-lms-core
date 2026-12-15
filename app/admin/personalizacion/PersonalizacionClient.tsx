@@ -28,7 +28,7 @@ export default function PersonalizacionClient({
   const [mensajeExito, setMensajeExito] = useState<string | null>(null);
 
   const [bienvenidaPlantilla, setBienvenidaPlantilla] = useState(
-    '¡Hola, {nombre}, bienvenido a tu portal de especialización ejecutiva!'
+    '¡Hola, {nombre}, bienvenid@ a tu ruta de aprendizaje!'
   );
   const [bienvenidaFondo, setBienvenidaFondo] = useState(
     'https://img.magnific.com/foto-gratis/retrato-ingenieros-horas-trabajo-sitio-trabajo_23-2151589536.jpg?semt=ais_hybrid&w=740&q=80'
@@ -54,7 +54,7 @@ export default function PersonalizacionClient({
 
   const cargarConfigBienvenida = async () => {
     try {
-      const res = await fetch('/api/admin/configuracion-bienvenida');
+      const res = await fetch('/api/admin/configuracion-bienvenida', { cache: 'no-store' });
       if (res.ok) {
         const data = await res.json();
         if (data.config) {
@@ -306,7 +306,7 @@ export default function PersonalizacionClient({
                         {(() => {
                           const texto =
                             bienvenidaPlantilla ||
-                            '¡Hola, {nombre}, bienvenido a tu portal de especialización ejecutiva!';
+                            '¡Hola, {nombre}, bienvenid@ a tu ruta de aprendizaje!';
                           const partes = texto.split('{nombre}');
                           if (partes.length === 1) return texto;
                           return partes.map((parte, idx) => (
