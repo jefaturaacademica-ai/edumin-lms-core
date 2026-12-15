@@ -1128,7 +1128,7 @@ export default function ConfiguracionRolesPage({ initialTab }: { initialTab?: 'r
                     />
                     <div className="absolute inset-0 -z-10 bg-gradient-to-b from-slate-950/85 via-slate-950/50 to-slate-950/90" />
                     <div className="max-w-3xl">
-                      <h2 className="text-2xl sm:text-3xl font-extrabold leading-tight tracking-tight text-white drop-shadow-md">
+                      <h2 className="text-2xl sm:text-3xl font-extrabold leading-tight tracking-tight text-white drop-shadow-md text-balance">
                         {(() => {
                           const texto = bienvenidaPlantilla || '¡Hola, {nombre}, bienvenido a tu portal de especialización ejecutiva!';
                           const partes = texto.split('{nombre}');
