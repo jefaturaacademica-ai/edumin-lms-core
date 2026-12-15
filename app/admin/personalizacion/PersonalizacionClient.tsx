@@ -381,8 +381,19 @@ export default function PersonalizacionClient({
 
                           {/* Última tarjeta: vista previa temporal o botón para subir nueva imagen */}
                           {imagenTemporalSrc ? (
-                            <div className="relative rounded-xl overflow-hidden border-2 border-amber-500 ring-2 ring-amber-500/30 h-24">
-                              <img src={imagenTemporalSrc} alt="Nueva imagen temporal" className="w-full h-full object-cover" />
+                            <div
+                              className={`relative rounded-xl overflow-hidden border-2 border-amber-500 h-24 transition ${
+                                bienvenidaFondo === imagenTemporalSrc ? 'ring-2 ring-amber-500/50' : ''
+                              }`}
+                            >
+                              <button
+                                type="button"
+                                onClick={() => setBienvenidaFondo(imagenTemporalSrc)}
+                                className="w-full h-full block cursor-pointer"
+                                title="Probar esta imagen en la vista previa"
+                              >
+                                <img src={imagenTemporalSrc} alt="Nueva imagen temporal" className="w-full h-full object-cover" />
+                              </button>
                               <span className="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded bg-amber-600 text-[9px] font-bold text-white pointer-events-none">
                                 Sin guardar
                               </span>
@@ -521,6 +532,36 @@ export default function PersonalizacionClient({
                               )}
                             </div>
                           ))}
+
+                          {nuevoSaludoInput.trim().length > 0 && (
+                            <div
+                              className={`relative flex flex-col justify-between p-3 rounded-xl border-2 border-amber-500 bg-amber-50/40 dark:bg-amber-950/20 transition h-24 ${
+                                bienvenidaPlantilla === nuevoSaludoInput.trim() ? 'ring-2 ring-amber-500/40' : ''
+                              }`}
+                            >
+                              <button
+                                type="button"
+                                onClick={() => setBienvenidaPlantilla(nuevoSaludoInput.trim())}
+                                className="text-left min-w-0 flex-1 flex flex-col justify-between cursor-pointer"
+                                title="Probar este saludo en la vista previa"
+                              >
+                                <p className="text-[11px] font-bold text-slate-900 dark:text-white line-clamp-3 leading-snug pr-4">
+                                  {nuevoSaludoInput}
+                                </p>
+                                <span className="inline-block w-fit px-1.5 py-0.5 rounded bg-amber-600 text-[9px] font-bold text-white">
+                                  Sin guardar
+                                </span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setNuevoSaludoInput('')}
+                                className="absolute top-1.5 right-1.5 p-1 rounded-md text-slate-500 hover:text-rose-600 transition cursor-pointer"
+                                title="Limpiar saludo temporal"
+                              >
+                                <Trash2 className="size-3" />
+                              </button>
+                            </div>
+                          )}
                         </div>
                       </div>
 
