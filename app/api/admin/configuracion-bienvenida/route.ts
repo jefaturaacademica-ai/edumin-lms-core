@@ -73,7 +73,7 @@ export async function POST(req: Request) {
           { status: 409 }
         );
       }
-      lista.unshift({
+      lista.push({
         id: `saludo_${Date.now()}`,
         mensajePlantilla: nuevoSaludo,
         imagenFondo: actual.imagenFondo,
@@ -102,7 +102,7 @@ export async function POST(req: Request) {
           { status: 409 }
         );
       }
-      listaImg.unshift({
+      listaImg.push({
         id: `img_${Date.now()}`,
         url: nuevaUrl,
         nombre: 'Imagen de portada',
@@ -143,7 +143,7 @@ export async function POST(req: Request) {
       saludoExiste.imagenFondo = imagenFinal;
       saludoExiste.fecha = new Date().toISOString();
     } else {
-      historialSaludos.unshift({
+      historialSaludos.push({
         id: `saludo_${Date.now()}`,
         mensajePlantilla: mensajeFinal,
         imagenFondo: imagenFinal,
@@ -154,13 +154,13 @@ export async function POST(req: Request) {
 
     // Si es una URL nueva de imagen, guardarla también en historial de imágenes
     if (imagenFinal && !historialImagenes.some((img) => img.url === imagenFinal)) {
-      historialImagenes.unshift({
+      historialImagenes.push({
         id: `img_${Date.now()}`,
         url: imagenFinal,
         nombre: 'Imagen de portada',
         fecha: new Date().toISOString(),
       });
-      historialImagenes = historialImagenes.slice(0, 20);
+      historialImagenes = historialImagenes.slice(-20);
     }
 
     const nuevaConfig: BienvenidaConfig = {

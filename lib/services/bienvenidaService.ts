@@ -121,7 +121,7 @@ export async function listarImagenesPortadaStorage(): Promise<BienvenidaImagenHi
     const admin = createAdminClient();
     const { data, error } = await admin.storage.from('portadas').list('hero', {
       limit: 100,
-      sortBy: { column: 'created_at', order: 'desc' },
+      sortBy: { column: 'created_at', order: 'asc' },
     });
     if (error || !Array.isArray(data)) return [];
     return data

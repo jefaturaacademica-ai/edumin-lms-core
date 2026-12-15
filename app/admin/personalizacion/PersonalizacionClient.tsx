@@ -239,8 +239,8 @@ export default function PersonalizacionClient({
 
         <main className="p-8 space-y-6 flex-1 max-w-7xl w-full mx-auto">
           {mensajeExito && (
-            <div className="bg-emerald-50 border border-emerald-200 text-emerald-800 px-4 py-3 rounded-2xl flex items-center gap-3 text-sm font-bold animate-fadeIn">
-              <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
+            <div className="fixed bottom-5 right-5 z-50 max-w-md bg-emerald-600 text-white px-4 py-3 rounded-2xl shadow-2xl border border-emerald-500/40 flex items-center gap-3 text-xs sm:text-sm font-bold animate-fadeIn">
+              <CheckCircle2 className="w-5 h-5 text-white shrink-0" />
               <span>{mensajeExito}</span>
             </div>
           )}
