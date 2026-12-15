@@ -317,8 +317,8 @@ export default function PersonalizacionClient({
                 </div>
               </div>
 
-              {/* 2. Dos columnas: Imágenes de portada guardadas | Saludos anteriores */}
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
+              {/* 2. Dos columnas de igual altura: Imágenes de portada guardadas | Saludos anteriores */}
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
                 {/* Columna Izquierda: Imágenes de portada guardadas */}
                 {(() => {
                   const imagenesMostrar = [
@@ -333,60 +333,94 @@ export default function PersonalizacionClient({
                       .filter((img) => img.url !== DEFAULT_FONDO_BIENVENIDA)
                       .map((img) => ({ ...img, esDefault: false })),
                   ];
+                  const urlTemporalValida =
+                    !archivoPortadaPendiente && /^https?:\/\/.+/i.test(urlNormalizada) ? urlNormalizada : null;
+                  const imagenTemporalSrc = previewLocalUrl || urlTemporalValida;
                   return (
-                    <div className="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 space-y-4">
-                      <h3 className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5 uppercase tracking-wider">
-                        <ImageIcon className="w-4 h-4 text-indigo-500" /> Imágenes de portada guardadas (
-                        {imagenesMostrar.length})
-                      </h3>
+                    <div className="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 flex flex-col justify-between gap-4 h-full">
+                      <div className="space-y-4">
+                        <h3 className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5 uppercase tracking-wider">
+                          <ImageIcon className="w-4 h-4 text-indigo-500" /> Imágenes de portada guardadas (
+                          {imagenesMostrar.length})
+                        </h3>
 
-                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 max-h-[260px] overflow-y-auto pr-1">
-                        {previewLocalUrl && (
-                          <div className="relative rounded-xl overflow-hidden border-2 border-amber-500 ring-2 ring-amber-500/30 h-24">
-                            <img src={previewLocalUrl} alt="Nueva imagen temporal" className="w-full h-full object-cover" />
-                            <span className="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded bg-amber-600 text-[9px] font-bold text-white pointer-events-none">
-                              Sin guardar
-                            </span>
-                          </div>
-                        )}
-                        {imagenesMostrar.map((img) => (
-                          <div
-                            key={img.id}
-                            className={`group relative rounded-xl overflow-hidden border transition h-24 ${
-                              bienvenidaFondo === img.url
-                                ? 'border-indigo-500 ring-2 ring-indigo-500/30'
-                                : 'border-slate-200 dark:border-slate-700'
-                            }`}
-                          >
-                            <button
-                              type="button"
-                              onClick={() => setBienvenidaFondo(img.url)}
-                              className="w-full h-full block cursor-pointer"
-                              title={`Seleccionar ${img.nombre}`}
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 max-h-[260px] overflow-y-auto pr-1">
+                          {imagenesMostrar.map((img) => (
+                            <div
+                              key={img.id}
+                              className={`group relative rounded-xl overflow-hidden border transition h-24 ${
+                                bienvenidaFondo === img.url
+                                  ? 'border-indigo-500 ring-2 ring-indigo-500/30'
+                                  : 'border-slate-200 dark:border-slate-700'
+                              }`}
                             >
-                              <img src={img.url} alt={img.nombre} className="w-full h-full object-cover" />
-                            </button>
-                            {img.esDefault ? (
-                              <span className="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded bg-slate-900/75 text-[9px] font-bold text-white pointer-events-none">
-                                Por defecto
-                              </span>
-                            ) : (
                               <button
                                 type="button"
-                                onClick={() => handleEliminarHistorialBienvenida('imagen', img.id)}
-                                className="absolute top-1.5 right-1.5 p-1 rounded-md bg-slate-900/75 text-white opacity-0 group-hover:opacity-100 hover:bg-rose-600 transition cursor-pointer"
-                                title="Eliminar imagen"
+                                onClick={() => setBienvenidaFondo(img.url)}
+                                className="w-full h-full block cursor-pointer"
+                                title={`Seleccionar ${img.nombre}`}
+                              >
+                                <img src={img.url} alt={img.nombre} className="w-full h-full object-cover" />
+                              </button>
+                              {img.esDefault ? (
+                                <span className="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded bg-slate-900/75 text-[9px] font-bold text-white pointer-events-none">
+                                  Por defecto
+                                </span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => handleEliminarHistorialBienvenida('imagen', img.id)}
+                                  className="absolute top-1.5 right-1.5 p-1 rounded-md bg-slate-900/75 text-white opacity-0 group-hover:opacity-100 hover:bg-rose-600 transition cursor-pointer"
+                                  title="Eliminar imagen"
+                                >
+                                  <Trash2 className="w-3 h-3" />
+                                </button>
+                              )}
+                            </div>
+                          ))}
+
+                          {/* Última tarjeta: vista previa temporal o botón para subir nueva imagen */}
+                          {imagenTemporalSrc ? (
+                            <div className="relative rounded-xl overflow-hidden border-2 border-amber-500 ring-2 ring-amber-500/30 h-24">
+                              <img src={imagenTemporalSrc} alt="Nueva imagen temporal" className="w-full h-full object-cover" />
+                              <span className="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded bg-amber-600 text-[9px] font-bold text-white pointer-events-none">
+                                Sin guardar
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  if (previewLocalUrl) {
+                                    URL.revokeObjectURL(previewLocalUrl);
+                                    setPreviewLocalUrl(null);
+                                  }
+                                  setArchivoPortadaPendiente(null);
+                                  setNuevaImagenUrlInput('');
+                                }}
+                                className="absolute top-1.5 right-1.5 p-1 rounded-md bg-slate-900/75 text-white hover:bg-rose-600 transition cursor-pointer"
+                                title="Quitar imagen temporal"
                               >
                                 <Trash2 className="w-3 h-3" />
                               </button>
-                            )}
-                          </div>
-                        ))}
+                            </div>
+                          ) : (
+                            <label className="h-24 rounded-xl border-2 border-dashed border-indigo-300 dark:border-indigo-700 bg-indigo-50/50 dark:bg-indigo-950/20 hover:bg-indigo-50 dark:hover:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 flex flex-col items-center justify-center gap-1.5 cursor-pointer transition text-center px-2">
+                              <Upload className="w-4 h-4" />
+                              <span className="text-[11px] font-bold leading-tight">Subir imagen</span>
+                              <input
+                                type="file"
+                                accept="image/png,image/jpeg,image/webp"
+                                onChange={handleElegirArchivoImagen}
+                                disabled={guardandoImagen}
+                                className="hidden"
+                              />
+                            </label>
+                          )}
+                        </div>
                       </div>
 
-                      {/* Fila para agregar nueva imagen (URL o archivo + botón guardar imagen) */}
-                      <div className="pt-1 space-y-1.5">
-                        <div className="flex flex-wrap items-center gap-2">
+                      {/* Fila inferior alineada: URL + Guardar imagen */}
+                      <div className="pt-2 space-y-1.5 mt-auto">
+                        <div className="flex items-center gap-2">
                           <input
                             type="text"
                             value={nuevaImagenUrlInput}
@@ -398,24 +432,13 @@ export default function PersonalizacionClient({
                               setArchivoPortadaPendiente(null);
                               setNuevaImagenUrlInput(e.target.value);
                             }}
-                            placeholder="Pega URL o elige un archivo..."
-                            className={`flex-1 min-w-[160px] px-3 py-2 bg-slate-50 dark:bg-slate-950 border rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 ${
+                            placeholder="Pega la URL de una imagen (https://...)"
+                            className={`flex-1 min-w-0 px-3 py-2 bg-slate-50 dark:bg-slate-950 border rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 ${
                               existeImagenDuplicada
                                 ? 'border-rose-500 focus:ring-rose-500'
                                 : 'border-slate-200 dark:border-slate-800 focus:ring-indigo-600'
                             }`}
                           />
-                          <label className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 text-xs font-bold cursor-pointer transition shrink-0">
-                            <Upload className="w-3.5 h-3.5" />
-                            <span>Subir nueva imagen</span>
-                            <input
-                              type="file"
-                              accept="image/png,image/jpeg,image/webp"
-                              onChange={handleElegirArchivoImagen}
-                              disabled={guardandoImagen}
-                              className="hidden"
-                            />
-                          </label>
                           <button
                             type="button"
                             onClick={handleGuardarNuevaImagen}
@@ -451,64 +474,65 @@ export default function PersonalizacionClient({
                       .map((item) => ({ ...item, esDefault: false })),
                   ];
                   return (
-                    <div className="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 space-y-4">
-                      <h3 className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5 uppercase tracking-wider">
-                        <History className="w-4 h-4 text-indigo-500" /> Saludos anteriores (
-                        {saludosMostrar.length})
-                      </h3>
+                    <div className="bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 flex flex-col justify-between gap-4 h-full">
+                      <div className="space-y-4">
+                        <h3 className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5 uppercase tracking-wider">
+                          <History className="w-4 h-4 text-indigo-500" /> Saludos anteriores (
+                          {saludosMostrar.length})
+                        </h3>
 
-                      <div className="flex flex-col gap-2.5 max-h-[260px] overflow-y-auto pr-1">
-                        {saludosMostrar.map((item) => (
-                          <div
-                            key={item.id}
-                            className={`flex items-center justify-between gap-2 p-3 rounded-xl border transition ${
-                              bienvenidaPlantilla === item.mensajePlantilla
-                                ? 'border-indigo-500 bg-indigo-50/60 dark:bg-indigo-950/30 ring-1 ring-indigo-500/20'
-                                : 'border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 hover:border-indigo-300'
-                            }`}
-                          >
-                            <button
-                              type="button"
-                              onClick={() => setBienvenidaPlantilla(item.mensajePlantilla)}
-                              className="text-left min-w-0 flex-1 cursor-pointer"
-                              title="Seleccionar este saludo"
+                        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 max-h-[260px] overflow-y-auto pr-1">
+                          {saludosMostrar.map((item) => (
+                            <div
+                              key={item.id}
+                              className={`group relative flex flex-col justify-between p-3 rounded-xl border transition h-24 ${
+                                bienvenidaPlantilla === item.mensajePlantilla
+                                  ? 'border-indigo-500 bg-indigo-50/60 dark:bg-indigo-950/30 ring-1 ring-indigo-500/20'
+                                  : 'border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 hover:border-indigo-300'
+                              }`}
                             >
-                              <p className="text-xs font-bold text-slate-900 dark:text-white line-clamp-2">
-                                {item.mensajePlantilla}
-                              </p>
-                              <p className="text-[11px] text-slate-500 mt-1">
-                                {item.esDefault
-                                  ? 'Por defecto'
-                                  : new Date(item.fecha).toLocaleDateString('es-PE', {
-                                      day: '2-digit',
-                                      month: 'short',
-                                      year: 'numeric',
-                                    })}
-                              </p>
-                            </button>
-                            {!item.esDefault && (
                               <button
                                 type="button"
-                                onClick={() => handleEliminarHistorialBienvenida('saludo', item.id)}
-                                className="p-1.5 text-slate-400 hover:text-rose-600 transition cursor-pointer shrink-0"
-                                title="Eliminar del historial"
+                                onClick={() => setBienvenidaPlantilla(item.mensajePlantilla)}
+                                className="text-left min-w-0 flex-1 flex flex-col justify-between cursor-pointer"
+                                title={item.mensajePlantilla}
                               >
-                                <Trash2 className="size-3.5" />
+                                <p className="text-[11px] font-bold text-slate-900 dark:text-white line-clamp-3 leading-snug pr-4">
+                                  {item.mensajePlantilla}
+                                </p>
+                                <p className="text-[10px] text-slate-500">
+                                  {item.esDefault
+                                    ? 'Por defecto'
+                                    : new Date(item.fecha).toLocaleDateString('es-PE', {
+                                        day: '2-digit',
+                                        month: 'short',
+                                      })}
+                                </p>
                               </button>
-                            )}
-                          </div>
-                        ))}
+                              {!item.esDefault && (
+                                <button
+                                  type="button"
+                                  onClick={() => handleEliminarHistorialBienvenida('saludo', item.id)}
+                                  className="absolute top-1.5 right-1.5 p-1 rounded-md text-slate-400 opacity-0 group-hover:opacity-100 hover:text-rose-600 transition cursor-pointer"
+                                  title="Eliminar del historial"
+                                >
+                                  <Trash2 className="size-3" />
+                                </button>
+                              )}
+                            </div>
+                          ))}
+                        </div>
                       </div>
 
-                      {/* Fila para agregar nuevo saludo + botón guardar saludo */}
-                      <div className="pt-1 space-y-1.5">
-                        <div className="flex flex-wrap items-center gap-2">
+                      {/* Fila inferior alineada: Nuevo saludo + Guardar saludo */}
+                      <div className="pt-2 space-y-1.5 mt-auto">
+                        <div className="flex items-center gap-2">
                           <input
                             type="text"
                             value={nuevoSaludoInput}
                             onChange={(e) => setNuevoSaludoInput(e.target.value)}
                             placeholder="Escribe un nuevo saludo con {nombre}..."
-                            className={`flex-1 min-w-[180px] px-3 py-2 bg-slate-50 dark:bg-slate-950 border rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 ${
+                            className={`flex-1 min-w-0 px-3 py-2 bg-slate-50 dark:bg-slate-950 border rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 ${
                               faltaVariableNombre || existeMensajeDuplicado
                                 ? 'border-rose-500 focus:ring-rose-500'
                                 : 'border-slate-200 dark:border-slate-800 focus:ring-indigo-600'
