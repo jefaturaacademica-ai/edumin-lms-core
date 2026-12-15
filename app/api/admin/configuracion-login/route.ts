@@ -102,13 +102,27 @@ export async function DELETE(req: Request) {
     }
 
     const actual = await obtenerConfiguracionLogin();
+    const eliminado = (actual.historial || []).find((h) => h.id === id);
     const historial = (actual.historial || []).filter((h) => h.id !== id);
+
+    const eraActivo = Boolean(
+      eliminado && (actual.htmlPersonalizado || '').trim() === (eliminado.html || '').trim()
+    );
+    const siguiente = historial[0] || null;
+
     const nuevaConfig: LoginBannerConfig = {
       ...actual,
+      modo: eraActivo && !siguiente && actual.modo === 'html' ? 'contactos' : actual.modo,
+      tituloCampana: eraActivo ? (siguiente?.titulo || '') : actual.tituloCampana,
+      htmlPersonalizado: eraActivo ? (siguiente?.html || '') : actual.htmlPersonalizado,
       historial,
     };
 
-    await guardarConfiguracionLogin(nuevaConfig);
+    const guardado = await guardarConfiguracionLogin(nuevaConfig);
+    if (!guardado) {
+      return NextResponse.json({ success: false, error: 'No se pudo actualizar la configuración en Supabase Storage.' }, { status: 500 });
+    }
+    revalidatePath('/login');
     return NextResponse.json({ success: true, config: nuevaConfig });
   } catch (err: any) {
     return NextResponse.json({ success: false, error: err.message }, { status: 500 });

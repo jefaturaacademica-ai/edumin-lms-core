@@ -48,7 +48,7 @@ export function LoginPersonalizacionTab() {
   const cargarConfiguracion = async () => {
     setCargando(true);
     try {
-      const res = await fetch('/api/admin/configuracion-login');
+      const res = await fetch('/api/admin/configuracion-login', { cache: 'no-store' });
       if (res.ok) {
         const data = await res.json();
         if (data.config) {
@@ -74,11 +74,10 @@ export function LoginPersonalizacionTab() {
       const content = event.target?.result as string;
       if (content) {
         setHtmlPersonalizado(content);
-        if (!tituloCampana) {
-          const nombreLimpio = file.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' ');
-          setTituloCampana(nombreLimpio);
-        }
-        setMensaje({ tipo: 'exito', texto: `Archivo "${file.name}" cargado exitosamente en el editor.` });
+        const nombreLimpio = file.name.replace(/\.[^/.]+$/, '').replace(/[-_]/g, ' ').trim();
+        setTituloCampana(nombreLimpio);
+        setVistaEditor('preview');
+        setMensaje({ tipo: 'exito', texto: `Archivo "${file.name}" cargado en vista previa local (aún no subido a Supabase).` });
         setTimeout(() => setMensaje(null), 4000);
       }
     };
@@ -136,7 +135,12 @@ export function LoginPersonalizacionTab() {
       });
       if (res.ok) {
         const data = await res.json();
-        setHistorial(Array.isArray(data.config?.historial) ? data.config.historial : []);
+        if (data.config) {
+          setHistorial(Array.isArray(data.config.historial) ? data.config.historial : []);
+          setTituloCampana(data.config.tituloCampana || '');
+          setHtmlPersonalizado(data.config.htmlPersonalizado || '');
+          if (data.config.modo) setModo(data.config.modo);
+        }
       }
     } catch {
       // silencioso
@@ -327,35 +331,34 @@ export function LoginPersonalizacionTab() {
             </div>
           </div>
 
-          {/* Nombre descriptivo de la campaña */}
-          <div>
-            <label className="block text-xs font-bold text-slate-700 mb-1" htmlFor="titulo-campana">
-              Nombre de la campaña o cartel (opcional, para tu control):
-            </label>
-            <input
-              id="titulo-campana"
-              type="text"
-              value={tituloCampana}
-              onChange={(e) => setTituloCampana(e.target.value)}
-              placeholder="Ej: Campaña Navideña 2026, Inicio de Diplomados Enero, etc."
-              className={`w-full bg-slate-50 border focus:bg-white px-3.5 py-2 rounded-xl text-xs sm:text-sm text-slate-900 outline-none ${
-                existeNombreDuplicado
-                  ? 'border-rose-500 focus:border-rose-600'
-                  : 'border-slate-300 focus:border-indigo-600'
-              }`}
-            />
-            {existeNombreDuplicado && (
-              <p className="mt-1.5 text-xs font-semibold text-rose-600">
-                Ya existe una campaña guardada con ese nombre. Usa un nombre distinto para poder guardar.
-              </p>
-            )}
-          </div>
-
-          {/* Grid: Columna 1 (Vista previa real / Código HTML) + Columna 2 (Campañas guardadas) */}
+          {/* Grid: Columna 1 (Nombre + Vista previa real / Código HTML) + Columna 2 (Campañas guardadas) */}
           <div className="grid grid-cols-1 lg:grid-cols-[1.45fr_0.95fr] gap-5 items-start">
             
-            {/* Columna Izquierda: Toggle entre Vista previa real y Código HTML */}
-            <div className="space-y-2">
+            {/* Columna Izquierda: Nombre + Toggle entre Vista previa real y Código HTML */}
+            <div className="space-y-3">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1" htmlFor="titulo-campana">
+                  Nombre de la campaña o cartel (opcional, para tu control):
+                </label>
+                <input
+                  id="titulo-campana"
+                  type="text"
+                  value={tituloCampana}
+                  onChange={(e) => setTituloCampana(e.target.value)}
+                  placeholder="Ej: Campaña Navideña 2026, Inicio de Diplomados Enero, etc."
+                  className={`w-full bg-slate-50 border focus:bg-white px-3.5 py-2 rounded-xl text-xs sm:text-sm text-slate-900 outline-none ${
+                    existeNombreDuplicado
+                      ? 'border-rose-500 focus:border-rose-600'
+                      : 'border-slate-300 focus:border-indigo-600'
+                  }`}
+                />
+                {existeNombreDuplicado && (
+                  <p className="mt-1.5 text-xs font-semibold text-rose-600">
+                    Ya existe una campaña guardada con ese nombre. Usa un nombre distinto para poder guardar.
+                  </p>
+                )}
+              </div>
+
               <div className="flex flex-wrap items-center justify-between gap-2 px-1">
                 <div className="inline-flex items-center rounded-xl bg-slate-100 p-1 border border-slate-200">
                   <button
