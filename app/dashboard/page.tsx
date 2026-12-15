@@ -235,7 +235,7 @@ export default async function DashboardPage() {
     const filterConditions: string[] = [`profile_id.eq.${safeProfile.id}`];
     if (safeProfile.numero_documento && safeProfile.numero_documento !== 'Sin DNI') {
       filterConditions.push(`numero_documento.eq.${safeProfile.numero_documento}`);
-      filterConditions.push(`metodo.ilike.%${safeProfile.numero_documento}%`);
+      filterConditions.push(`detalle_financiero.ilike.%${safeProfile.numero_documento}%`);
     }
     const { data: pData } = await admin
       .from('pagos')
@@ -286,7 +286,10 @@ export default async function DashboardPage() {
 
   // Motor Financiero Dinámico: mostrar el pagaré más reciente con saldo pendiente > 0, o el más reciente si todos están cancelados
   const creditosRows = pagosReales.filter(
-    (p) => !p.is_cargo_extra && !(typeof p.metodo === 'string' && p.metodo.startsWith('CARGO_EXTRA|'))
+    (p) => {
+      const rawDetalle = p.detalle_financiero ?? p.metodo;
+      return !p.is_cargo_extra && !(typeof rawDetalle === 'string' && rawDetalle.startsWith('CARGO_EXTRA|'));
+    }
   );
 
   const esContado =
@@ -308,9 +311,10 @@ export default async function DashboardPage() {
     let fechasVencimientoFila: string[] | null = null;
     let planCuotasArray: string[] | null = null;
 
-    if (typeof p.metodo === 'string' && (p.metodo.startsWith('PAGARE_') || p.metodo.startsWith('CREDITO_'))) {
+    const rawDetalle = p.detalle_financiero ?? p.metodo;
+    if (typeof rawDetalle === 'string' && (rawDetalle.startsWith('PAGARE_') || rawDetalle.startsWith('CREDITO_'))) {
       try {
-        const jsonStr = p.metodo.substring(p.metodo.indexOf('|') + 1).trim();
+        const jsonStr = rawDetalle.substring(rawDetalle.indexOf('|') + 1).trim();
         const parsed = JSON.parse(jsonStr);
         const parsedNum = Number(parsed.num_credito);
         if (Number.isFinite(parsedNum) && parsedNum > 0) numCredito = parsedNum;

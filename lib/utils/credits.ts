@@ -365,7 +365,10 @@ export function derivePaymentStateForCredits(params: {
   const defaultCuotasTotales = paquete === 'ILIMITADO' ? 5 : 3;
 
   const creditosRows = (pagos || []).filter(
-    (p: any) => p && !p.is_cargo_extra && !(typeof p.metodo === 'string' && p.metodo.startsWith('CARGO_EXTRA|'))
+    (p: any) => {
+      const rawDetalle = p?.detalle_financiero ?? p?.metodo;
+      return p && !p.is_cargo_extra && !(typeof rawDetalle === 'string' && rawDetalle.startsWith('CARGO_EXTRA|'));
+    }
   );
 
   const profileEsContado =
@@ -384,10 +387,11 @@ export function derivePaymentStateForCredits(params: {
       let rowPagado = row.total_pagado !== undefined ? Number(row.total_pagado) : 0;
       let explicitDeuda: number | undefined = row.total_deuda !== undefined ? Number(row.total_deuda) : undefined;
 
-      if (typeof row.metodo === 'string' && (row.metodo.startsWith('PAGARE_') || row.metodo.startsWith('CREDITO_'))) {
+      const rawDetalle = row.detalle_financiero ?? row.metodo;
+      if (typeof rawDetalle === 'string' && (rawDetalle.startsWith('PAGARE_') || rawDetalle.startsWith('CREDITO_'))) {
         tieneCronograma = true;
         try {
-          const jsonStr = row.metodo.substring(row.metodo.indexOf('|') + 1).trim();
+          const jsonStr = rawDetalle.substring(rawDetalle.indexOf('|') + 1).trim();
           const parsed = JSON.parse(jsonStr);
           if (Array.isArray(parsed.cuotas)) cuotasArr = parsed.cuotas;
           if (parsed.total_pagado !== undefined) rowPagado = Number(parsed.total_pagado) || 0;

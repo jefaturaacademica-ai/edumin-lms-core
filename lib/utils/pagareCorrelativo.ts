@@ -42,9 +42,10 @@ export function obtenerSiguientePagare(
     if (!pago) return;
     evaluar(pago.nro_pagare);
 
-    if (typeof pago.metodo === 'string' && (pago.metodo.startsWith('PAGARE_') || pago.metodo.startsWith('CREDITO_'))) {
+    const rawDetalle = pago.detalle_financiero ?? pago.metodo;
+    if (typeof rawDetalle === 'string' && (rawDetalle.startsWith('PAGARE_') || rawDetalle.startsWith('CREDITO_'))) {
       try {
-        const jsonStr = pago.metodo.substring(pago.metodo.indexOf('|') + 1).trim();
+        const jsonStr = rawDetalle.substring(rawDetalle.indexOf('|') + 1).trim();
         const parsed = JSON.parse(jsonStr);
         evaluar(parsed?.nro_pagare);
       } catch {

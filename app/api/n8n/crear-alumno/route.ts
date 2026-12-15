@@ -53,15 +53,9 @@ export async function POST(request: Request) {
         nombres: nombres.trim(),
         apellidos: apellidos.trim(),
         telefono: telefono ? telefono.trim() : '',
-        paquete_adquirido: paqueteUpper,
         diplomado_1: programa || 'Diplomado en Seguridad y Salud Ocupacional en Minería',
         cuotas_pagadas: 1, // Entra con la 1ra cuota pagada
         created_at: new Date().toISOString(),
-        cupos_creditos: {
-          diplomados: { asignados: cuposDipBase, adicionales: 0, canjeados: 0 },
-          cursos: { asignados: cuposCurBase, adicionales: 0, canjeados: 0 },
-          compras_directas: []
-        },
         debe_cambiar_password: true
       });
 
@@ -87,7 +81,10 @@ export async function POST(request: Request) {
         profile_id: studentId,
         numero_documento: numero_documento.trim(),
         monto: montoTotal,
-        metodo: initialMetodo,
+        detalle_financiero: initialMetodo,
+        paquete_id: paqueteUpper,
+        creditos: { diplomados: cuposDipBase, cursos: cuposCurBase, diplomados_renovables: paqueteUpper === 'ILIMITADO' },
+        fecha_vencimiento: (() => { const d = new Date(); d.setMonth(d.getMonth() + (paqueteUpper === 'ILIMITADO' ? 24 : 12)); return d.toISOString().split('T')[0]; })(),
         estado: 'Pendiente'
       });
     } catch (pagErr) {

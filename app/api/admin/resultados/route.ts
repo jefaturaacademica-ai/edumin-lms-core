@@ -9,8 +9,8 @@ export async function GET() {
 
     // Consultas en paralelo para máxima velocidad
     const [profilesRes, pagosRes, notasRes] = await Promise.all([
-      admin.from('profiles').select('id, numero_documento, nombres, apellidos, created_at, paquete_adquirido, bloqueado, diplomados, roles'),
-      admin.from('pagos').select('id, profile_id, numero_documento, monto, metodo, estado, created_at'),
+      admin.from('profiles').select('id, numero_documento, nombres, apellidos, created_at, bloqueado, diplomados, roles'),
+      admin.from('pagos').select('id, profile_id, numero_documento, monto, detalle_financiero, paquete_id, estado, created_at'),
       admin.from('notas_modulos').select('id, nota, created_at').limit(1000)
     ]);
 

@@ -9,7 +9,7 @@ export async function GET() {
     // Obtener usuarios de profiles (roles duales directamente en profiles.roles)
     const { data: usuarios, error } = await admin
       .from('profiles')
-      .select('id, numero_documento, tipo_documento, nombres, apellidos, email, roles, paquete_adquirido')
+      .select('id, numero_documento, tipo_documento, nombres, apellidos, email, roles')
       .order('nombres', { ascending: true });
 
     if (error) {

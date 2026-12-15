@@ -43,14 +43,14 @@ export async function POST(req: Request) {
 
     if (idsABorrar.length > 0) {
       const { data: enUso, error: usoErr } = await admin
-        .from('profiles')
-        .select('paquete_adquirido')
-        .in('paquete_adquirido', idsABorrar);
+        .from('pagos')
+        .select('paquete_id')
+        .in('paquete_id', idsABorrar);
 
       if (!usoErr && Array.isArray(enUso) && enUso.length > 0) {
         const conteo: Record<string, number> = {};
         for (const r of enUso) {
-          const k = String(r.paquete_adquirido);
+          const k = String(r.paquete_id);
           conteo[k] = (conteo[k] || 0) + 1;
         }
         const detalle = Object.entries(conteo)

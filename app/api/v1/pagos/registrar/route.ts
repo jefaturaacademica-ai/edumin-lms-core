@@ -55,7 +55,7 @@ export async function POST(request: Request) {
       .or(`numero_documento.eq.${numDoc},profile_id.eq.${profile.id}`)
       .order('created_at', { ascending: false });
 
-    const pagoRow = (pagosList || []).find((p: any) => !String(p.metodo || '').startsWith('CARGO_EXTRA'));
+    const pagoRow = (pagosList || []).find((p: any) => !String((p.detalle_financiero ?? p.metodo) || '').startsWith('CARGO_EXTRA'));
 
     if (!pagoRow) {
       return NextResponse.json({
@@ -72,9 +72,10 @@ export async function POST(request: Request) {
       total_deuda: Number(pagoRow.monto) || 0
     };
 
-    if (typeof pagoRow.metodo === 'string' && pagoRow.metodo.includes('|{')) {
+    const rawDetalleRow = pagoRow.detalle_financiero ?? pagoRow.metodo;
+    if (typeof rawDetalleRow === 'string' && rawDetalleRow.includes('|{')) {
       try {
-        const jsonStr = pagoRow.metodo.substring(pagoRow.metodo.indexOf('|{') + 1);
+        const jsonStr = rawDetalleRow.substring(rawDetalleRow.indexOf('|{') + 1);
         parsedMetodo = JSON.parse(jsonStr);
       } catch {}
     }
@@ -110,7 +111,7 @@ export async function POST(request: Request) {
     await admin
       .from('pagos')
       .update({
-        metodo: nuevoMetodoStr,
+        detalle_financiero: nuevoMetodoStr,
         estado: nuevoEstado
       })
       .eq('id', pagoRow.id);

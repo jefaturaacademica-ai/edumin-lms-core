@@ -234,13 +234,7 @@ export async function POST(request: Request) {
           email: normalizedEmail,
           telefono: item.telefono ? String(item.telefono).trim() : '',
           roles: { administrativo: null, academico: 'ESTUDIANTE' },
-          paquete_adquirido: paqueteFinal,
           cuotas_pagadas: 1,
-          cupos_creditos: {
-            diplomados: { asignados: cuposDiplomadosFinal, adicionales: 0, canjeados: diplomadosJson.length },
-            cursos: { asignados: cuposCursosFinal, adicionales: 0, canjeados: 0 },
-            compras_directas: []
-          },
           diplomados: `DIPLOMADOS_LIST|${JSON.stringify(diplomadosJson)}`,
           cursos: `CURSOS_LIST|${JSON.stringify(cursosJson)}`,
           debe_cambiar_password: true,
@@ -300,7 +294,18 @@ export async function POST(request: Request) {
           profile_id: studentId,
           numero_documento: normalizedDni,
           monto: montoTotalNum,
-          metodo: initialMetodo,
+          detalle_financiero: initialMetodo,
+          paquete_id: paqueteFinal,
+          creditos: {
+            diplomados: cuposDiplomadosFinal,
+            cursos: cuposCursosFinal,
+            diplomados_renovables: paqueteInput === 'ILIMITADO',
+          },
+          fecha_vencimiento: (() => {
+            const d = new Date();
+            d.setMonth(d.getMonth() + (paqueteInput === 'ILIMITADO' ? 24 : 12));
+            return d.toISOString().split('T')[0];
+          })(),
           estado: initialDeuda === 0 ? 'Completado' : 'Pendiente'
         });
 

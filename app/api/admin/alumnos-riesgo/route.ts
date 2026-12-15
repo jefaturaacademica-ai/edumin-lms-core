@@ -38,12 +38,8 @@ export async function PATCH(request: Request) {
 
     if (action === 'bloqueo') {
       updateData.bloqueado = Boolean(bloqueado);
-      if (bloqueado) {
-        updateData.prorroga_hasta = null;
-      }
       auditAction = bloqueado ? 'BLOQUEAR_ALUMNO_SISTEMA' : 'DESBLOQUEAR_ALUMNO_SISTEMA';
     } else if (action === 'prorroga') {
-      updateData.prorroga_hasta = prorroga_hasta || null;
       updateData.bloqueado = false;
       auditAction = 'OTORGAR_PRORROGA_TEMPORAL';
     }

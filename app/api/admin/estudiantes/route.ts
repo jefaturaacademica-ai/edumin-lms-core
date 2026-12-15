@@ -45,8 +45,9 @@ function stripDipPrefixNorm(s?: string | null): string {
 }
 
 function parseCreditoRow(pag: any, auditLogs: any[]) {
-  if (typeof pag.metodo === 'string' && pag.metodo.startsWith('CARGO_EXTRA|')) {
-    const rawContent = pag.metodo.replace('CARGO_EXTRA|', '');
+  const rawDetalle = pag.detalle_financiero ?? pag.metodo;
+  if (typeof rawDetalle === 'string' && rawDetalle.startsWith('CARGO_EXTRA|')) {
+    const rawContent = rawDetalle.replace('CARGO_EXTRA|', '');
     let concepto = rawContent;
     let metodo: string | null = null;
     let nro_recibo: string | undefined;
@@ -92,17 +93,17 @@ function parseCreditoRow(pag: any, auditLogs: any[]) {
   let parsedFromMetodo = false;
   let plan_cuotas: string[] | null = null;
   let nro_pagare: string | undefined = pag.nro_pagare || undefined;
-  let paquete: string | null = null;
-  let paquete_nombre: string | null = null;
+  let paquete: string | null = pag.paquete_id || null;
+  let paquete_nombre: string | null = pag.paquete_snapshot?.nombre || null;
   let nro_recibo: string | undefined = pag.nro_recibo || undefined;
   let nro_operacion: string | undefined = pag.nro_operacion || undefined;
   let comprobante: string | undefined = pag.comprobante || undefined;
   let cuotas_recibos: Record<number, { nro_recibo?: string; nro_operacion?: string; fecha?: string; metodo?: string }> = {};
   let fechas_vencimiento: string[] | null = null;
 
-  if (typeof pag.metodo === 'string' && (pag.metodo.startsWith('PAGARE_') || pag.metodo.startsWith('CREDITO_'))) {
+  if (typeof rawDetalle === 'string' && (rawDetalle.startsWith('PAGARE_') || rawDetalle.startsWith('CREDITO_'))) {
     try {
-      const jsonStr = pag.metodo.substring(pag.metodo.indexOf('|') + 1).trim();
+      const jsonStr = rawDetalle.substring(rawDetalle.indexOf('|') + 1).trim();
       const parsed = JSON.parse(jsonStr);
       num_credito = parsed.num_credito || num_credito;
       if (parsed.nro_pagare) nro_pagare = parsed.nro_pagare;
@@ -212,7 +213,7 @@ function parseCreditoRow(pag: any, auditLogs: any[]) {
     nro_operacion,
     comprobante,
     monto: montoTotal,
-    metodo: pag.metodo && !pag.metodo.startsWith('PAGARE_') && !pag.metodo.startsWith('CREDITO_') ? normalizarMetodoPago(pag.metodo) : null,
+    metodo: typeof rawDetalle === 'string' && !rawDetalle.startsWith('PAGARE_') && !rawDetalle.startsWith('CREDITO_') ? normalizarMetodoPago(rawDetalle) : null,
     estado: total_deuda === 0 ? 'Completado' : (pag.estado || 'Pendiente'),
     created_at: pag.created_at,
     cuotas,
@@ -728,50 +729,57 @@ export async function PATCH(request: Request) {
       }
       if (fecha_nacimiento !== undefined) updateData.fecha_nacimiento = fecha_nacimiento ? String(fecha_nacimiento).trim() : null;
       if (residencia !== undefined) updateData.residencia = residencia ? String(residencia).trim() : null;
-      if (paquete_adquirido !== undefined) {
-        const nuevoPkg = String(paquete_adquirido).trim().toUpperCase();
-        updateData.paquete_adquirido = nuevoPkg;
-        const pkgAnterior = String(currentProfile.paquete_adquirido || '').trim().toUpperCase();
-        if (nuevoPkg && nuevoPkg !== pkgAnterior) {
-          const { obtenerConfiguracionPaquetes } = await import('@/lib/services/paquetesService');
-          const paquetesMap = await obtenerConfiguracionPaquetes().catch(() => ({} as Record<string, any>));
-          const nuevaCfg = paquetesMap[nuevoPkg];
-          if (nuevaCfg) {
-            const curCupos = (currentProfile.cupos_creditos && typeof currentProfile.cupos_creditos === 'object')
-              ? currentProfile.cupos_creditos
-              : {};
-            updateData.cupos_creditos = {
-              diplomados: {
-                asignados: Number(nuevaCfg.creditosDiplomados ?? 0),
-                adicionales: Number(curCupos.diplomados?.adicionales ?? 0),
-                canjeados: Number(curCupos.diplomados?.canjeados ?? 0),
-              },
-              cursos: {
-                asignados: Number(nuevaCfg.creditosCursos ?? 0),
-                adicionales: Number(curCupos.cursos?.adicionales ?? 0),
-                canjeados: Number(curCupos.cursos?.canjeados ?? 0),
-              },
-              compras_directas: Array.isArray(curCupos.compras_directas) ? curCupos.compras_directas : [],
-              paquete_snapshot: {
-                id: nuevoPkg,
-                nombre: nuevaCfg.nombre || nuevoPkg,
-                creditosDiplomados: Number(nuevaCfg.creditosDiplomados ?? 0),
-                creditosCursos: Number(nuevaCfg.creditosCursos ?? 0),
-                duracionMeses: Number(nuevaCfg.duracionMeses ?? 12),
-                diplomadosRenovables: Boolean(nuevaCfg.diplomadosRenovables),
-                incluyeModulares: nuevaCfg.incluyeModulares !== false,
-                certCip: Boolean(nuevaCfg.certCip),
-                certInternacional: Boolean(nuevaCfg.certInternacional),
-                bolsaTrabajoRegular: nuevaCfg.bolsaTrabajoRegular !== false,
-                bolsaTrabajoExclusiva: Boolean(nuevaCfg.bolsaTrabajoExclusiva),
-                dreambuilder: nuevaCfg.dreambuilder !== false,
-              },
-            };
+      if (paquete_adquirido !== undefined || prorroga_hasta !== undefined) {
+        const { data: ultimoContrato } = await admin
+          .from('pagos')
+          .select('id, paquete_id, creditos, paquete_snapshot, fecha_vencimiento')
+          .eq('profile_id', currentProfile.id)
+          .not('detalle_financiero', 'ilike', 'CARGO_EXTRA|%')
+          .order('created_at', { ascending: false })
+          .limit(1)
+          .maybeSingle();
+
+        if (ultimoContrato?.id) {
+          const pagoUpd: Record<string, any> = {};
+          if (paquete_adquirido !== undefined) {
+            const nuevoPkg = String(paquete_adquirido).trim().toUpperCase();
+            if (nuevoPkg && nuevoPkg !== String(ultimoContrato.paquete_id || '').toUpperCase()) {
+              const { obtenerConfiguracionPaquetes } = await import('@/lib/services/paquetesService');
+              const paquetesMap = await obtenerConfiguracionPaquetes().catch(() => ({} as Record<string, any>));
+              const nuevaCfg = paquetesMap[nuevoPkg];
+              pagoUpd.paquete_id = nuevoPkg;
+              if (nuevaCfg) {
+                pagoUpd.creditos = {
+                  diplomados: Number(nuevaCfg.creditosDiplomados ?? 0),
+                  cursos: Number(nuevaCfg.creditosCursos ?? 0),
+                  diplomados_renovables: Boolean(nuevaCfg.diplomadosRenovables),
+                };
+                pagoUpd.paquete_snapshot = {
+                  id: nuevoPkg,
+                  nombre: nuevaCfg.nombre || nuevoPkg,
+                  creditosDiplomados: Number(nuevaCfg.creditosDiplomados ?? 0),
+                  creditosCursos: Number(nuevaCfg.creditosCursos ?? 0),
+                  duracionMeses: Number(nuevaCfg.duracionMeses ?? 12),
+                  diplomadosRenovables: Boolean(nuevaCfg.diplomadosRenovables),
+                  incluyeModulares: nuevaCfg.incluyeModulares !== false,
+                  certCip: Boolean(nuevaCfg.certCip),
+                  certInternacional: Boolean(nuevaCfg.certInternacional),
+                  bolsaTrabajoRegular: nuevaCfg.bolsaTrabajoRegular !== false,
+                  bolsaTrabajoExclusiva: Boolean(nuevaCfg.bolsaTrabajoExclusiva),
+                  dreambuilder: nuevaCfg.dreambuilder !== false,
+                };
+              }
+            }
+          }
+          if (prorroga_hasta !== undefined && prorroga_hasta) {
+            pagoUpd.fecha_vencimiento = String(prorroga_hasta).split('T')[0];
+          }
+          if (Object.keys(pagoUpd).length > 0) {
+            await admin.from('pagos').update(pagoUpd).eq('id', ultimoContrato.id);
           }
         }
       }
       if (bloqueado !== undefined) updateData.bloqueado = Boolean(bloqueado);
-      if (prorroga_hasta !== undefined) updateData.prorroga_hasta = prorroga_hasta || null;
       if (role !== undefined && ['ESTUDIANTE', 'ADMIN', 'DOCENTE', 'SUPERADMIN'].includes(String(role).trim().toUpperCase())) {
         const upperRole = String(role).trim().toUpperCase();
         const curRoles = (currentProfile.roles && typeof currentProfile.roles === 'object') ? currentProfile.roles : {};
@@ -830,10 +838,29 @@ export async function PATCH(request: Request) {
         cursosAdicionales: extraCur,
       });
 
+      const { data: ultimoContratoCred } = await admin
+        .from('pagos')
+        .select('id, creditos')
+        .eq('profile_id', currentProfile.id)
+        .not('detalle_financiero', 'ilike', 'CARGO_EXTRA|%')
+        .order('created_at', { ascending: false })
+        .limit(1)
+        .maybeSingle();
+
+      if (ultimoContratoCred?.id) {
+        const curCred = (ultimoContratoCred.creditos && typeof ultimoContratoCred.creditos === 'object') ? ultimoContratoCred.creditos : {};
+        await admin.from('pagos').update({
+          creditos: {
+            ...curCred,
+            diplomados: Number(curCred.diplomados ?? 0) + Number(extraDip || 0),
+            cursos: Number(curCred.cursos ?? 0) + Number(extraCur || 0),
+          }
+        }).eq('id', ultimoContratoCred.id);
+      }
+
       const { data: updated, error: updateErr } = await admin
         .from('profiles')
         .update({
-          cupos_creditos: nuevosCuposCreditos,
           diplomados: `DIPLOMADOS_LIST|${JSON.stringify(diplomadosListJson)}`
         })
         .eq('id', currentProfile.id)
@@ -962,8 +989,7 @@ export async function PATCH(request: Request) {
         .from('profiles')
         .update({
           diplomados: diplomadosSerialized,
-          cursos: cursosSerialized,
-          cupos_creditos: nuevosCuposCreditos
+          cursos: cursosSerialized
         })
         .eq('id', currentProfile.id)
         .select()
@@ -1093,8 +1119,7 @@ export async function PATCH(request: Request) {
       const { data: updated, error: updateErr } = await admin
         .from('profiles')
         .update({
-          cursos: cursosSerialized,
-          cupos_creditos: nuevosCuposCreditos
+          cursos: cursosSerialized
         })
         .eq('id', currentProfile.id)
         .select()
@@ -1570,6 +1595,21 @@ export async function POST(request: Request) {
     const cursosCanjeadosInicial = esSoloCursos ? cursosJson.length : 0;
 
     // 4. Insertar en profiles usando `roles` y `cupos_creditos` JSONB
+    const paqueteSnapshotInicial = {
+      id: paqueteFinal,
+      nombre: pkgConfig?.nombre || paqueteFinal,
+      creditosDiplomados: cuposDiplomadosFinal,
+      creditosCursos: cuposCursosFinal,
+      duracionMeses: Number(pkgConfig?.duracionMeses ?? 12),
+      diplomadosRenovables: Boolean(pkgConfig?.diplomadosRenovables),
+      incluyeModulares: pkgConfig?.incluyeModulares !== false,
+      certCip: Boolean(pkgConfig?.certCip),
+      certInternacional: Boolean(pkgConfig?.certInternacional),
+      bolsaTrabajoRegular: pkgConfig?.bolsaTrabajoRegular !== false,
+      bolsaTrabajoExclusiva: Boolean(pkgConfig?.bolsaTrabajoExclusiva),
+      dreambuilder: pkgConfig?.dreambuilder !== false,
+    };
+
     const insertPayload: Record<string, any> = {
       id: studentId,
       numero_documento: normalizedDni,
@@ -1579,27 +1619,7 @@ export async function POST(request: Request) {
       email: normalizedEmail,
       telefono: telefono ? telefono.trim() : '',
       roles: { administrativo: null, academico: 'ESTUDIANTE' },
-      paquete_adquirido: paqueteFinal,
       cuotas_pagadas: 1,
-      cupos_creditos: {
-        diplomados: { asignados: cuposDiplomadosFinal, adicionales: 0, canjeados: diplomadosJson.length },
-        cursos: { asignados: cuposCursosFinal, adicionales: 0, canjeados: cursosCanjeadosInicial },
-        compras_directas: [],
-        paquete_snapshot: {
-          id: paqueteFinal,
-          nombre: pkgConfig?.nombre || paqueteFinal,
-          creditosDiplomados: cuposDiplomadosFinal,
-          creditosCursos: cuposCursosFinal,
-          duracionMeses: Number(pkgConfig?.duracionMeses ?? 12),
-          diplomadosRenovables: Boolean(pkgConfig?.diplomadosRenovables),
-          incluyeModulares: pkgConfig?.incluyeModulares !== false,
-          certCip: Boolean(pkgConfig?.certCip),
-          certInternacional: Boolean(pkgConfig?.certInternacional),
-          bolsaTrabajoRegular: pkgConfig?.bolsaTrabajoRegular !== false,
-          bolsaTrabajoExclusiva: Boolean(pkgConfig?.bolsaTrabajoExclusiva),
-          dreambuilder: pkgConfig?.dreambuilder !== false,
-        }
-      },
       diplomados: diplomadosSerialized,
       cursos: cursosSerialized,
       debe_cambiar_password: true,
@@ -1677,13 +1697,13 @@ export async function POST(request: Request) {
       profile_id: studentId,
       numero_documento: normalizedDni,
       monto: montoTotalNum,
-      metodo: initialMetodo,
+      detalle_financiero: initialMetodo,
       nro_pagare: initialPagare,
       estado: initialDeuda === 0 ? 'Completado' : 'Pendiente'
     };
 
     try {
-      const { error: pagInsertErr } = await admin.from('pagos').insert({
+      await admin.from('pagos').insert({
         ...pagoBasePayload,
         paquete_id: paqueteFinal,
         creditos: {
@@ -1692,13 +1712,8 @@ export async function POST(request: Request) {
           diplomados_renovables: Boolean(pkgConfig?.diplomadosRenovables),
         },
         fecha_vencimiento: fechaVencimientoInicial,
-        paquete_snapshot: insertPayload.cupos_creditos.paquete_snapshot,
-        detalle_financiero: initialMetodo,
+        paquete_snapshot: paqueteSnapshotInicial,
       });
-      if (pagInsertErr) {
-        // Respaldo si aún no se ejecutó la migración SQL de las nuevas columnas
-        await admin.from('pagos').insert(pagoBasePayload);
-      }
     } catch (pagErr) {
       console.error('Advertencia insertando pago:', pagErr);
     }

@@ -51,7 +51,7 @@ async function verificarHabilitacionCertificado(admin: ReturnType<typeof createA
     const [{ data: profile }, { data: pagos }] = await Promise.all([
       admin
         .from('profiles')
-        .select('id, numero_documento, bloqueado, cuotas_pagadas, paquete_adquirido')
+        .select('id, numero_documento, bloqueado, cuotas_pagadas')
         .eq('numero_documento', docCert)
         .maybeSingle(),
       admin

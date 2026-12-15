@@ -69,10 +69,11 @@ export function obtenerSiguienteCorrelativo(pagosRegistrados: any[] = [], auditL
       });
     }
 
-    // 4. Campo metodo JSON serializado
-    if (typeof pago.metodo === 'string' && (pago.metodo.startsWith('PAGARE_') || pago.metodo.startsWith('CREDITO_'))) {
+    // 4. Campo detalle_financiero / metodo JSON serializado
+    const rawDetalle = pago.detalle_financiero ?? pago.metodo;
+    if (typeof rawDetalle === 'string' && (rawDetalle.startsWith('PAGARE_') || rawDetalle.startsWith('CREDITO_'))) {
       try {
-        const jsonStr = pago.metodo.substring(pago.metodo.indexOf('|') + 1).trim();
+        const jsonStr = rawDetalle.substring(rawDetalle.indexOf('|') + 1).trim();
         const parsed = JSON.parse(jsonStr);
         if (parsed.cuotas_recibos && typeof parsed.cuotas_recibos === 'object') {
           Object.values(parsed.cuotas_recibos).forEach((cr: any) => {

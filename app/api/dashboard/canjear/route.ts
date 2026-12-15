@@ -62,7 +62,7 @@ export async function POST(request: Request) {
       const { data: pData } = await admin
         .from('pagos')
         .select('*')
-        .or(`profile_id.eq.${profile.id},numero_documento.eq.${profile.numero_documento},metodo.ilike.%${profile.numero_documento}%`)
+        .or(`profile_id.eq.${profile.id},numero_documento.eq.${profile.numero_documento},detalle_financiero.ilike.%${profile.numero_documento}%`)
         .order('created_at', { ascending: true });
       rawPagos = pData || [];
     } else {
@@ -145,15 +145,10 @@ export async function POST(request: Request) {
         }
       });
 
-      const nuevosCuposCreditos = buildUpdatedCuposCreditos(profile, {
-        cursosCanjeados: filtrarCursosReales(cursosNuevos).length
-      });
-
       const { error: updateError } = await admin
         .from('profiles')
         .update({
-          cursos: `CURSOS_LIST|${JSON.stringify(cursosNuevos)}`,
-          cupos_creditos: nuevosCuposCreditos
+          cursos: `CURSOS_LIST|${JSON.stringify(cursosNuevos)}`
         })
         .eq('id', profile.id);
 
@@ -277,17 +272,13 @@ export async function POST(request: Request) {
       }
     });
 
-    // 4. Actualizar cupos_creditos, diplomados y cursos (talleres de regalo) en profiles
-    const nuevosCuposCreditos = buildUpdatedCuposCreditos(profile, {
-      diplomadosCanjeados: diplomadosNuevos.length
-    });
+    // 4. Actualizar diplomados y cursos (talleres de regalo) en profiles
     const diplomadosSerialized = `DIPLOMADOS_LIST|${JSON.stringify(diplomadosNuevos)}`;
 
     const { error: updateError } = await admin
       .from('profiles')
       .update({
         diplomados: diplomadosSerialized,
-        cupos_creditos: nuevosCuposCreditos,
         cursos: `CURSOS_LIST|${JSON.stringify(cursosNuevos)}`
       })
       .eq('id', profile.id);
@@ -308,7 +299,7 @@ export async function POST(request: Request) {
           estudiante: `${profile.nombres} ${profile.apellidos}`,
           seleccionados,
           cupos_consumidos: seleccionados.length,
-          total_cupos_usados: nuevosCuposCreditos.diplomados.canjeados
+          total_cupos_usados: diplomadosNuevos.length
         }
       });
     } catch (e) {

@@ -146,7 +146,7 @@ export async function POST(request: Request) {
         profile_id: existente.id,
         numero_documento: numDoc,
         monto: totalContrato,
-        metodo: `PAGARE_${numCredito}|${JSON.stringify({
+        detalle_financiero: `PAGARE_${numCredito}|${JSON.stringify({
           num_credito: numCredito,
           cuotas: cuotasArray,
           total_pagado: pagoInicial,
@@ -219,7 +219,6 @@ export async function POST(request: Request) {
         apellidos: cleanApellidos,
         email: cleanEmail,
         telefono: telefono ? String(telefono).trim() : '',
-        paquete_adquirido: cleanPaquete,
         diplomados: diplomadosStr,
         ...(cursosSerialized ? { cursos: cursosSerialized } : {}),
         cuotas_pagadas: cuota_inicial_pagada ? 1 : 0,
@@ -241,7 +240,8 @@ export async function POST(request: Request) {
       profile_id: userId,
       numero_documento: numDoc,
       monto: totalContrato,
-      metodo: metodoJson,
+      detalle_financiero: metodoJson,
+      paquete_id: cleanPaquete,
       estado: saldoPendiente === 0 ? 'Completado' : 'Pendiente',
       created_at: new Date().toISOString()
     });

@@ -76,8 +76,9 @@ function parseCreditoRow(pag: any) {
   const nro_operacion = pag.nro_operacion || undefined;
   const comprobante = pag.comprobante || undefined;
 
-  if (typeof pag.metodo === 'string' && pag.metodo.startsWith('CARGO_EXTRA|')) {
-    const rawContent = pag.metodo.replace('CARGO_EXTRA|', '');
+  const rawDetalle = pag.detalle_financiero ?? pag.metodo;
+  if (typeof rawDetalle === 'string' && rawDetalle.startsWith('CARGO_EXTRA|')) {
+    const rawContent = rawDetalle.replace('CARGO_EXTRA|', '');
     let concepto = rawContent;
     let extraRecibo = nro_recibo;
     let extraOperacion = nro_operacion;
@@ -129,13 +130,13 @@ function parseCreditoRow(pag: any) {
   let rowNroOperacion = nro_operacion;
   let rowComprobante = comprobante;
   let nro_pagare = pag.nro_pagare || undefined;
-  let paquete: string | undefined = pag.paquete || pag.paquete_adquirido || undefined;
+  let paquete: string | undefined = pag.paquete_id || pag.paquete || pag.paquete_adquirido || undefined;
   let programa: string | undefined = undefined;
   let ultimoMetodo = 'Sin registro';
 
-  if (typeof pag.metodo === 'string' && (pag.metodo.startsWith('PAGARE_') || pag.metodo.startsWith('CREDITO_'))) {
+  if (typeof rawDetalle === 'string' && (rawDetalle.startsWith('PAGARE_') || rawDetalle.startsWith('CREDITO_'))) {
     try {
-      const jsonStr = pag.metodo.substring(pag.metodo.indexOf('|') + 1).trim();
+      const jsonStr = rawDetalle.substring(rawDetalle.indexOf('|') + 1).trim();
       const parsed = JSON.parse(jsonStr);
       num_credito = parsed.num_credito || num_credito;
       if (parsed.nro_pagare) nro_pagare = parsed.nro_pagare;
@@ -174,8 +175,8 @@ function parseCreditoRow(pag: any) {
     fechas_vencimiento = calcularFechasVencimientoPorDefecto(pag.created_at, Math.max(1, cuotasActivasTotal));
   }
 
-  const metodoResolved = pag.metodo && !pag.metodo.startsWith('PAGARE_') && !pag.metodo.startsWith('CREDITO_')
-    ? (normalizarMetodoPago(pag.metodo) || null)
+  const metodoResolved = typeof rawDetalle === 'string' && !rawDetalle.startsWith('PAGARE_') && !rawDetalle.startsWith('CREDITO_')
+    ? (normalizarMetodoPago(rawDetalle) || null)
     : (ultimoMetodo === 'Sin registro' ? null : ultimoMetodo);
 
   if (Array.isArray(cuotas)) {
@@ -492,7 +493,7 @@ export async function GET(req: Request) {
       const { data: pData } = await admin
         .from('pagos')
         .select('*')
-        .or(`profile_id.eq.${profile.id},numero_documento.eq.${docNum},metodo.ilike.%${docNum}%`)
+        .or(`profile_id.eq.${profile.id},numero_documento.eq.${docNum},detalle_financiero.ilike.%${docNum}%`)
         .order('created_at', { ascending: true });
       rawPagos = pData || [];
     } else {
@@ -607,7 +608,10 @@ export async function GET(req: Request) {
 
     // Si el estudiante tiene 2 o más contratos/paquetes en `pagos`, acumular sus créditos base de cursos y diplomados
     const contratosPagos = (rawPagos || []).filter(
-      (pag: any) => pag && !pag.is_cargo_extra && !(typeof pag.metodo === 'string' && pag.metodo.startsWith('CARGO_EXTRA|'))
+      (pag: any) => {
+        const rawDet = pag?.detalle_financiero ?? pag?.metodo;
+        return pag && !pag.is_cargo_extra && !(typeof rawDet === 'string' && rawDet.startsWith('CARGO_EXTRA|'));
+      }
     );
     let cursosBaseAcumulado = Number(effectivePkgCfg?.creditosCursos ?? 0);
     let diplomadosBaseAcumulado = Number(effectivePkgCfg?.creditosDiplomados ?? 0);
@@ -616,10 +620,16 @@ export async function GET(req: Request) {
       let sumCursos = 0;
       let sumDiplomados = 0;
       for (const pag of contratosPagos) {
-        let pkgNombreRow: string | null = pag.paquete || pag.paquete_adquirido || null;
-        if (typeof pag.metodo === 'string' && (pag.metodo.startsWith('PAGARE_') || pag.metodo.startsWith('CREDITO_'))) {
+        const rawDet = pag.detalle_financiero ?? pag.metodo;
+        const tieneCreditosEnRow = Boolean(pag.creditos && typeof pag.creditos === 'object' && (pag.creditos.diplomados !== undefined || pag.creditos.cursos !== undefined));
+        if (tieneCreditosEnRow) {
+          sumDiplomados += Number(pag.creditos.diplomados || 0);
+          sumCursos += Number(pag.creditos.cursos || 0);
+        }
+        let pkgNombreRow: string | null = pag.paquete_id || pag.paquete || pag.paquete_adquirido || null;
+        if (typeof rawDet === 'string' && (rawDet.startsWith('PAGARE_') || rawDet.startsWith('CREDITO_'))) {
           try {
-            const parsed = JSON.parse(pag.metodo.substring(pag.metodo.indexOf('|') + 1).trim());
+            const parsed = JSON.parse(rawDet.substring(rawDet.indexOf('|') + 1).trim());
             pkgNombreRow = parsed.paquete || parsed.paquete_adquirido || pkgNombreRow;
           } catch {}
         }
@@ -628,8 +638,10 @@ export async function GET(req: Request) {
           (p: any) => String(p.id || '').toUpperCase() === rowKey || String(p.nombre || '').toUpperCase() === rowKey
         ) || effectivePkgCfg;
         if (rowCfg) latestPkgCfg = rowCfg;
-        sumCursos += Number(rowCfg?.creditosCursos ?? 0);
-        sumDiplomados += Number(rowCfg?.creditosDiplomados ?? 0);
+        if (!tieneCreditosEnRow) {
+          sumCursos += Number(rowCfg?.creditosCursos ?? 0);
+          sumDiplomados += Number(rowCfg?.creditosDiplomados ?? 0);
+        }
       }
       if (contratosPagos.length > 1) {
         if (sumCursos > 0) cursosBaseAcumulado = Math.max(cursosBaseAcumulado, sumCursos);
