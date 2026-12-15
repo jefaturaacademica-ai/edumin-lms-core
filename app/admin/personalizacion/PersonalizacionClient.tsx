@@ -41,6 +41,7 @@ export default function PersonalizacionClient({
     initialBienvenida?.imagenFondo || DEFAULT_FONDO_BIENVENIDA
   );
   const [nuevoSaludoInput, setNuevoSaludoInput] = useState('');
+  const [usandoSaludoTemporal, setUsandoSaludoTemporal] = useState(false);
   const [nuevaImagenUrlInput, setNuevaImagenUrlInput] = useState('');
   const [archivoPortadaPendiente, setArchivoPortadaPendiente] = useState<File | null>(null);
   const [previewLocalUrl, setPreviewLocalUrl] = useState<string | null>(null);
@@ -504,7 +505,10 @@ export default function PersonalizacionClient({
                             >
                               <button
                                 type="button"
-                                onClick={() => setBienvenidaPlantilla(item.mensajePlantilla)}
+                                onClick={() => {
+                                  setUsandoSaludoTemporal(false);
+                                  setBienvenidaPlantilla(item.mensajePlantilla);
+                                }}
                                 className="text-left min-w-0 flex-1 flex flex-col justify-between cursor-pointer"
                                 title={item.mensajePlantilla}
                               >
@@ -536,12 +540,15 @@ export default function PersonalizacionClient({
                           {nuevoSaludoInput.trim().length > 0 && (
                             <div
                               className={`relative flex flex-col justify-between p-3 rounded-xl border-2 border-amber-500 bg-amber-50/40 dark:bg-amber-950/20 transition h-24 ${
-                                bienvenidaPlantilla === nuevoSaludoInput.trim() ? 'ring-2 ring-amber-500/40' : ''
+                                usandoSaludoTemporal ? 'ring-2 ring-amber-500/40' : ''
                               }`}
                             >
                               <button
                                 type="button"
-                                onClick={() => setBienvenidaPlantilla(nuevoSaludoInput.trim())}
+                                onClick={() => {
+                                  setUsandoSaludoTemporal(true);
+                                  setBienvenidaPlantilla(nuevoSaludoInput);
+                                }}
                                 className="text-left min-w-0 flex-1 flex flex-col justify-between cursor-pointer"
                                 title="Probar este saludo en la vista previa"
                               >
@@ -554,7 +561,10 @@ export default function PersonalizacionClient({
                               </button>
                               <button
                                 type="button"
-                                onClick={() => setNuevoSaludoInput('')}
+                                onClick={() => {
+                                  setUsandoSaludoTemporal(false);
+                                  setNuevoSaludoInput('');
+                                }}
                                 className="absolute top-1.5 right-1.5 p-1 rounded-md text-slate-500 hover:text-rose-600 transition cursor-pointer"
                                 title="Limpiar saludo temporal"
                               >
@@ -571,7 +581,17 @@ export default function PersonalizacionClient({
                           <input
                             type="text"
                             value={nuevoSaludoInput}
-                            onChange={(e) => setNuevoSaludoInput(e.target.value)}
+                            onChange={(e) => {
+                              const val = e.target.value;
+                              setNuevoSaludoInput(val);
+                              if (usandoSaludoTemporal) {
+                                if (val.trim()) {
+                                  setBienvenidaPlantilla(val);
+                                } else {
+                                  setUsandoSaludoTemporal(false);
+                                }
+                              }
+                            }}
                             placeholder="Escribe un nuevo saludo con {nombre}..."
                             className={`flex-1 min-w-0 px-3 py-2 bg-slate-50 dark:bg-slate-950 border rounded-xl text-xs font-semibold focus:outline-none focus:ring-2 ${
                               faltaVariableNombre || existeMensajeDuplicado
