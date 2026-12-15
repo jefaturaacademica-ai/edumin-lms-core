@@ -539,53 +539,57 @@ export async function POST(request: Request) {
           ? (String(duracionRaw).toLowerCase().includes('hora') ? String(duracionRaw) : `${duracionRaw} horas académicas`)
           : (modeloCurso?.horas && !modeloCurso.horas.includes('325') ? modeloCurso.horas : '40 horas académicas');
 
-        const snapshotCurso = {
-          modelo_id: modeloCurso?.id || 'mod-226455',
-          nombrePlantilla: modeloCurso?.nombre || 'Certificado global para cursos cortos',
-          horas: horasCur,
-          ...(creditosCur ? { creditos: creditosCur } : {}),
-          ciudad: 'Arequipa',
-          orientacion: modeloCurso?.orientacion || 'vertical',
-          imagenFondoUrl: modeloCurso?.imagenFondoUrl || 'https://wluuomwkxywpfotbngwf.supabase.co/storage/v1/object/public/certificados/fondos/plantilla_1792606225470_g6hsm1j.webp',
-          disenoCoordenadas: modeloCurso?.disenoCoordenadas || null,
-          incluyeQr: modeloCurso?.disenoCoordenadas?.qr?.visible !== undefined ? Boolean(modeloCurso.disenoCoordenadas.qr.visible) : (modeloCurso?.incluyeQr !== false),
-          fechaEmision: fechaEmisionHoy
-        };
+        if (!modeloCurso?.imagenFondoUrl || !modeloCurso?.disenoCoordenadas) {
+          console.error('No se emitió certificado de curso/taller: falta superplantilla CURSO configurada con imagen de fondo y diseño.');
+        } else {
+          const snapshotCurso = {
+            modelo_id: modeloCurso.id,
+            nombrePlantilla: modeloCurso.nombre,
+            horas: horasCur,
+            ...(creditosCur ? { creditos: creditosCur } : {}),
+            ciudad: 'Arequipa',
+            orientacion: modeloCurso.orientacion || 'vertical',
+            imagenFondoUrl: modeloCurso.imagenFondoUrl,
+            disenoCoordenadas: modeloCurso.disenoCoordenadas,
+            incluyeQr: modeloCurso.disenoCoordenadas?.qr?.visible !== undefined ? Boolean(modeloCurso.disenoCoordenadas.qr.visible) : (modeloCurso.incluyeQr !== false),
+            fechaEmision: fechaEmisionHoy
+          };
 
-        if (certCursoExistente) {
-          const tieneSnapshotCompleto = certCursoExistente.plantilla_snapshot?.imagenFondoUrl && certCursoExistente.plantilla_snapshot?.disenoCoordenadas;
-          const esModeloEspecificoNuevo = modeloCurso?.asignacionAlcance === 'PRODUCTO_ESPECIFICO' && certCursoExistente.plantilla_snapshot?.modelo_id !== modeloCurso.id;
-          await admin
-            .from('certificaciones')
-            .update({
+          if (certCursoExistente) {
+            const tieneSnapshotCompleto = certCursoExistente.plantilla_snapshot?.imagenFondoUrl && certCursoExistente.plantilla_snapshot?.disenoCoordenadas;
+            const esModeloEspecificoNuevo = modeloCurso.asignacionAlcance === 'PRODUCTO_ESPECIFICO' && certCursoExistente.plantilla_snapshot?.modelo_id !== modeloCurso.id;
+            await admin
+              .from('certificaciones')
+              .update({
+                horas_lectivas: horasCur,
+                nota_final: typeof targetCurso.nota === 'number' && targetCurso.nota > 0 ? Math.round(targetCurso.nota) : null,
+                fecha_emision: fechaEmisionHoy,
+                estado_financiero_al_dia: !profile.bloqueado,
+                ...(esModeloEspecificoNuevo || !tieneSnapshotCompleto ? { plantilla_snapshot: snapshotCurso } : {})
+              })
+              .eq('id', certCursoExistente.id);
+          } else {
+            const payloadCur = {
+              codigo_verificacion: codVerifCurso,
+              profile_id: profile.id,
+              numero_documento: profile.numero_documento,
+              tipo_documento: profile.tipo_documento || 'DNI',
+              estudiante_nombre: nombreEstudianteOficial,
+              tipo: 'CURSO',
+              programa_titulo: targetCurso.titulo,
+              modulo_titulo: null,
               horas_lectivas: horasCur,
+              creditos: creditosCur,
               nota_final: typeof targetCurso.nota === 'number' && targetCurso.nota > 0 ? Math.round(targetCurso.nota) : null,
               fecha_emision: fechaEmisionHoy,
               estado_financiero_al_dia: !profile.bloqueado,
-              ...(esModeloEspecificoNuevo || !tieneSnapshotCompleto ? { plantilla_snapshot: snapshotCurso } : {})
-            })
-            .eq('id', certCursoExistente.id);
-        } else {
-          const payloadCur = {
-            codigo_verificacion: codVerifCurso,
-            profile_id: profile.id,
-            numero_documento: profile.numero_documento,
-            tipo_documento: profile.tipo_documento || 'DNI',
-            estudiante_nombre: nombreEstudianteOficial,
-            tipo: 'CURSO',
-            programa_titulo: targetCurso.titulo,
-            modulo_titulo: null,
-            horas_lectivas: horasCur,
-            creditos: creditosCur,
-            nota_final: typeof targetCurso.nota === 'number' && targetCurso.nota > 0 ? Math.round(targetCurso.nota) : null,
-            fecha_emision: fechaEmisionHoy,
-            estado_financiero_al_dia: !profile.bloqueado,
-            plantilla_snapshot: snapshotCurso
-          };
-          const { error: errCur } = await admin.from('certificaciones').insert(payloadCur);
-          if (errCur && /creditos/i.test(errCur.message || '')) {
-            const { creditos: _omit, ...sinCred } = payloadCur;
-            await admin.from('certificaciones').insert(sinCred);
+              plantilla_snapshot: snapshotCurso
+            };
+            const { error: errCur } = await admin.from('certificaciones').insert(payloadCur);
+            if (errCur && /creditos/i.test(errCur.message || '')) {
+              const { creditos: _omit, ...sinCred } = payloadCur;
+              await admin.from('certificaciones').insert(sinCred);
+            }
           }
         }
       } catch (certCursoErr) {

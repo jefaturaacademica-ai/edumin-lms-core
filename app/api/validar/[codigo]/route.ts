@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { derivePaymentStateForCredits, evaluarReglasCertificados, parseFechaCertificadoMs } from '@/lib/utils/credits';
+import { obtenerModelosCertificados } from '@/lib/utils/modelosCertificados';
 
 function normPrograma(str?: string | null): string {
   return String(str || '')
@@ -128,53 +129,45 @@ export async function GET(
     const enriquecerCertificado = async (certData: any) => {
       let snap = certData.plantilla_snapshot || {};
 
-      if (!snap.imagenFondoUrl || !snap.disenoCoordenadas) {
-        try {
-          const { data: logData } = await admin
-            .from('audit_logs')
-            .select('detalles')
-            .eq('accion', 'CONFIG_MODELOS_CERTIFICADOS')
-            .order('created_at', { ascending: false })
-            .limit(1)
-            .maybeSingle();
+      try {
+        const { modelos } = await obtenerModelosCertificados(admin);
+        const tipoNorm = String(certData.tipo || '').toUpperCase();
+        const tipoBusqueda = tipoNorm === 'DIPLOMADO' ? 'DIPLOMA' : (tipoNorm === 'TALLER' ? 'CURSO' : tipoNorm);
+        const limpiar = (s: string) => (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
+        const titProgNorm = limpiar(certData.programa_titulo || '');
 
-          const modelos = logData?.detalles?.modelos || [];
-          const tipoNorm = String(certData.tipo || '').toUpperCase();
-          const tipoBusqueda = tipoNorm === 'DIPLOMADO' ? 'DIPLOMA' : (tipoNorm === 'TALLER' ? 'CURSO' : tipoNorm);
-          const limpiar = (s: string) => (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
-          const titProgNorm = limpiar(certData.programa_titulo || '');
-
-          const modeloMatch = modelos.find((m: any) => {
-            if (String(m.tipo).toUpperCase() !== tipoBusqueda || m.asignacionAlcance !== 'PRODUCTO_ESPECIFICO') return false;
-            if (m.recursoAsignadoNombre) {
-              const nomNorm = limpiar(m.recursoAsignadoNombre);
-              if (nomNorm && titProgNorm && (titProgNorm.includes(nomNorm) || nomNorm.includes(titProgNorm))) return true;
-            }
-            if (m.nombre) {
-              const modNomNorm = limpiar(m.nombre);
-              if (modNomNorm && titProgNorm && (titProgNorm.includes(modNomNorm) || modNomNorm.includes(titProgNorm))) return true;
-            }
-            return false;
-          }) || modelos.find((m: any) => 
-            String(m.tipo).toUpperCase() === tipoBusqueda && (m.asignacionAlcance === 'SUPERPLANTILLA_GLOBAL' || m.esPredeterminado)
-          ) || modelos.find((m: any) => String(m.tipo).toUpperCase() === tipoBusqueda);
-
-          if (modeloMatch) {
-            snap = {
-              modelo_id: snap.modelo_id || modeloMatch.id,
-              nombrePlantilla: snap.nombrePlantilla || modeloMatch.nombre,
-              horas: snap.horas || certData.horas_lectivas || modeloMatch.horas,
-              ciudad: snap.ciudad || 'Arequipa',
-              orientacion: snap.orientacion || modeloMatch.orientacion || (tipoBusqueda === 'CURSO' ? 'vertical' : 'horizontal'),
-              imagenFondoUrl: snap.imagenFondoUrl || modeloMatch.imagenFondoUrl,
-              disenoCoordenadas: snap.disenoCoordenadas || modeloMatch.disenoCoordenadas,
-              incluyeQr: snap.incluyeQr !== undefined ? snap.incluyeQr : (modeloMatch.incluyeQr !== false),
-              fechaEmision: snap.fechaEmision || certData.fecha_emision
-            };
+        const modeloMatch = modelos.find((m: any) => {
+          const mTipo = String(m.tipo).toUpperCase();
+          const coincideTipo = mTipo === tipoBusqueda || (tipoNorm === 'TALLER' && mTipo === 'TALLER');
+          if (!coincideTipo || m.asignacionAlcance !== 'PRODUCTO_ESPECIFICO') return false;
+          if (m.recursoAsignadoNombre) {
+            const nomNorm = limpiar(m.recursoAsignadoNombre);
+            if (nomNorm && titProgNorm && (titProgNorm.includes(nomNorm) || nomNorm.includes(titProgNorm))) return true;
           }
-        } catch {
-          // Ignorar fallback
+          if (m.nombre) {
+            const modNomNorm = limpiar(m.nombre);
+            if (modNomNorm && titProgNorm && (titProgNorm.includes(modNomNorm) || modNomNorm.includes(titProgNorm))) return true;
+          }
+          return false;
+        }) || modelos.find((m: any) =>
+          String(m.tipo).toUpperCase() === tipoBusqueda && (m.asignacionAlcance === 'SUPERPLANTILLA_GLOBAL' || m.esPredeterminado)
+        );
+
+        if (modeloMatch) {
+          snap = {
+            modelo_id: modeloMatch.id,
+            nombrePlantilla: modeloMatch.nombre,
+            horas: snap.horas || certData.horas_lectivas || modeloMatch.horas,
+            ciudad: snap.ciudad || 'Arequipa',
+            orientacion: modeloMatch.orientacion || (tipoBusqueda === 'CURSO' ? 'vertical' : 'horizontal'),
+            imagenFondoUrl: modeloMatch.imagenFondoUrl,
+            disenoCoordenadas: modeloMatch.disenoCoordenadas,
+            incluyeQr: modeloMatch.incluyeQr !== false,
+            fechaEmision: snap.fechaEmision || certData.fecha_emision
+          };
         }
+      } catch {
+        // Ignorar error de lectura de modelos
       }
 
       return {

@@ -221,6 +221,11 @@ async function renderizarCertificadoAJpeg(data: CertificadoPdfData): Promise<{
   canvasH: number;
   codigoCert: string;
 }> {
+  // Validar estrictamente que exista imagen de fondo y diseño de superplantilla (prohibido generar PDF en blanco)
+  if (!data.imagenFondoUrl || !data.diseno) {
+    throw new Error('No existe una superplantilla configurada (imagen de fondo y diseño) para generar este certificado.');
+  }
+
   const orientacion = data.orientacion || 'horizontal';
   const isLandscape = orientacion === 'horizontal';
 

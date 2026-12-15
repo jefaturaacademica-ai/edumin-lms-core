@@ -284,14 +284,18 @@ export async function GET(request?: Request) {
         }
 
         const resolverModeloVigente = (tipo: string, productoTitulo?: string, productoId?: string) => {
-          const tipoUpper = tipo.toUpperCase();
+          const tipoRaw = tipo.toUpperCase();
+          // Taller comparte internamente la plantilla de CURSO
+          const tipoUpper = tipoRaw === 'TALLER' ? 'CURSO' : tipoRaw;
           const limpiar = (s: string) => (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
           const titNorm = limpiar(productoTitulo || '');
           const idNorm = (productoId || '').trim().toUpperCase();
 
           if (productoTitulo || productoId) {
             const porProducto = modelosConfig.find((m: any) => {
-              if (String(m.tipo).toUpperCase() !== tipoUpper || m.asignacionAlcance !== 'PRODUCTO_ESPECIFICO') return false;
+              const mTipo = String(m.tipo).toUpperCase();
+              const coincideTipo = mTipo === tipoUpper || (tipoRaw === 'TALLER' && mTipo === 'TALLER');
+              if (!coincideTipo || m.asignacionAlcance !== 'PRODUCTO_ESPECIFICO') return false;
               if (idNorm && (
                 m.recursoAsignadoCodigo?.toUpperCase() === idNorm ||
                 m.recursoAsignadoId?.toUpperCase() === idNorm ||
@@ -309,19 +313,10 @@ export async function GET(request?: Request) {
             });
             if (porProducto) return porProducto;
           }
-          const superplantilla = modelosConfig.find((m: any) =>
+          return modelosConfig.find((m: any) =>
             String(m.tipo).toUpperCase() === tipoUpper &&
             (m.asignacionAlcance === 'SUPERPLANTILLA_GLOBAL' || m.esPredeterminado)
-          );
-          if (superplantilla) return superplantilla;
-          if (tipoUpper === 'TALLER') {
-            const cursoGlobal = modelosConfig.find((m: any) =>
-              String(m.tipo).toUpperCase() === 'CURSO' &&
-              (m.asignacionAlcance === 'SUPERPLANTILLA_GLOBAL' || m.esPredeterminado)
-            );
-            if (cursoGlobal) return cursoGlobal;
-          }
-          return modelosConfig.find((m: any) => String(m.tipo).toUpperCase() === tipoUpper) || null;
+          ) || null;
         };
 
         const resolverCreditosModelo = (modelo: any, tipo: string): string | null => {

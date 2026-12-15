@@ -509,7 +509,7 @@ function CertificadosContent() {
             ? 'CIP'
             : certParams.tipo === 'MIAMI'
               ? 'MIAMI'
-              : (certParams.tipo === 'Taller' ? 'TALLER' : 'CURSO');
+              : 'CURSO'; // Taller usa internamente la plantilla de CURSO
 
       // 1. Buscar coincidencia en BD de certificados emitidos
       let certDb: any = null;
@@ -522,7 +522,7 @@ function CertificadosContent() {
               certParams.titulo.toLowerCase().includes(c.modulo_titulo?.toLowerCase() || '')
             );
           }
-          if (c.tipo === tipoEsperado || (tipoEsperado === 'CURSO' && c.tipo === 'TALLER') || (tipoEsperado === 'TALLER' && c.tipo === 'CURSO')) {
+          if (c.tipo === tipoEsperado || (tipoEsperado === 'CURSO' && c.tipo === 'TALLER')) {
             return sonProgramasEquivalentes(c.programa_titulo, certParams.titulo);
           }
           return false;
@@ -536,7 +536,9 @@ function CertificadosContent() {
       const codNorm = (certParams.codigo || '').trim().toUpperCase();
 
       let modeloSuperplantilla = (modelosCertificados || []).find((m: any) => {
-        if (String(m.tipo).toUpperCase() !== tipoEsperado || m.asignacionAlcance !== 'PRODUCTO_ESPECIFICO') return false;
+        const mTipo = String(m.tipo).toUpperCase();
+        const coincideTipo = mTipo === tipoEsperado || (certParams.tipo === 'Taller' && mTipo === 'TALLER');
+        if (!coincideTipo || m.asignacionAlcance !== 'PRODUCTO_ESPECIFICO') return false;
         if (codNorm && (
           m.recursoAsignadoCodigo?.toUpperCase() === codNorm ||
           m.recursoAsignadoId?.toUpperCase() === codNorm
@@ -560,29 +562,15 @@ function CertificadosContent() {
         }
       }
 
-      // 4. Superplantilla global del tipo correspondiente
+      // 4. Superplantilla global del tipo correspondiente (sin fallbacks a otros tipos ni modelos arbitrarios)
       if (!modeloSuperplantilla && modelosCertificados && modelosCertificados.length > 0) {
-        // A. Superplantilla global predeterminada
         modeloSuperplantilla = modelosCertificados.find((m: any) =>
           String(m.tipo).toUpperCase() === tipoEsperado &&
           (m.asignacionAlcance === 'SUPERPLANTILLA_GLOBAL' || m.esPredeterminado)
         );
-
-        // Si es Taller y no hay específico, usar CURSO global
-        if (!modeloSuperplantilla && tipoEsperado === 'TALLER') {
-          modeloSuperplantilla = modelosCertificados.find((m: any) =>
-            String(m.tipo).toUpperCase() === 'CURSO' &&
-            (m.asignacionAlcance === 'SUPERPLANTILLA_GLOBAL' || m.esPredeterminado)
-          );
-        }
-
-        if (!modeloSuperplantilla) {
-          modeloSuperplantilla = modelosCertificados.find((m: any) => String(m.tipo).toUpperCase() === tipoEsperado);
-        }
       }
 
-      // 3. Preservar el snapshot congelado con el que se emitió el certificado;
-      //    si el snapshot es incompleto (fallback antiguo sin coordenadas), usar la superplantilla actual.
+      // 5. Priorizar la superplantilla actual vigente; solo usar snapshot completo si no existe superplantilla vigente
       const esSnapshotIncompleto = Boolean(
         snap &&
         !snap.disenoCoordenadas &&
@@ -591,18 +579,21 @@ function CertificadosContent() {
       );
       const snapEfectivo = esSnapshotIncompleto ? null : snap;
 
-      const orientacionDefecto = (tipoEsperado === 'CURSO' || tipoEsperado === 'TALLER') ? 'vertical' : 'horizontal';
-      const orientacionFinal = snapEfectivo?.orientacion || modeloSuperplantilla?.orientacion || orientacionDefecto;
-      const fondoFinal = snapEfectivo?.imagenFondoUrl || modeloSuperplantilla?.imagenFondoUrl || null;
+      const orientacionDefecto = tipoEsperado === 'CURSO' ? 'vertical' : 'horizontal';
+      const orientacionFinal = modeloSuperplantilla?.orientacion || snapEfectivo?.orientacion || orientacionDefecto;
+      const fondoFinal = modeloSuperplantilla?.imagenFondoUrl || snapEfectivo?.imagenFondoUrl || null;
 
-      const coordsFinal = snapEfectivo?.disenoCoordenadas || modeloSuperplantilla?.disenoCoordenadas || null;
+      const coordsFinal = modeloSuperplantilla?.disenoCoordenadas || snapEfectivo?.disenoCoordenadas || null;
       const incluyeQrFinal = coordsFinal?.qr?.visible !== undefined
         ? Boolean(coordsFinal.qr.visible)
-        : (snapEfectivo?.incluyeQr !== undefined ? snapEfectivo.incluyeQr !== false : (modeloSuperplantilla?.incluyeQr !== false));
+        : (modeloSuperplantilla?.incluyeQr !== undefined ? modeloSuperplantilla.incluyeQr !== false : (snapEfectivo?.incluyeQr !== false));
+
+      const sinPlantilla = !fondoFinal || !coordsFinal;
 
       return {
-        ...(modeloSuperplantilla || {}),
         ...(snapEfectivo || {}),
+        ...(modeloSuperplantilla || {}),
+        sinPlantilla,
         estudiante_nombre: certDb?.estudiante_nombre || null,
         codigo_verificacion: certDb?.codigo_verificacion || null,
         programa_titulo: certDb?.programa_titulo || null,
@@ -988,14 +979,16 @@ function CertificadosContent() {
     setDescargandoCertificado(certParams.codigo);
     try {
       const modelo = resolverModeloParaCertificado(certParams);
+      if (!modelo || modelo.sinPlantilla || !modelo.imagenFondoUrl || !modelo.disenoCoordenadas) {
+        alert('Error: No existe una superplantilla configurada para este tipo de certificado. Comunícate con administración.');
+        return;
+      }
       const tipoPdf =
         certParams.tipo === 'Diplomado'
           ? 'DIPLOMA'
           : certParams.tipo === 'Modular'
             ? 'MODULAR'
-            : certParams.tipo === 'Taller'
-              ? 'TALLER'
-              : 'CURSO';
+            : 'CURSO';
       const defaultHoras =
         certParams.tipo === 'Diplomado'
           ? '325 horas académicas y 13 créditos académicos'

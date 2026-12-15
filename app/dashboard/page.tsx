@@ -276,13 +276,10 @@ export default async function DashboardPage() {
     creditosCursosBase: Math.max(Number(configPaqueteActual?.creditosCursos ?? 0), cupos.cursos.asignados),
   });
 
-  // Motor Financiero Dinámico: mostrar el último crédito del estudiante en "Estado de cuenta"
+  // Motor Financiero Dinámico: mostrar el pagaré más reciente con saldo pendiente > 0, o el más reciente si todos están cancelados
   const creditosRows = pagosReales.filter(
     (p) => !p.is_cargo_extra && !(typeof p.metodo === 'string' && p.metodo.startsWith('CARGO_EXTRA|'))
   );
-  const ultimoCredito = creditosRows.length > 0 ? creditosRows[creditosRows.length - 1] : null;
-  const totalCreditosEstudiante = creditosRows.length;
-  let ultimoNumCredito = totalCreditosEstudiante || 1;
 
   const esContado =
     safeProfile.tipo_pago === 'CONTADO' ||
@@ -292,14 +289,10 @@ export default async function DashboardPage() {
   const precioBasePaquete = Number(safeProfile.monto_total || 0) > 0
     ? Number(safeProfile.monto_total)
     : (configPaqueteActual?.precioContado ?? 0);
-  let costoTotal = 0;
-  let montoPagado = 0;
-  let saldoPendiente = 0;
-  let cuotasPendientesUltimo = 0;
-  let proximaFechaVencimiento: string | null = null;
 
-  if (ultimoCredito) {
-    const p = ultimoCredito;
+  const calcularResumenCredito = (p: any, idx: number) => {
+    let numCredito = idx + 1;
+    let totalCuotasFila = totalCuotas;
     let pagadoFila = 0;
     let deudaFila = 0;
     let tieneDeudaExplicit = false;
@@ -311,7 +304,8 @@ export default async function DashboardPage() {
       try {
         const jsonStr = p.metodo.substring(p.metodo.indexOf('|') + 1).trim();
         const parsed = JSON.parse(jsonStr);
-        if (parsed.num_credito) ultimoNumCredito = Number(parsed.num_credito);
+        const parsedNum = Number(parsed.num_credito);
+        if (Number.isFinite(parsedNum) && parsedNum > 0) numCredito = parsedNum;
         if (Array.isArray(parsed.cuotas)) {
           cuotasArray = parsed.cuotas;
         }
@@ -335,7 +329,7 @@ export default async function DashboardPage() {
 
     const cuotasValidas = cuotasArray.filter(v => v !== 'no corresponde');
     if (cuotasValidas.length > 0) {
-      totalCuotas = cuotasValidas.length;
+      totalCuotasFila = cuotasValidas.length;
     }
 
     if (pagadoFila === 0) {
@@ -361,22 +355,22 @@ export default async function DashboardPage() {
       planFila = pagadoFila + (deudaFila || 0);
     }
 
-    cuotasPendientesUltimo = cuotasValidas.filter(v => Number(v) === 0).length;
+    const cuotasPendientesFila = cuotasValidas.filter(v => Number(v) === 0).length;
 
     if (!tieneDeudaExplicit) {
       if (planFila > 0) {
         deudaFila = Math.max(0, planFila - pagadoFila);
       } else {
-        const cuotaMontoUnitario = precioBasePaquete / Math.max(1, totalCuotas);
-        deudaFila = cuotasPendientesUltimo * cuotaMontoUnitario;
+        const cuotaMontoUnitario = precioBasePaquete / Math.max(1, totalCuotasFila);
+        deudaFila = cuotasPendientesFila * cuotaMontoUnitario;
       }
     }
 
-    // Buscar la primera cuota pendiente del último crédito para su fecha de vencimiento real
-    if (deudaFila > 0 || cuotasPendientesUltimo > 0) {
+    let proximaFechaFila: string | null = null;
+    if (deudaFila > 0 || cuotasPendientesFila > 0) {
       const primerPendienteIdx = cuotasArray.findIndex(v => v !== 'no corresponde' && Number(v) === 0);
       if (primerPendienteIdx !== -1) {
-        proximaFechaVencimiento = resolverFechaVencimiento(
+        proximaFechaFila = resolverFechaVencimiento(
           primerPendienteIdx,
           fechasVencimientoFila,
           p.created_at || safeProfile.created_at
@@ -384,21 +378,55 @@ export default async function DashboardPage() {
       }
     }
 
-    costoTotal = planFila > 0 ? planFila : (pagadoFila + deudaFila);
-    montoPagado = pagadoFila;
-    saldoPendiente = tieneDeudaExplicit ? deudaFila : Math.max(0, costoTotal - montoPagado);
+    const costoFila = planFila > 0 ? planFila : (pagadoFila + deudaFila);
+    let saldoFila = tieneDeudaExplicit ? deudaFila : Math.max(0, costoFila - pagadoFila);
+    if (!esContado && cuotasPendientesFila > 0 && saldoFila <= 0) {
+      const valorCuotaAprox = costoFila / Math.max(1, totalCuotasFila);
+      saldoFila = cuotasPendientesFila * valorCuotaAprox;
+    }
+
+    return {
+      row: p,
+      numCredito,
+      totalCuotas: totalCuotasFila,
+      costoTotal: costoFila,
+      montoPagado: pagadoFila,
+      saldoPendiente: saldoFila,
+      cuotasPendientes: cuotasPendientesFila,
+      proximaFechaVencimiento: proximaFechaFila,
+    };
+  };
+
+  const resumenesCreditos = creditosRows.map((p, idx) => calcularResumenCredito(p, idx));
+  let creditoSeleccionado = resumenesCreditos.length > 0 ? resumenesCreditos[resumenesCreditos.length - 1] : null;
+  for (let i = resumenesCreditos.length - 1; i >= 0; i--) {
+    if (resumenesCreditos[i].saldoPendiente > 0) {
+      creditoSeleccionado = resumenesCreditos[i];
+      break;
+    }
+  }
+
+  const ultimoCredito = creditoSeleccionado ? creditoSeleccionado.row : null;
+  const ultimoNumCredito = creditoSeleccionado ? creditoSeleccionado.numCredito : 1;
+  let costoTotal = 0;
+  let montoPagado = 0;
+  let saldoPendiente = 0;
+  let cuotasPendientesUltimo = 0;
+  let proximaFechaVencimiento: string | null = null;
+
+  if (creditoSeleccionado) {
+    totalCuotas = creditoSeleccionado.totalCuotas;
+    costoTotal = creditoSeleccionado.costoTotal;
+    montoPagado = creditoSeleccionado.montoPagado;
+    saldoPendiente = creditoSeleccionado.saldoPendiente;
+    cuotasPendientesUltimo = creditoSeleccionado.cuotasPendientes;
+    proximaFechaVencimiento = creditoSeleccionado.proximaFechaVencimiento;
   } else {
     // Estimación con base en cuotas_pagadas de su perfil
     const cuotaMonto = totalCuotas > 0 ? costoTotal / totalCuotas : 0;
     const cuotasEfectivas = esContado ? totalCuotas : Math.min(safeProfile.cuotas_pagadas || 0, totalCuotas);
     montoPagado = esContado ? costoTotal : cuotasEfectivas * cuotaMonto;
     saldoPendiente = esContado ? 0 : Math.max(0, costoTotal - montoPagado);
-  }
-
-  // Si tiene cuotas pendientes registradas en el último crédito, asegurar que saldoPendiente refleje la deuda real
-  if (!esContado && cuotasPendientesUltimo > 0 && saldoPendiente <= 0) {
-    const valorCuotaAprox = costoTotal / Math.max(1, totalCuotas);
-    saldoPendiente = cuotasPendientesUltimo * valorCuotaAprox;
   }
 
   // Deuda saldada real del último crédito
@@ -449,8 +477,8 @@ export default async function DashboardPage() {
   const dreambuilderHabilitado = configPaqueteActual?.dreambuilder !== false;
 
   const dreambuilderUrl = process.env.NEXT_PUBLIC_DREAMBUILDER_URL ?? "https://dreambuilder.com";
-  const bolsaRegularUrl = process.env.NEXT_PUBLIC_BOLSA_REGULAR_URL ?? "https://chat.whatsapp.com/edumin-bolsa-regular";
-  const bolsaExclusivaUrl = process.env.NEXT_PUBLIC_BOLSA_TRABAJO_URL ?? "https://chat.whatsapp.com/edumin-bolsa-exclusiva";
+  const bolsaRegularUrl = process.env.NEXT_PUBLIC_BOLSA_REGULAR_URL ?? "https://chat.whatsapp.com/BEDSCO2yvJ76jUzqvBIduK";
+  const bolsaExclusivaUrl = process.env.NEXT_PUBLIC_BOLSA_TRABAJO_URL ?? "https://chat.whatsapp.com/FWg3oJY1rNg3NwjfPss9If";
 
   return (
     <main className="min-h-screen overflow-hidden bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 pb-20 transition-colors duration-150">
@@ -771,11 +799,11 @@ export default async function DashboardPage() {
               </div>
               <div className="flex justify-between items-center border-b border-slate-100 dark:border-slate-800 pb-2.5">
                 <span className="text-xs text-slate-500 dark:text-slate-400">Monto total</span>
-                <span className="text-sm font-semibold tabular-nums text-slate-900 dark:text-white">S/ {costoTotal}</span>
+                <span className="text-sm font-semibold tabular-nums text-slate-900 dark:text-white">S/ {Number(costoTotal || 0).toLocaleString('es-PE', { maximumFractionDigits: 2 })}</span>
               </div>
               <div className="flex justify-between items-center border-b border-slate-100 dark:border-slate-800 pb-2.5">
                 <span className="text-xs text-slate-500 dark:text-slate-400">Total pagado</span>
-                <span className="text-sm font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">S/ {montoPagado}</span>
+                <span className="text-sm font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">S/ {Number(montoPagado || 0).toLocaleString('es-PE', { maximumFractionDigits: 2 })}</span>
               </div>
               <div className="flex justify-between items-center">
                 <span className="text-xs text-slate-500 dark:text-slate-400">Saldo pendiente</span>
@@ -783,7 +811,7 @@ export default async function DashboardPage() {
                   saldoPendiente > 0
                     ? (tieneDeudaVencida ? 'text-red-600 dark:text-red-400' : 'text-amber-600 dark:text-amber-400')
                     : 'text-emerald-600 dark:text-emerald-400'
-                }`}>S/ {saldoPendiente}</span>
+                }`}>S/ {Number(saldoPendiente || 0).toLocaleString('es-PE', { maximumFractionDigits: 2 })}</span>
               </div>
             </div>
           </div>
