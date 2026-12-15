@@ -43,6 +43,7 @@ export default function PersonalizacionClient({
   const [nuevoSaludoInput, setNuevoSaludoInput] = useState('');
   const [nuevaImagenUrlInput, setNuevaImagenUrlInput] = useState('');
   const [archivoPortadaPendiente, setArchivoPortadaPendiente] = useState<File | null>(null);
+  const [previewLocalUrl, setPreviewLocalUrl] = useState<string | null>(null);
   const [guardandoBienvenida, setGuardandoBienvenida] = useState(false);
   const [guardandoImagen, setGuardandoImagen] = useState(false);
   const [guardandoSaludo, setGuardandoSaludo] = useState(false);
@@ -125,6 +126,8 @@ export default function PersonalizacionClient({
   const handleElegirArchivoImagen = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    if (previewLocalUrl) URL.revokeObjectURL(previewLocalUrl);
+    setPreviewLocalUrl(URL.createObjectURL(file));
     setArchivoPortadaPendiente(file);
     setNuevaImagenUrlInput(file.name);
     e.target.value = '';
@@ -148,6 +151,10 @@ export default function PersonalizacionClient({
           return;
         }
         await cargarConfigBienvenida();
+        if (previewLocalUrl) {
+          URL.revokeObjectURL(previewLocalUrl);
+          setPreviewLocalUrl(null);
+        }
         setArchivoPortadaPendiente(null);
         setNuevaImagenUrlInput('');
         setMensajeExito('Imagen guardada en tu galería de portadas.');
@@ -333,11 +340,19 @@ export default function PersonalizacionClient({
                         {imagenesMostrar.length})
                       </h3>
 
-                      <div className="flex gap-3 overflow-x-auto pb-2">
+                      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 max-h-[260px] overflow-y-auto pr-1">
+                        {previewLocalUrl && (
+                          <div className="relative rounded-xl overflow-hidden border-2 border-amber-500 ring-2 ring-amber-500/30 h-24">
+                            <img src={previewLocalUrl} alt="Nueva imagen temporal" className="w-full h-full object-cover" />
+                            <span className="absolute bottom-1.5 left-1.5 px-1.5 py-0.5 rounded bg-amber-600 text-[9px] font-bold text-white pointer-events-none">
+                              Sin guardar
+                            </span>
+                          </div>
+                        )}
                         {imagenesMostrar.map((img) => (
                           <div
                             key={img.id}
-                            className={`group relative rounded-xl overflow-hidden border transition shrink-0 w-36 h-24 ${
+                            className={`group relative rounded-xl overflow-hidden border transition h-24 ${
                               bienvenidaFondo === img.url
                                 ? 'border-indigo-500 ring-2 ring-indigo-500/30'
                                 : 'border-slate-200 dark:border-slate-700'
@@ -376,6 +391,10 @@ export default function PersonalizacionClient({
                             type="text"
                             value={nuevaImagenUrlInput}
                             onChange={(e) => {
+                              if (previewLocalUrl) {
+                                URL.revokeObjectURL(previewLocalUrl);
+                                setPreviewLocalUrl(null);
+                              }
                               setArchivoPortadaPendiente(null);
                               setNuevaImagenUrlInput(e.target.value);
                             }}
@@ -438,11 +457,11 @@ export default function PersonalizacionClient({
                         {saludosMostrar.length})
                       </h3>
 
-                      <div className="flex gap-3 overflow-x-auto pb-2">
+                      <div className="flex flex-col gap-2.5 max-h-[260px] overflow-y-auto pr-1">
                         {saludosMostrar.map((item) => (
                           <div
                             key={item.id}
-                            className={`flex items-center justify-between gap-2 p-3.5 rounded-xl border transition shrink-0 w-64 h-24 ${
+                            className={`flex items-center justify-between gap-2 p-3 rounded-xl border transition ${
                               bienvenidaPlantilla === item.mensajePlantilla
                                 ? 'border-indigo-500 bg-indigo-50/60 dark:bg-indigo-950/30 ring-1 ring-indigo-500/20'
                                 : 'border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50 hover:border-indigo-300'
