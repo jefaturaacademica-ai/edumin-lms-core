@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { calculateEduminCredits, derivePaymentStateForCredits } from '@/lib/utils/credits';
+import { calculateEduminCredits, derivePaymentStateForCredits, sumarCreditosDesdePagos } from '@/lib/utils/credits';
 import { obtenerTallerParaDiplomado } from '@/lib/utils/tallerAsignado';
 import { getDiplomadoByTitleOrSlug } from '@/lib/data/diplomadosData';
 import {
@@ -79,18 +79,24 @@ export async function POST(request: Request) {
       profile,
     });
 
+    const creditosPagos = sumarCreditosDesdePagos(rawPagos);
+
     const eduminCredits = calculateEduminCredits({
-      paqueteAdquirido: profile.paquete_adquirido || 'COMPLETO',
+      paqueteAdquirido: creditosPagos.paquetePrincipalId || profile.paquete_adquirido || 'COMPLETO',
       cuotasPagadas: paymentState.cuotasPagadas,
       cuotasTotales: paymentState.cuotasTotales,
       tipoPago: paymentState.tipoPago,
       diplomadosConsumidos: diplomadosActuales.length,
       cursosConsumidos: filtrarCursosReales(cursosPerfilActuales).length,
-      creditosExtraDiplomados: cuposActuales.diplomados.adicionales,
-      creditosExtraCursos: cuposActuales.cursos.adicionales,
-      diplomadosRenovables: pkgCfg?.diplomadosRenovables,
-      creditosDiplomadosBase: Math.max(Number(pkgCfg?.creditosDiplomados ?? 0), cuposActuales.diplomados.asignados),
-      creditosCursosBase: Math.max(Number(pkgCfg?.creditosCursos ?? 0), cuposActuales.cursos.asignados),
+      creditosExtraDiplomados: creditosPagos.tieneDatosEnPagos ? 0 : cuposActuales.diplomados.adicionales,
+      creditosExtraCursos: creditosPagos.tieneDatosEnPagos ? 0 : cuposActuales.cursos.adicionales,
+      diplomadosRenovables: creditosPagos.tieneDatosEnPagos ? creditosPagos.diplomadosRenovables : pkgCfg?.diplomadosRenovables,
+      creditosDiplomadosBase: creditosPagos.tieneDatosEnPagos
+        ? creditosPagos.creditosDiplomadosTotal
+        : Math.max(Number(pkgCfg?.creditosDiplomados ?? 0), cuposActuales.diplomados.asignados),
+      creditosCursosBase: creditosPagos.tieneDatosEnPagos
+        ? creditosPagos.creditosCursosTotal
+        : Math.max(Number(pkgCfg?.creditosCursos ?? 0), cuposActuales.cursos.asignados),
     });
 
     const esCurso = tipo === 'CURSO';

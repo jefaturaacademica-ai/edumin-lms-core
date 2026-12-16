@@ -670,7 +670,7 @@ export async function GET(req: Request) {
       let curConsumidosRestantes = curConsumidosTotal;
 
       for (const pag of contratosPagos) {
-        let pkgNombreRow: string | null = pag.paquete || pag.paquete_adquirido || null;
+        let pkgNombreRow: string | null = pag.paquete_id || pag.paquete || pag.paquete_adquirido || null;
         let snapshotDip: number | undefined = undefined;
         let snapshotCur: number | undefined = undefined;
         if (typeof pag.metodo === 'string' && (pag.metodo.startsWith('PAGARE_') || pag.metodo.startsWith('CREDITO_'))) {
