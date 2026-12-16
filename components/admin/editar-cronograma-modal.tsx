@@ -100,15 +100,10 @@ export default function EditarCronogramaModal({
         className="bg-white dark:bg-slate-900 w-full max-w-xl rounded-3xl shadow-2xl border border-slate-200 dark:border-slate-800 animate-in zoom-in-95 duration-200 max-h-[92vh] flex flex-col my-auto overflow-hidden"
       >
         {/* Header fijo */}
-        <div className="flex justify-between items-start border-b border-slate-100 dark:border-slate-800 p-4 shrink-0">
-          <div>
-            <span className="bg-indigo-100 dark:bg-indigo-950/60 text-indigo-800 dark:text-indigo-300 font-black text-[10px] px-2.5 py-0.5 rounded-full uppercase border border-indigo-200 dark:border-indigo-800/50">
-              Configuración de Cuotas y Vencimientos
-            </span>
-            <h3 className="text-base sm:text-lg font-black text-slate-900 dark:text-white mt-1">
-              Editar cronograma y cuotas (Pagaré #{creditoActual?.num_credito || (selectedCreditoIdx + 1)})
-            </h3>
-          </div>
+        <div className="flex justify-between items-center border-b border-slate-100 dark:border-slate-800 p-4 shrink-0">
+          <h3 className="text-base sm:text-lg font-black text-slate-900 dark:text-white">
+            Editar cronograma y cuotas (Pagaré #{creditoActual?.num_credito || (selectedCreditoIdx + 1)})
+          </h3>
           <button 
             type="button"
             onClick={onClose} 
@@ -120,12 +115,13 @@ export default function EditarCronogramaModal({
 
         {/* Resumen Alumno */}
         <div className="px-4 pt-3 pb-0 shrink-0">
-          <div className="bg-slate-50 dark:bg-slate-800/50 p-2.5 rounded-2xl border border-slate-200 dark:border-slate-700 text-xs space-y-0.5 font-medium">
-            <div className="truncate"><span className="text-slate-500 dark:text-slate-400">Alumno:</span> <strong className="text-slate-900 dark:text-white">{alumnoSeleccionado.nombres} {alumnoSeleccionado.apellidos}</strong></div>
-            <div className="flex gap-4">
-              <div><span className="text-slate-500 dark:text-slate-400">DNI:</span> <strong className="tabular-nums text-indigo-600 dark:text-indigo-400">{alumnoSeleccionado.numero_documento}</strong></div>
-              <div className="truncate"><span className="text-slate-500 dark:text-slate-400">Programa:</span> <strong className="text-slate-800 dark:text-slate-200">{alumnoSeleccionado.diplomado_actual}</strong></div>
-            </div>
+          <div className="bg-slate-50 dark:bg-slate-800/50 p-3 rounded-2xl border border-slate-200 dark:border-slate-700 text-xs grid grid-cols-[100px_1fr] gap-y-1.5 gap-x-3 items-start">
+            <span className="text-slate-500 dark:text-slate-400 font-semibold">Estudiante</span>
+            <strong className="text-slate-900 dark:text-white">{alumnoSeleccionado.nombres} {alumnoSeleccionado.apellidos}</strong>
+            <span className="text-slate-500 dark:text-slate-400 font-semibold">Documento</span>
+            <strong className="tabular-nums text-indigo-600 dark:text-indigo-400">{alumnoSeleccionado.numero_documento}</strong>
+            <span className="text-slate-500 dark:text-slate-400 font-semibold">Programa</span>
+            <strong className="text-slate-800 dark:text-slate-200">{creditoActual?.programa || alumnoSeleccionado.diplomado_actual || 'Sin programa'}</strong>
           </div>
         </div>
 
@@ -154,12 +150,17 @@ export default function EditarCronogramaModal({
                 </label>
                 <input
                   type="text"
+                  readOnly={Boolean(creditoActual?.nro_pagare)}
                   value={editNroPagare || ''}
-                  placeholder="2026-I-0001"
+                  placeholder="2026-0000001"
                   onChange={(e) => {
-                    if (setEditNroPagare) setEditNroPagare(e.target.value);
+                    if (!creditoActual?.nro_pagare && setEditNroPagare) setEditNroPagare(e.target.value);
                   }}
-                  className="w-full p-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-black text-slate-900 dark:text-white focus:ring-2 focus:ring-indigo-600 outline-none"
+                  className={`w-full p-2 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-black outline-none ${
+                    creditoActual?.nro_pagare
+                      ? 'bg-slate-100 dark:bg-slate-800/60 text-slate-600 dark:text-slate-300 cursor-not-allowed'
+                      : 'bg-slate-50 dark:bg-slate-800 text-slate-900 dark:text-white focus:ring-2 focus:ring-indigo-600'
+                  }`}
                 />
               </div>
             </div>

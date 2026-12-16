@@ -737,7 +737,7 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
   // Estados de Registro de Pago
   const [montoPago, setMontoPago] = useState<string>('150.00');
   const [comprobante, setComprobante] = useState<string>('');
-  const [metodo, setMetodo] = useState<string>('Yape / Plin');
+  const [metodo, setMetodo] = useState<string>('');
   const [descuento, setDescuento] = useState<string>('0.00');
   const [pagoIdParaValidar, setPagoIdParaValidar] = useState<string | null>(null);
   const [selectedCreditoIdx, setSelectedCreditoIdx] = useState<number>(0);
