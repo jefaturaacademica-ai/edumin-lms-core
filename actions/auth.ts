@@ -80,7 +80,7 @@ export async function loginWithDni(
   const admin = createAdminClient();
   const { data: profile, error: profileError } = await admin
     .from("profiles")
-    .select("id, email, numero_documento, tipo_documento, contrasena, roles, bloqueado, nombres, apellidos, paquete_adquirido, diplomados, cursos, foto_perfil, created_at, cupos_creditos, prorroga_hasta")
+    .select("id, email, numero_documento, tipo_documento, contrasena, roles, bloqueado, nombres, apellidos, diplomados, cursos, foto_perfil, created_at")
     .eq("numero_documento", dni)
     .maybeSingle();
 

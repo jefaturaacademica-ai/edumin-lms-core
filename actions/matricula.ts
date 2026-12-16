@@ -3,8 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { createClient } from "@/lib/supabase/server";
-import { calculateReleasedCredits } from "@/lib/utils/credits";
-import { parseCuposCreditosFromProfile, buildUpdatedCuposCreditos } from "@/lib/utils/profileParser";
+import { calculateEduminCredits, derivePaymentStateForCredits, sumarCreditosDesdePagos } from "@/lib/utils/credits";
+import { parseDiplomadosFromProfile } from "@/lib/utils/profileParser";
 
 export type MatriculaResult = {
   success: boolean;
@@ -38,20 +38,26 @@ export async function matricularCurso(
       | {
           numero_documento: string;
           nombres: string;
-          paquete_adquirido: string;
           cuotas_pagadas: number;
-          cupos_creditos: any;
+          paquete_adquirido?: string;
+          cupos_creditos?: any;
         }
       | null = null;
 
     // Cada reintento vuelve a calcular los créditos con el estado más reciente
     // para evitar consumir más cupos de los liberados en solicitudes paralelas.
     for (let attempt = 0; attempt < MAX_UPDATE_ATTEMPTS; attempt += 1) {
-      const { data: profile, error: profileError } = await admin
-        .from("profiles")
-        .select("id, roles, numero_documento, nombres, paquete_adquirido, cuotas_pagadas, cupos_creditos, diplomados, cursos")
-        .eq("id", user.id)
-        .maybeSingle();
+      const [{ data: profile, error: profileError }, { data: pagosData }] = await Promise.all([
+        admin
+          .from("profiles")
+          .select("id, roles, numero_documento, nombres, cuotas_pagadas, diplomados, cursos")
+          .eq("id", user.id)
+          .maybeSingle(),
+        admin
+          .from("pagos")
+          .select("id, paquete_id, creditos, paquete_snapshot, detalle_financiero, monto, estado, created_at")
+          .eq("profile_id", user.id),
+      ]);
 
       if (profileError || !profile) {
         return { success: false, message: "No fue posible obtener tu perfil." };
@@ -62,39 +68,29 @@ export async function matricularCurso(
         return { success: false, message: "Sólo los estudiantes pueden realizar matrículas." };
       }
 
-      const cupos = parseCuposCreditosFromProfile(profile);
-      const releasedCredits = calculateReleasedCredits(
-        profile.paquete_adquirido,
-        profile.cuotas_pagadas,
-        cupos.diplomados.adicionales,
-      );
+      const dipsActuales = parseDiplomadosFromProfile(profile);
+      const creditosPagos = sumarCreditosDesdePagos(pagosData || []);
+      const paymentState = derivePaymentStateForCredits({ pagos: pagosData || [], profile });
+      const eduminCredits = calculateEduminCredits({
+        paqueteAdquirido: creditosPagos.paquetePrincipalId || "COMPLETO",
+        cuotasPagadas: paymentState.cuotasPagadas,
+        cuotasTotales: paymentState.cuotasTotales,
+        tipoPago: paymentState.tipoPago,
+        diplomadosConsumidos: dipsActuales.length,
+        diplomadosRenovables: creditosPagos.diplomadosRenovables,
+        creditosDiplomadosBase: creditosPagos.creditosDiplomadosTotal,
+        creditosCursosBase: creditosPagos.creditosCursosTotal,
+      });
 
-      if (releasedCredits - cupos.diplomados.canjeados <= 0) {
+      if (eduminCredits.diplomados.disponibles <= 0) {
         return {
           success: false,
           message: "No tienes créditos disponibles. Registra una nueva cuota para continuar.",
         };
       }
 
-      const nuevosCupos = buildUpdatedCuposCreditos(profile, {
-        diplomadosCanjeados: cupos.diplomados.canjeados + 1,
-      });
-
-      const { data: updatedProfile, error: updateError } = await admin
-        .from("profiles")
-        .update({ cupos_creditos: nuevosCupos })
-        .eq("id", profile.id)
-        .select("numero_documento, nombres, paquete_adquirido, cuotas_pagadas, cupos_creditos")
-        .maybeSingle();
-
-      if (updateError) {
-        throw new Error("No fue posible actualizar los cupos del estudiante.");
-      }
-
-      if (updatedProfile) {
-        enrolledStudent = updatedProfile;
-        break;
-      }
+      enrolledStudent = profile;
+      break;
     }
 
     if (!enrolledStudent) {
