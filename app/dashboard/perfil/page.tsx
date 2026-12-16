@@ -469,7 +469,7 @@ export default function PerfilEstudiante() {
                 )}
                 {perfil?.numero_documento && (
                   <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold tabular-nums text-slate-200 bg-white/10 rounded-md border border-white/15">
-                    <span>{perfil?.tipo_documento || 'DNI'}: {perfil.numero_documento}</span>
+                    <span>{perfil?.documento_formateado || `${formatoTipoDocumento(perfil?.tipo_documento)} - ${perfil.numero_documento}`}</span>
                   </span>
                 )}
               </div>

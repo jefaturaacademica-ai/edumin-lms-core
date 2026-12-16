@@ -23,3 +23,11 @@ export function validarNumeroDocumento(valor: string, tipo: string): string | nu
   if (tipoNormalizado === 'OTRO' && !/^.{2,30}$/.test(valor)) return 'El documento debe contener entre 2 y 30 caracteres.';
   return null;
 }
+
+export function formatearDocumentoOficial(tipo?: string | null, numero?: string | null): string {
+  const num = String(numero || '').trim();
+  if (!num) return '';
+  const tipoNorm = normalizarTipoDocumento(tipo);
+  const label = tipoNorm === 'PASAPORTE' ? 'Pasaporte' : tipoNorm === 'OTRO' ? 'Otro' : tipoNorm;
+  return `${label} - ${num}`;
+}

@@ -410,7 +410,7 @@ export default function AdminPerfilPage() {
                   </span>
                   {dni && (
                     <span className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-semibold tabular-nums text-slate-200 bg-white/10 rounded-md border border-white/15">
-                      <span>DNI: {dni}</span>
+                      <span>{`${formatoTipoDocumento(perfil?.tipo_documento)} - ${dni}`}</span>
                     </span>
                   )}
                 </div>

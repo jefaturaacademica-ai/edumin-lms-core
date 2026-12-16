@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { calculateEduminCredits, derivePaymentStateForCredits } from '@/lib/utils/credits';
+import { formatearDocumentoOficial } from '@/lib/utils/documento';
 import {
   parseDiplomadosFromProfile,
   parseCursosFromProfile,
@@ -757,6 +758,7 @@ export async function GET(req: Request) {
       profile: {
         ...profile,
         foto_perfil: fotoPerfilAutenticado,
+        documento_formateado: formatearDocumentoOficial(profile.tipo_documento, profile.numero_documento),
         role: getPrimaryRoleFromProfile(profile),
         cuotas_pagadas: paymentState.cuotasPagadas,
         cuotas_totales: paymentState.cuotasTotales,
