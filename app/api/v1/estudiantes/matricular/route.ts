@@ -230,7 +230,6 @@ export async function POST(request: Request) {
         telefono: telefono ? String(telefono).trim() : '',
         diplomados: diplomadosStr,
         ...(cursosSerialized ? { cursos: cursosSerialized } : {}),
-        cuotas_pagadas: cuota_inicial_pagada ? 1 : 0,
         bloqueado: false,
         created_at: new Date().toISOString()
       });

@@ -54,7 +54,6 @@ export async function POST(request: Request) {
         apellidos: apellidos.trim(),
         telefono: telefono ? telefono.trim() : '',
         diplomado_1: programa || 'Diplomado en Seguridad y Salud Ocupacional en Minería',
-        cuotas_pagadas: 1, // Entra con la 1ra cuota pagada
         created_at: new Date().toISOString(),
         debe_cambiar_password: true
       });

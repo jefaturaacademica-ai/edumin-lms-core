@@ -1619,7 +1619,6 @@ export async function POST(request: Request) {
       email: normalizedEmail,
       telefono: telefono ? telefono.trim() : '',
       roles: { administrativo: null, academico: 'ESTUDIANTE' },
-      cuotas_pagadas: 1,
       diplomados: diplomadosSerialized,
       cursos: cursosSerialized,
       debe_cambiar_password: true,

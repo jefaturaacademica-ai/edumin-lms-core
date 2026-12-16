@@ -234,7 +234,6 @@ export async function POST(request: Request) {
           email: normalizedEmail,
           telefono: item.telefono ? String(item.telefono).trim() : '',
           roles: { administrativo: null, academico: 'ESTUDIANTE' },
-          cuotas_pagadas: 1,
           diplomados: diplomadosJson,
           cursos: cursosJson,
           debe_cambiar_password: true,
