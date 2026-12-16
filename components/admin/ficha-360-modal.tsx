@@ -1084,7 +1084,7 @@ export default function Ficha360Modal({
                           const definicion = paquetesLocales[id];
                           setPaqueteContrato(id);
                           if (definicion) {
-                            setMontoContrato(String(definicion.precioCuotas));
+                            setMontoContrato(String(definicion.precioContado));
                             setCuotasContrato(Math.max(1, Math.min(6, definicion.cuotasSugeridas || 1)));
                           }
                         }}

@@ -611,7 +611,7 @@ export async function PATCH(request: Request) {
       const packageConfig = packages[packageId];
       if (!packageConfig) return NextResponse.json({ error: 'Seleccione un paquete válido del catálogo.' }, { status: 400 });
 
-      const total = Number(monto_total ?? packageConfig.precioCuotas);
+      const total = Number(monto_total ?? packageConfig.precioContado);
       const installmentCount = Number(cuotas_totales ?? packageConfig.cuotasSugeridas ?? 1);
       if (!Number.isFinite(total) || total <= 0 || !Number.isInteger(installmentCount) || installmentCount < 1 || installmentCount > 6) {
         return NextResponse.json({ error: 'El monto debe ser positivo y el plan debe tener entre 1 y 6 cuotas.' }, { status: 400 });

@@ -46,7 +46,6 @@ export default function ConfiguracionRolesPage({ initialTab }: { initialTab?: 'r
   const [nuevoPkgNombre, setNuevoPkgNombre] = useState('');
   const [nuevoPkgDescripcion, setNuevoPkgDescripcion] = useState('');
   const [nuevoPkgPrecioContado, setNuevoPkgPrecioContado] = useState(0);
-  const [nuevoPkgPrecioCuotas, setNuevoPkgPrecioCuotas] = useState(0);
   const [nuevoPkgCuotas, setNuevoPkgCuotas] = useState(1);
   const [nuevoPkgCreditosDip, setNuevoPkgCreditosDip] = useState(1);
   const [nuevoPkgCreditosCur, setNuevoPkgCreditosCur] = useState(3);
@@ -464,7 +463,6 @@ export default function ConfiguracionRolesPage({ initialTab }: { initialTab?: 'r
       nombre: nuevoPkgNombre.trim() || `Paquete ${cleanId}`,
       descripcion: nuevoPkgDescripcion.trim() || 'Paquete personalizado configurado desde administración.',
       precioContado: Number(nuevoPkgPrecioContado) || 0,
-      precioCuotas: Number(nuevoPkgPrecioCuotas) || 0,
       cuotasSugeridas: Math.max(1, Number(nuevoPkgCuotas) || 1),
       creditosDiplomados: dipNum,
       creditosCursos: curNum,
@@ -504,7 +502,6 @@ export default function ConfiguracionRolesPage({ initialTab }: { initialTab?: 'r
       setNuevoPkgNombre('');
       setNuevoPkgDescripcion('');
       setNuevoPkgPrecioContado(0);
-      setNuevoPkgPrecioCuotas(0);
       setNuevoPkgCreditosDip(1);
       setNuevoPkgCreditosCur(3);
       setNuevoPkgDuracionMeses(12);

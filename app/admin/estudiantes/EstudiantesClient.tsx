@@ -436,9 +436,7 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
       setNuevoCursoDefectoId('');
     }
 
-    const precioBase = nuevoTipoPago === 'CONTADO'
-      ? def.precioContado
-      : (def.precioCuotas > 0 ? def.precioCuotas : def.precioContado);
+    const precioBase = Number(def.precioContado ?? 0);
     setNuevoMontoTotal(precioBase);
 
     if (nuevoTipoPago === 'CONTADO') {
@@ -456,12 +454,12 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
     const def = paquetesDisponibles[nuevoPaquete];
     if (!def) return;
 
+    const precio = Number(def.precioContado ?? 0);
     if (tipo === 'CONTADO') {
-      setNuevoMontoTotal(def.precioContado);
+      setNuevoMontoTotal(precio);
       setNuevoCuotasTotales(1);
-      setNuevoMontoCuota(def.precioContado);
+      setNuevoMontoCuota(precio);
     } else {
-      const precio = def.precioCuotas > 0 ? def.precioCuotas : def.precioContado;
       const cuotas = def.cuotasSugeridas && def.cuotasSugeridas > 1 ? def.cuotasSugeridas : 3;
       setNuevoMontoTotal(precio);
       setNuevoCuotasTotales(cuotas);
@@ -623,7 +621,7 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
       return;
     }
 
-    const precioConfigPaquete = Math.max(Number(defPaquete?.precioContado ?? 0), Number(defPaquete?.precioCuotas ?? 0));
+    const precioConfigPaquete = Number(defPaquete?.precioContado ?? 0);
     const esPaqueteGratuito = nuevoPaquete === 'BECA' || precioConfigPaquete === 0;
     if (!esPaqueteGratuito) {
       if (!Number.isFinite(nuevoMontoTotal) || nuevoMontoTotal <= 0) {
@@ -1431,11 +1429,11 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
                         <select
                           value={nuevoCodigoPais}
                           onChange={(e) => setNuevoCodigoPais(e.target.value)}
-                          className="w-32 px-2 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-semibold text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-600 cursor-pointer shrink-0"
+                          className="w-40 px-2.5 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-semibold text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-600 cursor-pointer shrink-0"
                         >
                           {LISTA_PAISES.map((p) => (
                             <option key={`${p.codigo}-${p.dialCode}`} value={p.dialCode}>
-                              {p.codigo} ({p.dialCode})
+                              {p.nombre} ({p.dialCode})
                             </option>
                           ))}
                         </select>
@@ -1505,9 +1503,7 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
                       .map((pkg) => {
                       const esSeleccionado = nuevoPaquete === pkg.id;
                       const totalCreditos = (pkg.creditosDiplomados || 0) + (pkg.creditosCursos || 0);
-                      const precioMostrar = nuevoTipoPago === 'CONTADO'
-                        ? pkg.precioContado
-                        : (pkg.precioCuotas > 0 ? pkg.precioCuotas : pkg.precioContado);
+                      const precioMostrar = Number(pkg.precioContado || 0);
 
                       return (
                         <button
