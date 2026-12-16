@@ -171,9 +171,9 @@ export function evaluarVigenciaAccesoEstudiante(
 
   let motivo: string | null = null;
   if (cuentaDesactivada) {
-    motivo = 'Tu cuenta está desactivada. Por favor, comunícate con la institución.';
+    motivo = 'Tu cuenta está desactivada, comunícate con la institución.';
   } else if (paqueteVencido) {
-    motivo = 'El periodo de acceso de tu paquete ha finalizado. Comunícate con la institución para renovarlo.';
+    motivo = 'Tu periodo de acceso ha finalizado, comunícate con la institución.';
   }
 
   return {

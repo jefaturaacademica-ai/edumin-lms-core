@@ -37,6 +37,8 @@ export function AnimatedLoginForm({ className = "" }: AnimatedLoginFormProps) {
   const [passwordValue, setPasswordValue] = useState("");
   const [infoMessage, setInfoMessage] = useState<string | null>(null);
   const [urlErrorMessage, setUrlErrorMessage] = useState<string | null>(null);
+  const [modoInvitado, setModoInvitado] = useState(false);
+  const [ocultarStateError, setOcultarStateError] = useState(false);
 
   // Estados para Recuperación / Restablecimiento de Contraseña
   const [modoRecuperar, setModoRecuperar] = useState(false);
@@ -63,13 +65,19 @@ export function AnimatedLoginForm({ className = "" }: AnimatedLoginFormProps) {
   // Escuchar si se activa/desactiva el modo invitado desde el botón superior o URL
   useEffect(() => {
     const activarInvitado = () => {
+      setModoInvitado(true);
+      setOcultarStateError(true);
+      setUrlErrorMessage(null);
       setDniValue("71234567");
       setPasswordValue("71234567");
-      setInfoMessage("Credenciales de invitado cargadas (Usuario: 71234567). Pulsa en 'Ingresar al aula virtual'.");
+      setInfoMessage("Modo invitado activo, ingresa al aula virtual para explorar.");
       window.dispatchEvent(new CustomEvent("modo-invitado-cambiado", { detail: { activo: true } }));
     };
 
     const activarEstudiante = () => {
+      setModoInvitado(false);
+      setOcultarStateError(true);
+      setUrlErrorMessage(null);
       setDniValue("");
       setPasswordValue("");
       setInfoMessage(null);
@@ -82,9 +90,9 @@ export function AnimatedLoginForm({ className = "" }: AnimatedLoginFormProps) {
     }
     const errParam = searchParams?.get("error");
     if (errParam === "cuenta_desactivada") {
-      setUrlErrorMessage("Tu cuenta está desactivada. Por favor, comunícate con la institución.");
+      setUrlErrorMessage("Tu cuenta está desactivada, comunícate con la institución.");
     } else if (errParam === "paquete_vencido") {
-      setUrlErrorMessage("El periodo de acceso de tu paquete ha finalizado. Comunícate con la institución para renovarlo.");
+      setUrlErrorMessage("Tu periodo de acceso ha finalizado, comunícate con la institución.");
     } else {
       setUrlErrorMessage(null);
     }
@@ -102,19 +110,13 @@ export function AnimatedLoginForm({ className = "" }: AnimatedLoginFormProps) {
   }, [searchParams]);
 
   const handleDniChange = (val: string) => {
+    if (modoInvitado) return;
     setDniValue(val);
-    if (val !== "71234567" && infoMessage) {
-      setInfoMessage(null);
-      window.dispatchEvent(new CustomEvent("modo-invitado-cambiado", { detail: { activo: false } }));
-    }
   };
 
   const handlePasswordChange = (val: string) => {
+    if (modoInvitado) return;
     setPasswordValue(val);
-    if (val !== "71234567" && infoMessage) {
-      setInfoMessage(null);
-      window.dispatchEvent(new CustomEvent("modo-invitado-cambiado", { detail: { activo: false } }));
-    }
   };
 
   // Manejador: Verificar identidad (Paso 1)
@@ -216,9 +218,6 @@ export function AnimatedLoginForm({ className = "" }: AnimatedLoginFormProps) {
         {recuperarPaso === 1 && (
           <div>
             <div className="mb-6">
-              <div className="size-12 mx-auto rounded-2xl bg-indigo-600/20 border border-indigo-500/30 flex items-center justify-center text-indigo-400 mb-3 shadow-inner">
-                <KeyRound className="size-6" />
-              </div>
               <h2 className="text-base sm:text-lg font-bold text-white tracking-wide">
                 Restablecer contraseña
               </h2>
@@ -286,7 +285,7 @@ export function AnimatedLoginForm({ className = "" }: AnimatedLoginFormProps) {
                 className="w-full text-center text-xs text-slate-400 hover:text-white transition mt-3 flex items-center justify-center gap-1.5 cursor-pointer py-1"
               >
                 <ArrowLeft className="size-3.5" />
-                <span>Volver al formulario de acceso</span>
+                <span>Volver al inicio de sesión</span>
               </button>
             </form>
           </div>
@@ -497,7 +496,7 @@ export function AnimatedLoginForm({ className = "" }: AnimatedLoginFormProps) {
             ) : (
               <ArrowLeft className="size-3.5" />
             )}
-            <span>{cerrandoSesion ? "Cerrando sesión..." : "Volver al formulario de acceso"}</span>
+            <span>{cerrandoSesion ? "Cerrando sesión..." : "Volver al inicio de sesión"}</span>
           </button>
         </div>
       </div>
@@ -529,7 +528,12 @@ export function AnimatedLoginForm({ className = "" }: AnimatedLoginFormProps) {
       </div>
 
       {/* Formulario de Inicio de Sesión */}
-      <form action={formAction} className="space-y-4 text-left" noValidate>
+      <form
+        action={formAction}
+        onSubmit={() => setOcultarStateError(false)}
+        className="space-y-4 text-left"
+        noValidate
+      >
         {/* Campo Usuario */}
         <div className="space-y-1.5">
           <label className="text-xs font-semibold text-slate-300 tracking-wide block" htmlFor="dni">
@@ -543,9 +547,12 @@ export function AnimatedLoginForm({ className = "" }: AnimatedLoginFormProps) {
             <input
               ref={dniInputRef}
               autoComplete="username"
-              className="h-11 w-full rounded-xl border border-white/15 bg-white/[0.05] pl-11 pr-4 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
+              className={`h-11 w-full rounded-xl border border-white/15 bg-white/[0.05] pl-11 pr-4 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 ${
+                modoInvitado ? "cursor-not-allowed opacity-80 bg-white/[0.03]" : ""
+              }`}
               id="dni"
               name="dni"
+              readOnly={modoInvitado}
               value={dniValue}
               onChange={(e) => handleDniChange(e.target.value)}
               placeholder="Ingresa tu usuario"
@@ -581,9 +588,12 @@ export function AnimatedLoginForm({ className = "" }: AnimatedLoginFormProps) {
             />
             <input
               autoComplete="current-password"
-              className="h-11 w-full rounded-xl border border-white/15 bg-white/[0.05] pl-11 pr-11 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
+              className={`h-11 w-full rounded-xl border border-white/15 bg-white/[0.05] pl-11 pr-11 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20 ${
+                modoInvitado ? "cursor-not-allowed opacity-80 bg-white/[0.03]" : ""
+              }`}
               id="password"
               name="password"
+              readOnly={modoInvitado}
               value={passwordValue}
               onChange={(e) => handlePasswordChange(e.target.value)}
               placeholder="Ingresa tu contraseña"
@@ -601,20 +611,19 @@ export function AnimatedLoginForm({ className = "" }: AnimatedLoginFormProps) {
           </div>
         </div>
 
-        {/* Mensaje Informativo (ej. modo invitado) */}
-        {infoMessage && (
-          <div className="flex items-center gap-2 rounded-xl bg-indigo-500/10 border border-indigo-500/25 px-3 py-2 text-xs text-indigo-200">
-            <Sparkles className="size-3.5 text-indigo-400 shrink-0" />
-            <p className="leading-tight text-[11px]">{infoMessage}</p>
-          </div>
-        )}
-
-        {/* Mensaje de Error */}
-        {(state.error || urlErrorMessage) && (
-          <p aria-live="polite" className="rounded-xl bg-rose-500/15 border border-rose-500/30 px-3 py-2 text-xs text-rose-300 leading-tight">
-            {state.error || urlErrorMessage}
-          </p>
-        )}
+        {/* Espacio reservado fijo para mensajes de estado (evita que los campos se muevan) */}
+        <div className="min-h-[52px] flex items-center">
+          {(!ocultarStateError && (state.error || urlErrorMessage)) ? (
+            <p aria-live="polite" className="w-full rounded-xl bg-rose-500/15 border border-rose-500/30 px-3 py-2 text-xs text-rose-300 leading-tight">
+              {state.error || urlErrorMessage}
+            </p>
+          ) : infoMessage ? (
+            <div className="w-full flex items-center gap-2 rounded-xl bg-indigo-500/10 border border-indigo-500/25 px-3 py-2 text-xs text-indigo-200">
+              <Sparkles className="size-3.5 text-indigo-400 shrink-0" />
+              <p className="leading-tight text-[11px]">{infoMessage}</p>
+            </div>
+          ) : null}
+        </div>
 
         {/* Botón Principal de Acceso en Indigo Institucional */}
         <div className="pt-2">

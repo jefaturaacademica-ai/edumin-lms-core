@@ -89,7 +89,7 @@ export async function loginWithDni(
   }
 
   if (profile.bloqueado) {
-    return { error: "Tu cuenta está desactivada. Por favor, comunícate con la institución." };
+    return { error: "Tu cuenta está desactivada, comunícate con la institución." };
   }
 
   const [{ data: rawPagos }, paquetesMap] = await Promise.all([
