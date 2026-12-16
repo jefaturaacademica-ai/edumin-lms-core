@@ -363,7 +363,7 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
 
   const [nuevoTipoDoc, setNuevoTipoDoc] = useState<'DNI' | 'CE' | 'PASAPORTE' | 'OTRO'>('DNI');
   const [nuevoDni, setNuevoDni] = useState('');
-  const [nuevoMetodoInicial, setNuevoMetodoInicial] = useState<string>('Yape / Plin');
+  const [nuevoMetodoInicial, setNuevoMetodoInicial] = useState<string>('');
   const [nuevoNombres, setNuevoNombres] = useState('');
   const [nuevoApellidos, setNuevoApellidos] = useState('');
   const [nuevoEmail, setNuevoEmail] = useState('');
@@ -372,10 +372,10 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
   const [nuevoFechaNacimiento, setNuevoFechaNacimiento] = useState('');
   const [paquetesDisponibles, setPaquetesDisponibles] = useState<Record<string, PaqueteDefinicion>>({});
   const [nuevoPaquete, setNuevoPaquete] = useState<string>('COMPLETO');
-  const [nuevoTipoPago, setNuevoTipoPago] = useState<'CONTADO' | 'CUOTAS'>('CUOTAS');
-  const [nuevoCuotasTotales, setNuevoCuotasTotales] = useState(3);
-  const [nuevoMontoTotal, setNuevoMontoTotal] = useState(540);
-  const [nuevoMontoCuota, setNuevoMontoCuota] = useState(180);
+  const [nuevoTipoPago, setNuevoTipoPago] = useState<'' | 'CONTADO' | 'CUOTAS'>('');
+  const [nuevoCuotasTotales, setNuevoCuotasTotales] = useState<number | ''>('');
+  const [nuevoMontoTotal, setNuevoMontoTotal] = useState<number | ''>('');
+  const [nuevoMontoCuota, setNuevoMontoCuota] = useState<number | ''>('');
   const [nuevoDiplomado1, setNuevoDiplomado1] = useState('');
   const [mostrarPaquetesPersonalizados, setMostrarPaquetesPersonalizados] = useState(false);
   const [nuevoCursoDefectoId, setNuevoCursoDefectoId] = useState('');
@@ -442,28 +442,25 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
     if (nuevoTipoPago === 'CONTADO') {
       setNuevoCuotasTotales(1);
       setNuevoMontoCuota(precioBase);
-    } else {
-      const cuotas = def.cuotasSugeridas && def.cuotasSugeridas > 1 ? def.cuotasSugeridas : 3;
-      setNuevoCuotasTotales(cuotas);
-      setNuevoMontoCuota(cuotas > 0 ? Math.round(precioBase / cuotas) : precioBase);
+    } else if (nuevoTipoPago === 'CUOTAS') {
+      setNuevoCuotasTotales('');
+      setNuevoMontoCuota('');
     }
   };
 
   const handleCambioTipoPago = (tipo: 'CONTADO' | 'CUOTAS') => {
     setNuevoTipoPago(tipo);
     const def = paquetesDisponibles[nuevoPaquete];
-    if (!def) return;
+    const precio = def ? Number(def.precioContado ?? 0) : Number(nuevoMontoTotal || 0);
 
-    const precio = Number(def.precioContado ?? 0);
     if (tipo === 'CONTADO') {
-      setNuevoMontoTotal(precio);
+      if (def) setNuevoMontoTotal(precio);
       setNuevoCuotasTotales(1);
-      setNuevoMontoCuota(precio);
+      setNuevoMontoCuota(precio > 0 ? precio : '');
     } else {
-      const cuotas = def.cuotasSugeridas && def.cuotasSugeridas > 1 ? def.cuotasSugeridas : 3;
-      setNuevoMontoTotal(precio);
-      setNuevoCuotasTotales(cuotas);
-      setNuevoMontoCuota(cuotas > 0 ? Math.round(precio / cuotas) : precio);
+      if (def) setNuevoMontoTotal(precio);
+      setNuevoCuotasTotales('');
+      setNuevoMontoCuota('');
     }
   };
 
@@ -599,15 +596,7 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
     }
     const telRaw = nuevoTelefono.trim();
     if (telRaw) {
-      if (/[a-zA-Z]/.test(telRaw)) {
-        setMensajeNuevo({ texto: 'El número de teléfono no debe contener letras.', tipo: 'error' });
-        return;
-      }
       const telDigits = telRaw.replace(/\D/g, '');
-      if (nuevoCodigoPais === '+51' && telDigits.length !== 9) {
-        setMensajeNuevo({ texto: 'Para Perú (+51), el número de celular debe tener exactamente 9 dígitos.', tipo: 'error' });
-        return;
-      }
       if (telDigits.length < 7 || telDigits.length > 15) {
         setMensajeNuevo({ texto: 'El número de teléfono debe tener entre 7 y 15 dígitos.', tipo: 'error' });
         return;
@@ -621,25 +610,37 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
       return;
     }
 
+    if (!nuevoTipoPago) {
+      setMensajeNuevo({ texto: 'Por favor seleccione la forma de pago (En cuotas o Al contado).', tipo: 'error' });
+      return;
+    }
+
+    const montoTotalNum = Number(nuevoMontoTotal);
+    const montoCuotaNum = Number(nuevoMontoCuota);
+    const cuotasTotalesNum = Number(nuevoCuotasTotales);
     const precioConfigPaquete = Number(defPaquete?.precioContado ?? 0);
     const esPaqueteGratuito = nuevoPaquete === 'BECA' || precioConfigPaquete === 0;
     if (!esPaqueteGratuito) {
-      if (!Number.isFinite(nuevoMontoTotal) || nuevoMontoTotal <= 0) {
+      if (nuevoTipoPago === 'CUOTAS' && (!nuevoCuotasTotales || !Number.isFinite(cuotasTotalesNum) || cuotasTotalesNum < 2)) {
+        setMensajeNuevo({ texto: 'Por favor seleccione el número de cuotas.', tipo: 'error' });
+        return;
+      }
+      if (nuevoMontoTotal === '' || !Number.isFinite(montoTotalNum) || montoTotalNum <= 0) {
         setMensajeNuevo({ texto: 'Configure un monto total válido mayor a S/ 0.00 en la sección financiera.', tipo: 'error' });
         return;
       }
-      if (!Number.isFinite(nuevoMontoCuota) || nuevoMontoCuota <= 0) {
-        setMensajeNuevo({ texto: 'Configure el monto de la cuota inicial / pago inicial mayor a S/ 0.00.', tipo: 'error' });
+      if (nuevoMontoCuota === '' || !Number.isFinite(montoCuotaNum) || montoCuotaNum <= 0) {
+        setMensajeNuevo({ texto: 'Ingrese el monto de la cuota inicial / pagada al ingresar mayor a S/ 0.00.', tipo: 'error' });
         return;
       }
-      if (nuevoMontoCuota > nuevoMontoTotal) {
+      if (montoCuotaNum > montoTotalNum) {
         setMensajeNuevo({ texto: 'El monto de la cuota inicial no puede superar el monto total.', tipo: 'error' });
         return;
       }
-      if (nuevoTipoPago === 'CUOTAS' && (!Number.isFinite(nuevoCuotasTotales) || nuevoCuotasTotales < 2)) {
-        setMensajeNuevo({ texto: 'Para modalidad en cuotas, seleccione al menos 2 cuotas.', tipo: 'error' });
-        return;
-      }
+    }
+    if (!nuevoMetodoInicial) {
+      setMensajeNuevo({ texto: 'Por favor seleccione el método de pago de la cuota inicial.', tipo: 'error' });
+      return;
     }
 
     setGuardandoNuevo(true);
@@ -663,9 +664,9 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
           fecha_nacimiento: nuevoFechaNacimiento ? nuevoFechaNacimiento.trim() : null,
           paquete_adquirido: nuevoPaquete,
           tipo_pago: nuevoTipoPago,
-          cuotas_totales: nuevoCuotasTotales,
-          monto_total: nuevoMontoTotal,
-          monto_cuota: nuevoMontoCuota,
+          cuotas_totales: nuevoTipoPago === 'CONTADO' ? 1 : (Number(nuevoCuotasTotales) || 1),
+          monto_total: Number(nuevoMontoTotal) || 0,
+          monto_cuota: Number(nuevoMontoCuota) || 0,
           metodo_pago_inicial: nuevoMetodoInicial,
           diplomado_1: esSoloCursos ? null : nuevoDiplomado1,
           curso_por_defecto: cursoSeleccionado
@@ -691,7 +692,11 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
         // Limpiar formulario
         setNuevoTipoDoc('DNI');
         setNuevoDni('');
-        setNuevoMetodoInicial('Yape / Plin');
+        setNuevoMetodoInicial('');
+        setNuevoTipoPago('');
+        setNuevoCuotasTotales('');
+        setNuevoMontoTotal('');
+        setNuevoMontoCuota('');
         setNuevoNombres('');
         setNuevoApellidos('');
         setNuevoEmail('');
@@ -1008,7 +1013,7 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
                   : 'border-transparent text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
               }`}
             >
-              <Users className="w-4 h-4 text-indigo-600" />
+              <Users className="w-4 h-4" />
               Directorio de estudiantes ({estudiantes.length})
             </button>
 
@@ -1021,7 +1026,7 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
                   : 'border-transparent text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
               }`}
             >
-              <UserPlus className="w-4 h-4 text-emerald-600" /> 
+              <UserPlus className="w-4 h-4" /> 
               Nuevo estudiante
             </button>
 
@@ -1030,11 +1035,11 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
               onClick={() => setActiveTab('masivo')}
               className={`pb-3 px-5 font-bold text-xs sm:text-sm transition border-b-2 cursor-pointer flex items-center gap-2 whitespace-nowrap ${
                 activeTab === 'masivo' 
-                  ? 'border-emerald-600 text-emerald-600 dark:text-emerald-400' 
+                  ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400' 
                   : 'border-transparent text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
               }`}
             >
-              <FileSpreadsheet className="w-4 h-4 text-emerald-600" /> 
+              <FileSpreadsheet className="w-4 h-4" /> 
               Carga masiva (Excel)
             </button>
 
@@ -1043,11 +1048,11 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
               onClick={() => setActiveTab('solicitudes')}
               className={`pb-3 px-5 font-bold text-xs sm:text-sm transition border-b-2 cursor-pointer flex items-center gap-2 whitespace-nowrap ${
                 activeTab === 'solicitudes' 
-                  ? 'border-sky-600 text-sky-600 dark:text-sky-400' 
+                  ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400' 
                   : 'border-transparent text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
               }`}
             >
-              <FileText className="w-4 h-4 text-sky-600" /> 
+              <FileText className="w-4 h-4" /> 
               Solicitudes de rectificación
               {solicitudesDatos.filter(s => s.estado === 'Pendiente').length > 0 && (
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300">
@@ -1300,16 +1305,9 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
             <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200 dark:border-slate-800 p-6 sm:p-10 shadow-sm max-w-4xl mx-auto space-y-8">
               
               <div className="border-b border-slate-100 dark:border-slate-800 pb-5">
-                <div className="inline-flex items-center gap-2 px-3 py-1 bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 rounded-full text-xs font-bold mb-2">
-                  <UserPlus className="w-3.5 h-3.5" /> Formulario de alta y matrícula directa
-                </div>
-
                 <h2 className="text-2xl font-bold text-slate-900 dark:text-white">
                   Registrar nuevo estudiante (Manual)
                 </h2>
-                <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-                  Crea la cuenta en Supabase Auth y el perfil en la base de datos. La contraseña inicial será automáticamente su número de DNI o carnet.
-                </p>
               </div>
 
               {mensajeNuevo && (
@@ -1428,7 +1426,13 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
                       <div className="flex gap-2">
                         <select
                           value={nuevoCodigoPais}
-                          onChange={(e) => setNuevoCodigoPais(e.target.value)}
+                          onChange={(e) => {
+                            const code = e.target.value;
+                            setNuevoCodigoPais(code);
+                            if (code === '+51') {
+                              setNuevoTelefono((prev) => prev.replace(/\D/g, '').slice(0, 9));
+                            }
+                          }}
                           className="w-40 px-2.5 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-semibold text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-600 cursor-pointer shrink-0"
                         >
                           {LISTA_PAISES.map((p) => (
@@ -1440,10 +1444,16 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
                         <div className="relative flex-1 min-w-0">
                           <Phone className="w-4 h-4 text-slate-400 absolute left-3 top-3 pointer-events-none" />
                           <input 
-                            type="tel" 
-                            placeholder="987654321"
+                            type="tel"
+                            inputMode="numeric"
+                            maxLength={nuevoCodigoPais === '+51' ? 9 : 15}
+                            placeholder={nuevoCodigoPais === '+51' ? '9 dígitos (ej. 987654321)' : 'Número de teléfono'}
                             value={nuevoTelefono}
-                            onChange={(e) => setNuevoTelefono(e.target.value)}
+                            onChange={(e) => {
+                              const soloDigitos = e.target.value.replace(/\D/g, '');
+                              const maxLen = nuevoCodigoPais === '+51' ? 9 : 15;
+                              setNuevoTelefono(soloDigitos.slice(0, maxLen));
+                            }}
                             className="w-full pl-9 pr-3 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-semibold text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-600"
                           />
                         </div>
@@ -1530,7 +1540,12 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
                           </div>
 
                           <div className="text-[11px] text-slate-500 mt-2 space-y-0.5">
-                            <div>• {pkg.creditosDiplomados} {pkg.creditosDiplomados === 1 ? 'crédito de diplomado' : 'créditos de diplomados'}</div>
+                            <div>
+                              • {pkg.creditosDiplomados}{' '}
+                              {pkg.creditosDiplomados === 1
+                                ? (pkg.diplomadosRenovables ? 'crédito de diplomado renovable' : 'crédito de diplomado')
+                                : (pkg.diplomadosRenovables ? 'créditos de diplomados renovables' : 'créditos de diplomados')}
+                            </div>
                             <div>• {pkg.creditosCursos} créditos de cursos</div>
                             <div className="font-bold text-indigo-600 dark:text-indigo-300 pt-1">
                               Total: {totalCreditos} créditos EDUMIN
@@ -1654,15 +1669,18 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
                         Número de cuotas
                       </label>
                       <select
-                        disabled={nuevoTipoPago === 'CONTADO'}
+                        disabled={!nuevoTipoPago || nuevoTipoPago === 'CONTADO'}
                         value={nuevoCuotasTotales}
-                        onChange={(e) => setNuevoCuotasTotales(Number(e.target.value))}
+                        onChange={(e) => setNuevoCuotasTotales(e.target.value ? Number(e.target.value) : '')}
                         className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-semibold text-slate-900 dark:text-slate-100 disabled:opacity-50"
                       >
-                        {nuevoTipoPago === 'CONTADO' ? (
+                        {!nuevoTipoPago ? (
+                          <option value="">Seleccione forma de pago...</option>
+                        ) : nuevoTipoPago === 'CONTADO' ? (
                           <option value={1}>1 cuota única (al contado)</option>
                         ) : (
                           <>
+                            <option value="">Seleccione número de cuotas...</option>
                             <option value={2}>2 cuotas</option>
                             <option value={3}>3 cuotas (estándar)</option>
                             <option value={4}>4 cuotas</option>
@@ -1679,8 +1697,9 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
                       <input 
                         type="number"
                         step="0.01"
+                        placeholder="Ej: 540.00"
                         value={nuevoMontoTotal}
-                        onChange={(e) => setNuevoMontoTotal(Number(e.target.value))}
+                        onChange={(e) => setNuevoMontoTotal(e.target.value === '' ? '' : Number(e.target.value))}
                         className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-semibold text-slate-900 dark:text-slate-100"
                       />
                     </div>
@@ -1692,8 +1711,9 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
                       <input 
                         type="number"
                         step="0.01"
+                        placeholder="Ej: 180.00"
                         value={nuevoMontoCuota}
-                        onChange={(e) => setNuevoMontoCuota(Number(e.target.value))}
+                        onChange={(e) => setNuevoMontoCuota(e.target.value === '' ? '' : Number(e.target.value))}
                         className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-semibold text-slate-900 dark:text-slate-100"
                       />
                     </div>
@@ -1708,6 +1728,7 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
                         onChange={(e) => setNuevoMetodoInicial(e.target.value)}
                         className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-semibold text-slate-900 dark:text-slate-100"
                       >
+                        <option value="">Seleccione método de pago...</option>
                         {METODOS_PAGO.map((metodoPago) => <option key={metodoPago} value={metodoPago}>{metodoPago}</option>)}
                       </select>
                     </div>
@@ -1715,10 +1736,10 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
 
                   <div className="p-3 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-2xl text-[11px] text-slate-600 dark:text-slate-400 flex items-center justify-between">
                     <span>
-                      Saldo pendiente al ingresar: <strong className="text-slate-900 dark:text-white">S/ {Math.max(0, nuevoMontoTotal - nuevoMontoCuota).toFixed(2)}</strong>
+                      Saldo pendiente al ingresar: <strong className="text-slate-900 dark:text-white">S/ {Math.max(0, Number(nuevoMontoTotal || 0) - Number(nuevoMontoCuota || 0)).toFixed(2)}</strong>
                     </span>
                     <span className="font-bold text-indigo-600 dark:text-indigo-400">
-                      {nuevoTipoPago === 'CONTADO' ? 'Constancia de no adeudo inmediata' : 'Cuota 01 pagada'}
+                      {!nuevoTipoPago ? 'Pendiente de configurar' : nuevoTipoPago === 'CONTADO' ? 'Constancia de no adeudo inmediata' : 'Cuota 01 pagada'}
                     </span>
                   </div>
                 </div>

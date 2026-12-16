@@ -1700,7 +1700,7 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                     : 'border-transparent text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
                 }`}
               >
-                <Award className="w-4 h-4 text-indigo-600" />
+                <Award className="w-4 h-4" />
                 Certificados emitidos ({certificadosEmitidos.length})
               </button>
 
@@ -1713,7 +1713,7 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                     : 'border-transparent text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
                 }`}
               >
-                <LayoutTemplate className="w-4 h-4 text-purple-600" /> 
+                <LayoutTemplate className="w-4 h-4" /> 
                 Modelos de certificados ({modelosCertificados.length})
               </button>
 
@@ -1726,7 +1726,7 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                     : 'border-transparent text-slate-500 hover:text-slate-700 dark:hover:text-slate-300'
                 }`}
               >
-                <Sparkles className="w-4 h-4 text-amber-500" /> 
+                <Sparkles className="w-4 h-4" /> 
                 Certificaciones externas ({solicitudesCip.length})
               </button>
 
