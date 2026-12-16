@@ -184,17 +184,21 @@ export async function POST(request: Request) {
       }
 
       const updatedCredits = calculateEduminCredits({
-        paqueteAdquirido: profile.paquete_adquirido || 'COMPLETO',
+        paqueteAdquirido: creditosPagos.paquetePrincipalId || profile.paquete_adquirido || 'COMPLETO',
         cuotasPagadas: paymentState.cuotasPagadas,
         cuotasTotales: paymentState.cuotasTotales,
         tipoPago: paymentState.tipoPago,
         diplomadosConsumidos: diplomadosActuales.length,
         cursosConsumidos: filtrarCursosReales(cursosNuevos).length,
-        creditosExtraDiplomados: cuposActuales.diplomados.adicionales,
-        creditosExtraCursos: cuposActuales.cursos.adicionales,
-        diplomadosRenovables: pkgCfg?.diplomadosRenovables,
-        creditosDiplomadosBase: Math.max(Number(pkgCfg?.creditosDiplomados ?? 0), cuposActuales.diplomados.asignados),
-        creditosCursosBase: Math.max(Number(pkgCfg?.creditosCursos ?? 0), cuposActuales.cursos.asignados),
+        creditosExtraDiplomados: creditosPagos.tieneDatosEnPagos ? 0 : cuposActuales.diplomados.adicionales,
+        creditosExtraCursos: creditosPagos.tieneDatosEnPagos ? 0 : cuposActuales.cursos.adicionales,
+        diplomadosRenovables: creditosPagos.tieneDatosEnPagos ? creditosPagos.diplomadosRenovables : pkgCfg?.diplomadosRenovables,
+        creditosDiplomadosBase: creditosPagos.tieneDatosEnPagos
+          ? creditosPagos.creditosDiplomadosTotal
+          : Math.max(Number(pkgCfg?.creditosDiplomados ?? 0), cuposActuales.diplomados.asignados),
+        creditosCursosBase: creditosPagos.tieneDatosEnPagos
+          ? creditosPagos.creditosCursosTotal
+          : Math.max(Number(pkgCfg?.creditosCursos ?? 0), cuposActuales.cursos.asignados),
       });
 
       return NextResponse.json({
@@ -317,17 +321,21 @@ export async function POST(request: Request) {
     }
 
     const updatedCredits = calculateEduminCredits({
-      paqueteAdquirido: profile.paquete_adquirido || 'COMPLETO',
+      paqueteAdquirido: creditosPagos.paquetePrincipalId || profile.paquete_adquirido || 'COMPLETO',
       cuotasPagadas: paymentState.cuotasPagadas,
       cuotasTotales: paymentState.cuotasTotales,
       tipoPago: paymentState.tipoPago,
       diplomadosConsumidos: diplomadosNuevos.length,
       cursosConsumidos: filtrarCursosReales(cursosNuevos).length,
-      creditosExtraDiplomados: cuposActuales.diplomados.adicionales,
-      creditosExtraCursos: cuposActuales.cursos.adicionales,
-      diplomadosRenovables: pkgCfg?.diplomadosRenovables,
-      creditosDiplomadosBase: Math.max(Number(pkgCfg?.creditosDiplomados ?? 0), cuposActuales.diplomados.asignados),
-      creditosCursosBase: Math.max(Number(pkgCfg?.creditosCursos ?? 0), cuposActuales.cursos.asignados),
+      creditosExtraDiplomados: creditosPagos.tieneDatosEnPagos ? 0 : cuposActuales.diplomados.adicionales,
+      creditosExtraCursos: creditosPagos.tieneDatosEnPagos ? 0 : cuposActuales.cursos.adicionales,
+      diplomadosRenovables: creditosPagos.tieneDatosEnPagos ? creditosPagos.diplomadosRenovables : pkgCfg?.diplomadosRenovables,
+      creditosDiplomadosBase: creditosPagos.tieneDatosEnPagos
+        ? creditosPagos.creditosDiplomadosTotal
+        : Math.max(Number(pkgCfg?.creditosDiplomados ?? 0), cuposActuales.diplomados.asignados),
+      creditosCursosBase: creditosPagos.tieneDatosEnPagos
+        ? creditosPagos.creditosCursosTotal
+        : Math.max(Number(pkgCfg?.creditosCursos ?? 0), cuposActuales.cursos.asignados),
     });
 
     return NextResponse.json({
