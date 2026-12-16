@@ -873,6 +873,8 @@ export default function Ficha360Modal({
                       </label>
                       <input 
                         type="date"
+                        min="1900-01-01"
+                        max={new Date().toISOString().split('T')[0]}
                         value={editFechaNacimiento}
                         onChange={(e) => setEditFechaNacimiento(e.target.value)}
                         className="w-full px-3.5 py-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold tabular-nums text-slate-900 dark:text-white outline-none focus:border-indigo-500 transition-colors"
@@ -987,6 +989,8 @@ export default function Ficha360Modal({
                       </label>
                       <input 
                         type="date"
+                        min="2020-01-01"
+                        max="9999-12-31"
                         value={editProrroga}
                         onChange={(e) => setEditProrroga(e.target.value)}
                         className="w-full px-3.5 py-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold tabular-nums text-slate-900 dark:text-white outline-none focus:border-indigo-500 transition-colors"
@@ -1096,7 +1100,7 @@ export default function Ficha360Modal({
                     <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
                       <div>
                         <label className="mb-1 block text-xs font-bold text-slate-700 dark:text-slate-300">Fecha de compra</label>
-                        <input type="date" required value={fechaCompraContrato} onChange={(e) => setFechaCompraContrato(e.target.value)} className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white" />
+                        <input type="date" min="2020-01-01" max="9999-12-31" required value={fechaCompraContrato} onChange={(e) => setFechaCompraContrato(e.target.value)} className="w-full rounded-xl border border-slate-200 bg-slate-50 px-3 py-2.5 text-xs text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-white" />
                       </div>
                       <div>
                         <label className="mb-1 block text-xs font-bold text-slate-700 dark:text-slate-300">Número de cuotas</label>

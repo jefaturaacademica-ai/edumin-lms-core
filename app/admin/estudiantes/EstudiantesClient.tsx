@@ -381,6 +381,7 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
   const [nuevoCursoDefectoId, setNuevoCursoDefectoId] = useState('');
   const [guardandoNuevo, setGuardandoNuevo] = useState(false);
   const [mensajeNuevo, setMensajeNuevo] = useState<{ texto: string; tipo: 'exito' | 'error' } | null>(null);
+  const [erroresNuevo, setErroresNuevo] = useState<Record<string, string>>({});
 
   useEffect(() => {
     // 1. Hidratación instantánea desde caché si existe
@@ -580,39 +581,50 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
 
   const handleCrearEstudianteSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!nuevoDni.trim() || !nuevoNombres.trim() || !nuevoApellidos.trim() || !nuevoEmail.trim()) {
-      setMensajeNuevo({ texto: 'Por favor complete todos los campos obligatorios (*).', tipo: 'error' });
-      return;
+    const errs: Record<string, string> = {};
+
+    if (!nuevoDni.trim()) {
+      errs.dni = 'Ingrese el número de documento.';
+    } else {
+      const errorDocumento = validarNumeroDocumento(nuevoDni.trim(), nuevoTipoDoc);
+      if (errorDocumento) errs.dni = errorDocumento;
     }
-    const errorDocumento = validarNumeroDocumento(nuevoDni.trim(), nuevoTipoDoc);
-    if (errorDocumento) {
-      setMensajeNuevo({ texto: errorDocumento, tipo: 'error' });
-      return;
-    }
+
     const emailTrim = nuevoEmail.trim();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(emailTrim)) {
-      setMensajeNuevo({ texto: 'Ingrese un correo electrónico válido (ejemplo: alumno@dominio.com).', tipo: 'error' });
-      return;
+    if (!emailTrim) {
+      errs.email = 'Ingrese el correo electrónico.';
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(emailTrim)) {
+      errs.email = 'Ingrese un correo electrónico válido (ejemplo: alumno@dominio.com).';
     }
+
+    if (!nuevoNombres.trim()) errs.nombres = 'Ingrese los nombres.';
+    if (!nuevoApellidos.trim()) errs.apellidos = 'Ingrese los apellidos.';
+
     const telRaw = nuevoTelefono.trim();
     if (telRaw) {
       const telDigits = telRaw.replace(/\D/g, '');
       if (telDigits.length < 7 || telDigits.length > 15) {
-        setMensajeNuevo({ texto: 'El número de teléfono debe tener entre 7 y 15 dígitos.', tipo: 'error' });
-        return;
+        errs.telefono = 'El número de teléfono debe tener entre 7 y 15 dígitos.';
+      }
+    }
+
+    if (nuevoFechaNacimiento.trim()) {
+      const mFecha = nuevoFechaNacimiento.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      const anioNac = mFecha ? Number(mFecha[1]) : 0;
+      const anioActual = new Date().getFullYear();
+      if (!mFecha || anioNac < 1900 || anioNac > anioActual) {
+        errs.fechaNacimiento = `Ingrese una fecha de nacimiento válida (año entre 1900 y ${anioActual}).`;
       }
     }
 
     const defPaquete = paquetesDisponibles[nuevoPaquete];
     const esSoloCursos = Number(defPaquete?.creditosDiplomados ?? 1) === 0;
     if (!esSoloCursos && !nuevoDiplomado1.trim()) {
-      setMensajeNuevo({ texto: 'Por favor seleccione el diplomado inicial de ingreso.', tipo: 'error' });
-      return;
+      errs.diplomado1 = 'Seleccione el diplomado inicial de ingreso.';
     }
 
     if (!nuevoTipoPago) {
-      setMensajeNuevo({ texto: 'Por favor seleccione la forma de pago (En cuotas o Al contado).', tipo: 'error' });
-      return;
+      errs.tipoPago = 'Seleccione la forma de pago.';
     }
 
     const montoTotalNum = Number(nuevoMontoTotal);
@@ -622,27 +634,28 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
     const esPaqueteGratuito = nuevoPaquete === 'BECA' || precioConfigPaquete === 0;
     if (!esPaqueteGratuito) {
       if (nuevoTipoPago === 'CUOTAS' && (!nuevoCuotasTotales || !Number.isFinite(cuotasTotalesNum) || cuotasTotalesNum < 2)) {
-        setMensajeNuevo({ texto: 'Por favor seleccione el número de cuotas.', tipo: 'error' });
-        return;
+        errs.cuotasTotales = 'Seleccione el número de cuotas.';
       }
       if (nuevoMontoTotal === '' || !Number.isFinite(montoTotalNum) || montoTotalNum <= 0) {
-        setMensajeNuevo({ texto: 'Configure un monto total válido mayor a S/ 0.00 en la sección financiera.', tipo: 'error' });
-        return;
+        errs.montoTotal = 'Ingrese un monto total mayor a S/ 0.00.';
       }
       if (nuevoMontoCuota === '' || !Number.isFinite(montoCuotaNum) || montoCuotaNum <= 0) {
-        setMensajeNuevo({ texto: 'Ingrese el monto de la cuota inicial / pagada al ingresar mayor a S/ 0.00.', tipo: 'error' });
-        return;
-      }
-      if (montoCuotaNum > montoTotalNum) {
-        setMensajeNuevo({ texto: 'El monto de la cuota inicial no puede superar el monto total.', tipo: 'error' });
-        return;
+        errs.montoCuota = 'Ingrese el monto de la cuota inicial mayor a S/ 0.00.';
+      } else if (Number.isFinite(montoTotalNum) && montoTotalNum > 0 && montoCuotaNum > montoTotalNum) {
+        errs.montoCuota = 'La cuota inicial no puede superar el monto total.';
       }
     }
     if (!nuevoMetodoInicial) {
-      setMensajeNuevo({ texto: 'Por favor seleccione el método de pago de la cuota inicial.', tipo: 'error' });
+      errs.metodoInicial = 'Seleccione el método de pago de la cuota inicial.';
+    }
+
+    if (Object.keys(errs).length > 0) {
+      setErroresNuevo(errs);
+      setMensajeNuevo(null);
       return;
     }
 
+    setErroresNuevo({});
     setGuardandoNuevo(true);
     setMensajeNuevo(null);
 
@@ -1147,6 +1160,7 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
                     {filtroFecha === 'exacta' && (
                       <input
                         type="date"
+                        max="9999-12-31"
                         value={fechaExacta}
                         onChange={(e) => setFechaExacta(e.target.value)}
                         className="px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-semibold text-slate-800 dark:text-slate-200"
@@ -1325,7 +1339,7 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
                 </div>
               )}
 
-              <form onSubmit={handleCrearEstudianteSubmit} className="space-y-6">
+              <form onSubmit={handleCrearEstudianteSubmit} noValidate className="space-y-6">
                 
                 {/* Sección 1: Datos personales */}
                 <div>
@@ -1368,10 +1382,14 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
                           maxLength={nuevoTipoDoc === 'DNI' ? 8 : nuevoTipoDoc === 'CE' ? 12 : 30}
                           placeholder={nuevoTipoDoc === 'DNI' ? '8 dígitos' : nuevoTipoDoc === 'CE' ? 'Solo números' : nuevoTipoDoc === 'PASAPORTE' ? 'Letras y números' : 'Número de documento'}
                           value={nuevoDni}
-                          onChange={(e) => setNuevoDni(filtrarNumeroDocumento(e.target.value, nuevoTipoDoc))}
+                          onChange={(e) => {
+                            setNuevoDni(filtrarNumeroDocumento(e.target.value, nuevoTipoDoc));
+                            if (erroresNuevo.dni) setErroresNuevo((prev) => ({ ...prev, dni: '' }));
+                          }}
                           className="w-full pl-9 pr-3 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-semibold text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-600 font-mono"
                         />
                       </div>
+                      {erroresNuevo.dni && <p className="text-[11px] text-rose-600 dark:text-rose-400 font-semibold mt-1">{erroresNuevo.dni}</p>}
                     </div>
 
                     <div>
@@ -1385,10 +1403,14 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
                           required
                           placeholder="alumno@correo.com"
                           value={nuevoEmail}
-                          onChange={(e) => setNuevoEmail(e.target.value)}
+                          onChange={(e) => {
+                            setNuevoEmail(e.target.value);
+                            if (erroresNuevo.email) setErroresNuevo((prev) => ({ ...prev, email: '' }));
+                          }}
                           className="w-full pl-9 pr-3 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-semibold text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-600"
                         />
                       </div>
+                      {erroresNuevo.email && <p className="text-[11px] text-rose-600 dark:text-rose-400 font-semibold mt-1">{erroresNuevo.email}</p>}
                     </div>
 
                     <div>
@@ -1400,9 +1422,13 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
                         required
                         placeholder="Ej: Juan Carlos"
                         value={nuevoNombres}
-                        onChange={(e) => setNuevoNombres(e.target.value)}
+                        onChange={(e) => {
+                          setNuevoNombres(e.target.value);
+                          if (erroresNuevo.nombres) setErroresNuevo((prev) => ({ ...prev, nombres: '' }));
+                        }}
                         className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-semibold text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-600"
                       />
+                      {erroresNuevo.nombres && <p className="text-[11px] text-rose-600 dark:text-rose-400 font-semibold mt-1">{erroresNuevo.nombres}</p>}
                     </div>
 
                     <div>
@@ -1414,9 +1440,13 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
                         required
                         placeholder="Ej: Quispe Ramos"
                         value={nuevoApellidos}
-                        onChange={(e) => setNuevoApellidos(e.target.value)}
+                        onChange={(e) => {
+                          setNuevoApellidos(e.target.value);
+                          if (erroresNuevo.apellidos) setErroresNuevo((prev) => ({ ...prev, apellidos: '' }));
+                        }}
                         className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-semibold text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-600"
                       />
+                      {erroresNuevo.apellidos && <p className="text-[11px] text-rose-600 dark:text-rose-400 font-semibold mt-1">{erroresNuevo.apellidos}</p>}
                     </div>
 
                     <div>
@@ -1453,11 +1483,13 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
                               const soloDigitos = e.target.value.replace(/\D/g, '');
                               const maxLen = nuevoCodigoPais === '+51' ? 9 : 15;
                               setNuevoTelefono(soloDigitos.slice(0, maxLen));
+                              if (erroresNuevo.telefono) setErroresNuevo((prev) => ({ ...prev, telefono: '' }));
                             }}
                             className="w-full pl-9 pr-3 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-semibold text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-600"
                           />
                         </div>
                       </div>
+                      {erroresNuevo.telefono && <p className="text-[11px] text-rose-600 dark:text-rose-400 font-semibold mt-1">{erroresNuevo.telefono}</p>}
                     </div>
 
                     <div className="sm:col-span-2">
@@ -1467,12 +1499,18 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
                       <div className="relative">
                         <Calendar className="w-4 h-4 text-slate-400 absolute left-3 top-3 pointer-events-none" />
                         <input 
-                          type="date" 
+                          type="date"
+                          min="1900-01-01"
+                          max={new Date().toISOString().split('T')[0]}
                           value={nuevoFechaNacimiento}
-                          onChange={(e) => setNuevoFechaNacimiento(e.target.value)}
+                          onChange={(e) => {
+                            setNuevoFechaNacimiento(e.target.value);
+                            if (erroresNuevo.fechaNacimiento) setErroresNuevo((prev) => ({ ...prev, fechaNacimiento: '' }));
+                          }}
                           className="w-full pl-9 pr-3 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-semibold text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-600"
                         />
                       </div>
+                      {erroresNuevo.fechaNacimiento && <p className="text-[11px] text-rose-600 dark:text-rose-400 font-semibold mt-1">{erroresNuevo.fechaNacimiento}</p>}
                     </div>
                   </div>
                 </div>
@@ -1603,7 +1641,10 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
                           <select
                             required
                             value={nuevoDiplomado1}
-                            onChange={(e) => setNuevoDiplomado1(e.target.value)}
+                            onChange={(e) => {
+                              setNuevoDiplomado1(e.target.value);
+                              if (erroresNuevo.diplomado1) setErroresNuevo((prev) => ({ ...prev, diplomado1: '' }));
+                            }}
                             className="w-full pl-9 pr-3 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-semibold text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-600"
                           >
                             <option value="">Seleccione un diplomado...</option>
@@ -1619,6 +1660,7 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
                             })()}
                           </select>
                         </div>
+                        {erroresNuevo.diplomado1 && <p className="text-[11px] text-rose-600 dark:text-rose-400 font-semibold mt-1">{erroresNuevo.diplomado1}</p>}
                         <p className="text-[11px] text-slate-400 mt-1">
                           Este diplomado consumirá el primer crédito de diplomado asignado. Los créditos de cursos libres quedarán disponibles para que el alumno se autogestione desde su módulo de canje.
                         </p>
@@ -1641,7 +1683,10 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
                       <div className="grid grid-cols-2 gap-2">
                         <button
                           type="button"
-                          onClick={() => handleCambioTipoPago('CUOTAS')}
+                          onClick={() => {
+                            handleCambioTipoPago('CUOTAS');
+                            if (erroresNuevo.tipoPago) setErroresNuevo((prev) => ({ ...prev, tipoPago: '' }));
+                          }}
                           className={`py-2 text-xs font-bold rounded-xl border transition cursor-pointer ${
                             nuevoTipoPago === 'CUOTAS'
                               ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
@@ -1652,7 +1697,10 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
                         </button>
                         <button
                           type="button"
-                          onClick={() => handleCambioTipoPago('CONTADO')}
+                          onClick={() => {
+                            handleCambioTipoPago('CONTADO');
+                            if (erroresNuevo.tipoPago) setErroresNuevo((prev) => ({ ...prev, tipoPago: '' }));
+                          }}
                           className={`py-2 text-xs font-bold rounded-xl border transition cursor-pointer ${
                             nuevoTipoPago === 'CONTADO'
                               ? 'bg-emerald-600 text-white border-emerald-600 shadow-sm'
@@ -1662,6 +1710,7 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
                           Al contado
                         </button>
                       </div>
+                      {erroresNuevo.tipoPago && <p className="text-[11px] text-rose-600 dark:text-rose-400 font-semibold mt-1">{erroresNuevo.tipoPago}</p>}
                     </div>
 
                     <div>
@@ -1671,7 +1720,10 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
                       <select
                         disabled={!nuevoTipoPago || nuevoTipoPago === 'CONTADO'}
                         value={nuevoCuotasTotales}
-                        onChange={(e) => setNuevoCuotasTotales(e.target.value ? Number(e.target.value) : '')}
+                        onChange={(e) => {
+                          setNuevoCuotasTotales(e.target.value ? Number(e.target.value) : '');
+                          if (erroresNuevo.cuotasTotales) setErroresNuevo((prev) => ({ ...prev, cuotasTotales: '' }));
+                        }}
                         className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-semibold text-slate-900 dark:text-slate-100 disabled:opacity-50"
                       >
                         {!nuevoTipoPago ? (
@@ -1688,6 +1740,7 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
                           </>
                         )}
                       </select>
+                      {erroresNuevo.cuotasTotales && <p className="text-[11px] text-rose-600 dark:text-rose-400 font-semibold mt-1">{erroresNuevo.cuotasTotales}</p>}
                     </div>
 
                     <div>
@@ -1699,9 +1752,13 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
                         step="0.01"
                         placeholder="Ej: 540.00"
                         value={nuevoMontoTotal}
-                        onChange={(e) => setNuevoMontoTotal(e.target.value === '' ? '' : Number(e.target.value))}
+                        onChange={(e) => {
+                          setNuevoMontoTotal(e.target.value === '' ? '' : Number(e.target.value));
+                          if (erroresNuevo.montoTotal) setErroresNuevo((prev) => ({ ...prev, montoTotal: '' }));
+                        }}
                         className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-semibold text-slate-900 dark:text-slate-100"
                       />
+                      {erroresNuevo.montoTotal && <p className="text-[11px] text-rose-600 dark:text-rose-400 font-semibold mt-1">{erroresNuevo.montoTotal}</p>}
                     </div>
 
                     <div>
@@ -1713,9 +1770,13 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
                         step="0.01"
                         placeholder="Ej: 180.00"
                         value={nuevoMontoCuota}
-                        onChange={(e) => setNuevoMontoCuota(e.target.value === '' ? '' : Number(e.target.value))}
+                        onChange={(e) => {
+                          setNuevoMontoCuota(e.target.value === '' ? '' : Number(e.target.value));
+                          if (erroresNuevo.montoCuota) setErroresNuevo((prev) => ({ ...prev, montoCuota: '' }));
+                        }}
                         className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-semibold text-slate-900 dark:text-slate-100"
                       />
+                      {erroresNuevo.montoCuota && <p className="text-[11px] text-rose-600 dark:text-rose-400 font-semibold mt-1">{erroresNuevo.montoCuota}</p>}
                     </div>
 
                     <div className="sm:col-span-3">
@@ -1725,12 +1786,16 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
                       <select
                         required
                         value={nuevoMetodoInicial}
-                        onChange={(e) => setNuevoMetodoInicial(e.target.value)}
+                        onChange={(e) => {
+                          setNuevoMetodoInicial(e.target.value);
+                          if (erroresNuevo.metodoInicial) setErroresNuevo((prev) => ({ ...prev, metodoInicial: '' }));
+                        }}
                         className="w-full px-3 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-semibold text-slate-900 dark:text-slate-100"
                       >
                         <option value="">Seleccione método de pago...</option>
                         {METODOS_PAGO.map((metodoPago) => <option key={metodoPago} value={metodoPago}>{metodoPago}</option>)}
                       </select>
+                      {erroresNuevo.metodoInicial && <p className="text-[11px] text-rose-600 dark:text-rose-400 font-semibold mt-1">{erroresNuevo.metodoInicial}</p>}
                     </div>
                   </div>
 

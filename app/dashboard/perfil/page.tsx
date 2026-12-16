@@ -929,7 +929,9 @@ export default function PerfilEstudiante() {
                           Fecha de nacimiento
                         </label>
                         <input 
-                          type="date" 
+                          type="date"
+                          min="1900-01-01"
+                          max={new Date().toISOString().split('T')[0]}
                           value={fechaNacimiento}
                           onChange={(e) => setFechaNacimiento(e.target.value)}
                           className={`w-full border rounded-xl px-4 py-2.5 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-emerald-600 ${esOscuro ? 'bg-slate-950 border-slate-800 text-slate-100' : 'bg-slate-50 border-slate-200 text-slate-800'}`}

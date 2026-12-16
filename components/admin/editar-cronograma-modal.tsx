@@ -237,6 +237,8 @@ export default function EditarCronogramaModal({
                           </label>
                           <input
                             type="date"
+                            min="2020-01-01"
+                            max="9999-12-31"
                             value={fechaActual}
                             onChange={(e) => {
                               if (!setEditFechas6) return;

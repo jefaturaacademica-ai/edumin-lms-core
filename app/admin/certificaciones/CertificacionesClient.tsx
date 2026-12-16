@@ -4686,6 +4686,8 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                     </label>
                     <input
                       type="date"
+                      min="2020-01-01"
+                      max="9999-12-31"
                       required
                       value={fechaManual}
                       onChange={(e) => setFechaManual(e.target.value)}
@@ -5015,6 +5017,8 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                       </label>
                       <input
                         type="date"
+                        min="2020-01-01"
+                        max="9999-12-31"
                         required
                         value={fechaFinCipModal}
                         onChange={(e) => setFechaFinCipModal(e.target.value)}

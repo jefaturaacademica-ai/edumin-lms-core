@@ -502,7 +502,11 @@ export async function GET(request?: Request) {
         foto_perfil: p.foto_perfil || (avatarUserIds.has(p.id) ? `${supabaseUrl}/storage/v1/object/public/avatars/${p.id}/avatar.jpg` : null),
         role: getPrimaryRoleFromProfile(p),
         roles: p.roles || null,
-        paquete_adquirido: p.paquete_adquirido || null,
+        paquete_adquirido:
+          creditosAlumno[creditosAlumno.length - 1]?.paquete ||
+          creditosAlumno[0]?.paquete ||
+          p.paquete_adquirido ||
+          null,
         cuotas_pagadas: cuotasPagadas,
         cuotas_totales: totalCuotasAplicables,
         monto_cuota: creditosAlumno[0] ? (creditosAlumno[0].monto / Math.max(1, creditosAlumno[0].cuotas.filter(x => x !== 'no corresponde').length)) : 0,
@@ -1636,12 +1640,26 @@ export async function POST(request: Request) {
 
     // 5. Crear cronograma inicial en public.pagos con correlativo único y fechas de vencimiento reales
     const cuotasArray = Array(6).fill('no corresponde');
-    for (let i = 0; i < numCuotasTotales && i < 6; i++) {
-      cuotasArray[i] = i === 0 ? String(montoCuotaNum) : '0';
-    }
-
+    const planCuotasArray = Array(6).fill('no corresponde');
     const initialTotalPagado = montoCuotaNum;
     const initialDeuda = esContado ? 0 : Math.max(0, montoTotalNum - initialTotalPagado);
+
+    const cuotasRestantesCount = Math.max(0, Math.min(6, numCuotasTotales) - 1);
+    const deudaCentimos = Math.round(initialDeuda * 100);
+    const baseRestanteCentimos = cuotasRestantesCount > 0 ? Math.floor(deudaCentimos / cuotasRestantesCount) : 0;
+
+    for (let i = 0; i < numCuotasTotales && i < 6; i++) {
+      cuotasArray[i] = i === 0 ? String(montoCuotaNum) : '0';
+      if (i === 0) {
+        planCuotasArray[i] = montoCuotaNum.toFixed(2);
+      } else {
+        const isLast = i === numCuotasTotales - 1;
+        const centimosCuota = isLast
+          ? deudaCentimos - baseRestanteCentimos * (cuotasRestantesCount - 1)
+          : baseRestanteCentimos;
+        planCuotasArray[i] = (centimosCuota / 100).toFixed(2);
+      }
+    }
 
     // Obtener siguiente correlativo único para la cuota 1
     const [{ data: todosPagosExistentes }, { data: todosAuditsExistentes }] = await Promise.all([
@@ -1664,6 +1682,7 @@ export async function POST(request: Request) {
     const initialMetodo = construirDetallePagare({
       programa: diplomadosJson[0]?.titulo || diplomado_1 || '',
       cuotas: cuotasArray,
+      plan_cuotas: planCuotasArray,
       cuotas_recibos: initialCuotasRecibos,
       fechas_vencimiento: fechasVencimientoIniciales,
       total_pagado: initialTotalPagado,
