@@ -549,7 +549,7 @@ export default function CanjearBeneficiosPage() {
               <div className="size-9 rounded-xl bg-white/15 border border-white/20 grid place-items-center shrink-0">
                 <Sparkles className="w-5 h-5 text-white" />
               </div>
-              <p className="text-xs sm:text-sm font-medium text-white/95 leading-relaxed">
+              <p className="text-xs sm:text-sm font-medium text-white/95 leading-relaxed text-balance">
                 Tienes <strong className="font-bold text-white">{tabActual === 'diplomados' ? dipDisponibles : curDisponibles}</strong>{' '}
                 {(tabActual === 'diplomados' ? dipDisponibles : curDisponibles) === 1 ? 'crédito disponible' : 'créditos disponibles'} para canjear en{' '}
                 {tabActual === 'diplomados' ? 'diplomados' : 'cursos'}. Selecciona los programas que deseas cursar.
@@ -567,7 +567,7 @@ export default function CanjearBeneficiosPage() {
               <div className="size-9 rounded-xl bg-white/15 border border-white/20 grid place-items-center shrink-0">
                 <Info className="w-5 h-5 text-white" />
               </div>
-              <p className="text-xs sm:text-sm font-medium text-white/95 leading-relaxed">
+              <p className="text-xs sm:text-sm font-medium text-white/95 leading-relaxed text-balance">
                 No dispones de créditos libres en esta sección. Si deseas cursar un nuevo programa oficial, puedes adquirir créditos adicionales en cualquier momento.
               </p>
             </div>
@@ -735,7 +735,7 @@ export default function CanjearBeneficiosPage() {
                                   : 'bg-indigo-600 hover:bg-indigo-700 text-white border-transparent'
                               }`}
                             >
-                              <span>{estaSeleccionado ? 'Seleccionado' : 'Canjear (1 crédito)'}</span>
+                              <span>{estaSeleccionado ? 'Seleccionado' : 'Canjear'}</span>
                               {estaSeleccionado ? <Check className="size-3.5" /> : <ArrowRight className="size-3.5" />}
                             </button>
                           ) : (
@@ -942,7 +942,7 @@ export default function CanjearBeneficiosPage() {
                                   : 'bg-indigo-600 hover:bg-indigo-700 text-white border-transparent'
                               }`}
                             >
-                              <span>{estaSeleccionado ? 'Seleccionado' : 'Canjear (1 crédito)'}</span>
+                              <span>{estaSeleccionado ? 'Seleccionado' : 'Canjear'}</span>
                               {estaSeleccionado ? <Check className="size-3.5" /> : <ArrowRight className="size-3.5" />}
                             </button>
                           ) : (
@@ -1443,7 +1443,7 @@ export default function CanjearBeneficiosPage() {
                       </>
                     ) : (
                       <>
-                        <span>Canjear (1 crédito)</span>
+                        <span>Canjear</span>
                         <ArrowRight className="size-3.5" />
                       </>
                     )}
@@ -1479,7 +1479,7 @@ export default function CanjearBeneficiosPage() {
                     </>
                   ) : (
                     <>
-                      <span>Canjear (1 crédito)</span>
+                      <span>Canjear</span>
                       <ArrowRight className="size-3.5" />
                     </>
                   )}
