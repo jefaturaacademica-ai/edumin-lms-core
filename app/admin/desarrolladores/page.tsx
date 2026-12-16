@@ -124,11 +124,17 @@ print(response.json())`
         nombres: "María Elena",
         apellidos: "Torres Morales",
         email: "maria.torres@gmail.com",
-        telefono: "987654321",
-        paquete: "COMPLETO",
+        telefono: "+51 987654321",
+        fecha_nacimiento: "1996-12-12",
+        residencia: { pais: "Perú", departamento: "Cusco", ciudad: "Cusco" },
+        paquete: "AVANZADO",
         diplomado_inicial: "DERECHO MINERO",
-        monto_total: 540,
-        cuota_inicial_pagada: 180
+        cursos: ["TALLER DE SOFT SKILLS EN LA INDUSTRIA Y MINERÍA"],
+        numero_cuotas: 3,
+        monto_total: 900,
+        cuota_inicial_pagada: 200,
+        tipo_pago: "PAGARE",
+        metodo_pago: "Yape / Plin"
       }, null, 2),
       ejemploRespuesta: JSON.stringify({
         success: true,
@@ -189,6 +195,96 @@ payload = {
 
 response = requests.post(url, json=payload, headers=headers)
 print(response.json())`
+    },
+    {
+      id: 'post-creditos',
+      metodo: 'POST',
+      ruta: '/api/v1/estudiantes/creditos',
+      titulo: 'Asignar créditos a estudiante',
+      descripcion: 'Suma o asigna créditos de cursos, diplomados y renovación al contrato activo del estudiante en la tabla pagos.',
+      requiereAuth: true,
+      ejemploBody: JSON.stringify({
+        numero_documento: "79876543",
+        cursos: 2,
+        diplomados: 1,
+        diplomados_renovables: true
+      }, null, 2),
+      ejemploRespuesta: JSON.stringify({
+        success: true,
+        message: "Créditos actualizados exitosamente",
+        numero_documento: "79876543",
+        creditos: { cursos: 2, diplomados: 4, diplomados_renovables: true }
+      }, null, 2),
+      snippetCurl: (key, host) => `curl -X POST "${host}/api/v1/estudiantes/creditos" \\
+  -H "x-api-key: ${key}" \\
+  -H "Content-Type: application/json" \\
+  -d '{"numero_documento": "79876543", "cursos": 2, "diplomados": 1}'`,
+      snippetJs: (key, host) => `await fetch("${host}/api/v1/estudiantes/creditos", {
+  method: "POST",
+  headers: { "x-api-key": "${key}", "Content-Type": "application/json" },
+  body: JSON.stringify({ numero_documento: "79876543", cursos: 2, diplomados: 1 })
+});`,
+      snippetPython: (key, host) => `import requests
+requests.post("${host}/api/v1/estudiantes/creditos", headers={"x-api-key": "${key}"}, json={"numero_documento": "79876543", "cursos": 2, "diplomados": 1})`
+    },
+    {
+      id: 'post-matricular-curso',
+      metodo: 'POST',
+      ruta: '/api/v1/estudiantes/matricular-curso',
+      titulo: 'Matricular estudiante a curso(s)',
+      descripcion: 'Agrega uno o más cursos del catálogo al perfil de un estudiante existente sin duplicar.',
+      requiereAuth: true,
+      ejemploBody: JSON.stringify({
+        numero_documento: "79876543",
+        cursos: ["TALLER DE SOFT SKILLS EN LA INDUSTRIA Y MINERÍA"],
+        es_regalo: false
+      }, null, 2),
+      ejemploRespuesta: JSON.stringify({
+        success: true,
+        message: "Se matricularon 1 curso(s) exitosamente",
+        numero_documento: "79876543",
+        cursos_agregados: ["TALLER DE SOFT SKILLS EN LA INDUSTRIA Y MINERÍA"]
+      }, null, 2),
+      snippetCurl: (key, host) => `curl -X POST "${host}/api/v1/estudiantes/matricular-curso" \\
+  -H "x-api-key: ${key}" \\
+  -H "Content-Type: application/json" \\
+  -d '{"numero_documento": "79876543", "cursos": ["TALLER DE SOFT SKILLS EN LA INDUSTRIA Y MINERÍA"]}'`,
+      snippetJs: (key, host) => `await fetch("${host}/api/v1/estudiantes/matricular-curso", {
+  method: "POST",
+  headers: { "x-api-key": "${key}", "Content-Type": "application/json" },
+  body: JSON.stringify({ numero_documento: "79876543", cursos: ["TALLER DE SOFT SKILLS EN LA INDUSTRIA Y MINERÍA"] })
+});`,
+      snippetPython: (key, host) => `import requests
+requests.post("${host}/api/v1/estudiantes/matricular-curso", headers={"x-api-key": "${key}"}, json={"numero_documento": "79876543", "cursos": ["TALLER DE SOFT SKILLS EN LA INDUSTRIA Y MINERÍA"]})`
+    },
+    {
+      id: 'post-matricular-diplomado',
+      metodo: 'POST',
+      ruta: '/api/v1/estudiantes/matricular-diplomado',
+      titulo: 'Matricular estudiante a diplomado(s)',
+      descripcion: 'Agrega uno o más diplomados (con sus módulos reales del catálogo) al perfil de un estudiante existente.',
+      requiereAuth: true,
+      ejemploBody: JSON.stringify({
+        numero_documento: "79876543",
+        diplomado: "GESTIÓN LOGÍSTICA Y PROVEEDORES EN INDUSTRIA Y MINERÍA"
+      }, null, 2),
+      ejemploRespuesta: JSON.stringify({
+        success: true,
+        message: "Se matricularon 1 diplomado(s) exitosamente",
+        numero_documento: "79876543",
+        diplomados_agregados: ["GESTIÓN LOGÍSTICA Y PROVEEDORES EN INDUSTRIA Y MINERÍA"]
+      }, null, 2),
+      snippetCurl: (key, host) => `curl -X POST "${host}/api/v1/estudiantes/matricular-diplomado" \\
+  -H "x-api-key: ${key}" \\
+  -H "Content-Type: application/json" \\
+  -d '{"numero_documento": "79876543", "diplomado": "GESTIÓN LOGÍSTICA Y PROVEEDORES EN INDUSTRIA Y MINERÍA"}'`,
+      snippetJs: (key, host) => `await fetch("${host}/api/v1/estudiantes/matricular-diplomado", {
+  method: "POST",
+  headers: { "x-api-key": "${key}", "Content-Type": "application/json" },
+  body: JSON.stringify({ numero_documento: "79876543", diplomado: "GESTIÓN LOGÍSTICA Y PROVEEDORES EN INDUSTRIA Y MINERÍA" })
+});`,
+      snippetPython: (key, host) => `import requests
+requests.post("${host}/api/v1/estudiantes/matricular-diplomado", headers={"x-api-key": "${key}"}, json={"numero_documento": "79876543", "diplomado": "GESTIÓN LOGÍSTICA Y PROVEEDORES EN INDUSTRIA Y MINERÍA"})`
     },
     {
       id: 'post-pago',
