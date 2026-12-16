@@ -328,7 +328,11 @@ export function calcularFechasCip(
     };
   }
 
-  const inicioFinal = inicioCandidate.getTime() > finDate.getTime() ? finDate : inicioCandidate;
+  const limiteMinimo12Semanas = new Date(finDate.getTime() - 84 * 86400000);
+  const inicioFinal =
+    inicioCandidate.getTime() > limiteMinimo12Semanas.getTime()
+      ? limiteMinimo12Semanas
+      : inicioCandidate;
   return {
     fechaInicio: formatUtcDateOnly(inicioFinal),
     fechaFin: formatUtcDateOnly(finDate),

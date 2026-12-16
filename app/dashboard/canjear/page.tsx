@@ -4,7 +4,7 @@ import { useState, useEffect, useMemo } from 'react';
 import { 
   Sparkles, CheckCircle2, Search, RefreshCw, 
   GraduationCap, BookOpen, Info, Check, ArrowUpRight, 
-  X, ShoppingBag, ChevronDown, ChevronUp, ArrowRight,
+  X, ShoppingBag, ChevronDown, ChevronUp, ArrowRight, Plus,
   Filter, ArrowUpDown
 } from 'lucide-react';
 import Link from 'next/link';
@@ -736,7 +736,7 @@ export default function CanjearBeneficiosPage() {
                               }`}
                             >
                               <span>{estaSeleccionado ? 'Seleccionado' : 'Canjear'}</span>
-                              {estaSeleccionado ? <Check className="size-3.5" /> : <ArrowRight className="size-3.5" />}
+                              {estaSeleccionado ? <Check className="size-3.5" /> : <Plus className="size-3.5" />}
                             </button>
                           ) : (
                             <a
@@ -943,7 +943,7 @@ export default function CanjearBeneficiosPage() {
                               }`}
                             >
                               <span>{estaSeleccionado ? 'Seleccionado' : 'Canjear'}</span>
-                              {estaSeleccionado ? <Check className="size-3.5" /> : <ArrowRight className="size-3.5" />}
+                              {estaSeleccionado ? <Check className="size-3.5" /> : <Plus className="size-3.5" />}
                             </button>
                           ) : (
                             <a

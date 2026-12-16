@@ -434,18 +434,16 @@ function CertificadosContent() {
   const tabFromUrl = useMemo(() => parseTabFromSlug(tabParam), [tabParam]);
 
   // Navegación por pestañas (Tabs Navigation)
-  const [tabActiva, setTabActiva] = useState<TabTipo>(() => tabFromUrl || 'CURSOS_TALLERES');
-  const tabInicialAplicadaRef = useRef(Boolean(tabFromUrl));
+  const [tabSeleccionada, setTabSeleccionada] = useState<TabTipo | null>(() => tabFromUrl || null);
 
   useEffect(() => {
     if (tabFromUrl) {
-      setTabActiva(tabFromUrl);
-      tabInicialAplicadaRef.current = true;
+      setTabSeleccionada(tabFromUrl);
     }
   }, [tabFromUrl]);
 
   const cambiarTab = (nuevaTab: TabTipo) => {
-    setTabActiva(nuevaTab);
+    setTabSeleccionada(nuevaTab);
     if (typeof window !== 'undefined') {
       const slug = TAB_SLUG_MAP[nuevaTab] || 'todos';
       const url = new URL(window.location.href);
@@ -1319,37 +1317,35 @@ function CertificadosContent() {
     return [tabDiplomas, tabModulares, tabCursos, tabConvenios, tabTodos];
   }, [diplomadosVisibles, totalModularesCount, totalCursosCount, totalCertificadosAdicionales]);
 
-  useEffect(() => {
-    if (!loading && !tabInicialAplicadaRef.current) {
-      tabInicialAplicadaRef.current = true;
+  const tabPorDefecto = useMemo<TabTipo>(() => {
+    const contratos = (pagosEstudiante || []).filter(
+      (p: any) => p && !p.is_cargo_extra && !(p.detalle_financiero?.es_cargo_extra)
+    );
 
-      const contratos = (pagosEstudiante || []).filter(
-        (p: any) => p && !p.is_cargo_extra && !(p.detalle_financiero?.es_cargo_extra)
-      );
-
-      let incluyeDiplomado = false;
-      if (contratos.length > 0) {
-        incluyeDiplomado = contratos.some((p: any) => {
-          if (p?.creditos && typeof p.creditos === 'object' && p.creditos.diplomados !== undefined) {
-            return Number(p.creditos.diplomados) > 0;
-          }
-          if (p?.paquete_snapshot && typeof p.paquete_snapshot === 'object' && p.paquete_snapshot.creditosDiplomados !== undefined) {
-            return Number(p.paquete_snapshot.creditosDiplomados) > 0;
-          }
-          const cod = String(p?.paquete_id || p?.paquete || '').toUpperCase().trim();
-          const cfg = cod ? paquetesConfig[cod] : null;
-          if (cfg && cfg.creditosDiplomados !== undefined) {
-            return Number(cfg.creditosDiplomados) > 0;
-          }
-          return true;
-        });
-      } else {
-        incluyeDiplomado = Number(eduminCredits?.diplomados?.contratados ?? 0) > 0 || diplomadosProgreso.length > 0;
-      }
-
-      setTabActiva(incluyeDiplomado ? 'DIPLOMAS' : 'CURSOS_TALLERES');
+    let incluyeDiplomado = false;
+    if (contratos.length > 0) {
+      incluyeDiplomado = contratos.some((p: any) => {
+        if (p?.creditos && typeof p.creditos === 'object' && p.creditos.diplomados !== undefined) {
+          return Number(p.creditos.diplomados) > 0;
+        }
+        if (p?.paquete_snapshot && typeof p.paquete_snapshot === 'object' && p.paquete_snapshot.creditosDiplomados !== undefined) {
+          return Number(p.paquete_snapshot.creditosDiplomados) > 0;
+        }
+        const cod = String(p?.paquete_id || p?.paquete || '').toUpperCase().trim();
+        const cfg = cod ? paquetesConfig[cod] : null;
+        if (cfg && cfg.creditosDiplomados !== undefined) {
+          return Number(cfg.creditosDiplomados) > 0;
+        }
+        return true;
+      });
+    } else {
+      incluyeDiplomado = Number(eduminCredits?.diplomados?.contratados ?? 0) > 0 || diplomadosProgreso.length > 0;
     }
-  }, [loading, pagosEstudiante, paquetesConfig, eduminCredits, diplomadosProgreso]);
+
+    return incluyeDiplomado ? 'DIPLOMAS' : 'CURSOS_TALLERES';
+  }, [pagosEstudiante, paquetesConfig, eduminCredits, diplomadosProgreso]);
+
+  const tabActiva: TabTipo = tabSeleccionada ?? tabPorDefecto;
 
   if (loading) {
     return (
