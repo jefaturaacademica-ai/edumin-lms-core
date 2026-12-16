@@ -430,6 +430,20 @@ export default function Ficha360Modal({
     setGuardandoPerfil(true);
     setMensajePerfil(null);
 
+    if (editFechaNacimiento.trim()) {
+      const mFecha = editFechaNacimiento.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      const anioNac = mFecha ? Number(mFecha[1]) : 0;
+      const anioActual = new Date().getFullYear();
+      if (!mFecha || anioNac < 1900 || anioNac > anioActual) {
+        setMensajePerfil({
+          texto: `Ingrese una fecha de nacimiento válida (año de 4 dígitos entre 1900 y ${anioActual}).`,
+          tipo: 'error'
+        });
+        setGuardandoPerfil(false);
+        return;
+      }
+    }
+
     try {
       const res = await fetch('/api/admin/estudiantes', {
         method: 'PATCH',
@@ -469,6 +483,20 @@ export default function Ficha360Modal({
   const handleGuardarCreditosExtraSubmit = async () => {
     setGuardandoCreditosExtra(true);
     setMensajeCreditosExtra(null);
+
+    if (editFechaNacimiento.trim()) {
+      const mFecha = editFechaNacimiento.trim().match(/^(\d{4})-(\d{2})-(\d{2})$/);
+      const anioNac = mFecha ? Number(mFecha[1]) : 0;
+      const anioActual = new Date().getFullYear();
+      if (!mFecha || anioNac < 1900 || anioNac > anioActual) {
+        setMensajePerfil({
+          texto: `Ingrese una fecha de nacimiento válida (año de 4 dígitos entre 1900 y ${anioActual}).`,
+          tipo: 'error'
+        });
+        setGuardandoPerfil(false);
+        return;
+      }
+    }
 
     try {
       const res = await fetch('/api/admin/estudiantes', {
@@ -860,9 +888,10 @@ export default function Ficha360Modal({
                       </label>
                       <input 
                         type="tel"
+                        inputMode="tel"
                         value={editTelefono}
-                        onChange={(e) => setEditTelefono(e.target.value)}
-                        placeholder="999888777"
+                        onChange={(e) => setEditTelefono(e.target.value.replace(/[^0-9+\s-]/g, ''))}
+                        placeholder="+51 999888777"
                         className="w-full px-3.5 py-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold tabular-nums text-slate-900 dark:text-white outline-none focus:border-indigo-500 transition-colors"
                       />
                     </div>
@@ -876,7 +905,18 @@ export default function Ficha360Modal({
                         min="1900-01-01"
                         max={new Date().toISOString().split('T')[0]}
                         value={editFechaNacimiento}
-                        onChange={(e) => setEditFechaNacimiento(e.target.value)}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          const parts = val.split('-');
+                          const anioActual = new Date().getFullYear();
+                          if (parts[0]) {
+                            if (parts[0].length > 4) parts[0] = parts[0].slice(0, 4);
+                            if (parts[0].length === 4 && Number(parts[0]) > anioActual) {
+                              parts[0] = String(anioActual);
+                            }
+                          }
+                          setEditFechaNacimiento(parts.join('-'));
+                        }}
                         className="w-full px-3.5 py-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold tabular-nums text-slate-900 dark:text-white outline-none focus:border-indigo-500 transition-colors"
                       />
                     </div>
@@ -893,7 +933,7 @@ export default function Ficha360Modal({
                               const nuevoP = e.target.value;
                               setEditResPais(nuevoP);
                               if (nuevoP === 'Perú' && !DEPARTAMENTOS_PERU.includes(editResDepartamento)) {
-                                setEditResDepartamento('Lima');
+                                setEditResDepartamento('');
                               } else if (!nuevoP) {
                                 setEditResDepartamento('');
                               }
