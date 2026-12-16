@@ -4993,7 +4993,10 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
               )}
 
               {solicitudSeleccionada.tipoRaw === 'CIP' && (() => {
-                const tieneExamen = Boolean(solicitudSeleccionada.tieneExamenRegistrado);
+                const fuenteFechaFin: 'EXAMEN' | 'MODULAR' | 'MANUAL' =
+                  solicitudSeleccionada.fuenteFechaFin ||
+                  (solicitudSeleccionada.tieneExamenRegistrado ? 'EXAMEN' : 'MANUAL');
+                const tieneFechaAuto = fuenteFechaFin !== 'MANUAL';
                 const fechaFinEfectiva = fechaFinCipModal || new Date().toISOString().split('T')[0];
                 const calcCip = calcularFechasCip(solicitudSeleccionada.fechaInicioBase, fechaFinEfectiva);
                 return (
@@ -5003,17 +5006,23 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                         Fechas del certificado CIP
                       </span>
                       <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full ${
-                        tieneExamen
+                        tieneFechaAuto
                           ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/50 dark:text-emerald-300'
                           : 'bg-amber-200/80 text-amber-900 dark:bg-amber-900/60 dark:text-amber-200'
                       }`}>
-                        {tieneExamen ? 'Último examen detectado' : 'Sin examen registrado'}
+                        {fuenteFechaFin === 'EXAMEN'
+                          ? 'Último examen detectado'
+                          : fuenteFechaFin === 'MODULAR'
+                            ? 'Último certificado modular detectado'
+                            : 'Sin examen ni modular'}
                       </span>
                     </div>
 
                     <div>
                       <label className="block text-[11px] font-bold text-slate-700 dark:text-slate-300 mb-1">
-                        Fecha de fin (último examen)
+                        {fuenteFechaFin === 'MODULAR'
+                          ? 'Fecha de fin (último certificado modular)'
+                          : 'Fecha de fin (último examen)'}
                       </label>
                       <input
                         type="date"
@@ -5024,9 +5033,9 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                         onChange={(e) => setFechaFinCipModal(e.target.value)}
                         className="w-full px-3 py-2 bg-white dark:bg-slate-800 border border-amber-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-indigo-600"
                       />
-                      {!tieneExamen && (
+                      {!tieneFechaAuto && (
                         <p className="text-[10px] text-amber-800 dark:text-amber-300 mt-1">
-                          Este estudiante no registra exámenes en el diplomado. Elige manualmente la fecha de fin.
+                          Este estudiante no registra exámenes ni certificados modulares en el diplomado. Elige manualmente la fecha de fin.
                         </p>
                       )}
                     </div>
@@ -5046,9 +5055,19 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                       </div>
                     </div>
 
-                    {fechaFinCipModal && calcCip.ajustadaPorTresMeses && (
+                    {fechaFinCipModal && calcCip.ajuste === 'MAX_12_SEMANAS' && (
                       <p className="text-[10px] text-amber-800 dark:text-amber-300">
-                        La diferencia superó los 3 meses calendario; la fecha de inicio se ajustó automáticamente a 12 semanas antes del último examen.
+                        La diferencia superó las 12 semanas; la fecha de inicio se ajustó automáticamente a 12 semanas antes de la fecha de fin.
+                      </p>
+                    )}
+                    {fechaFinCipModal && calcCip.ajuste === 'MIN_8_SEMANAS' && (
+                      <p className="text-[10px] text-amber-800 dark:text-amber-300">
+                        La diferencia fue menor a 8 semanas; la fecha de inicio se ajustó automáticamente a 8 semanas antes de la fecha de fin.
+                      </p>
+                    )}
+                    {fechaFinCipModal && calcCip.ajuste === 'SIN_INICIO' && (
+                      <p className="text-[10px] text-amber-800 dark:text-amber-300">
+                        Sin fecha de inicio de clases registrada en el diplomado; se calculó automáticamente a 12 semanas antes de la fecha de fin.
                       </p>
                     )}
                   </div>

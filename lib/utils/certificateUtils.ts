@@ -297,45 +297,60 @@ function restarMesesCalendarioUtc(fecha: Date, meses: number): Date {
 
 /**
  * Calcula las fechas de inicio y fin para certificados CIP según la regla institucional:
- * - Si la diferencia entre fechaInicioBase y fechaFinBase supera los 3 meses calendario,
+ * - Si no existe fechaInicioBase (fecha de inicio de clases en el diplomado), usa `fechaFin - 12 semanas` (84 días).
+ * - Si la diferencia entre fechaInicioBase y fechaFinBase supera las 12 semanas (84 días),
  *   la fecha de inicio se ajusta a `fechaFin - 12 semanas` (84 días).
- * - Si no supera los 3 meses, se mantiene fechaInicioBase.
+ * - Si la diferencia es menor a 8 semanas (56 días) o fechaInicioBase > fechaFinBase,
+ *   la fecha de inicio se ajusta a `fechaFin - 8 semanas` (56 días).
+ * - Si está entre 8 y 12 semanas, se mantiene fechaInicioBase.
  */
 export function calcularFechasCip(
   fechaInicioBase?: string | null,
   fechaFinBase?: string | null
-): { fechaInicio: string; fechaFin: string; ajustadaPorTresMeses: boolean } {
+): {
+  fechaInicio: string;
+  fechaFin: string;
+  ajuste: 'NINGUNO' | 'MIN_8_SEMANAS' | 'MAX_12_SEMANAS' | 'SIN_INICIO';
+  ajustadaPorTresMeses: boolean;
+} {
   const hoyUtc = parseUtcDateOnly(new Date().toISOString())!;
   const finDate = parseUtcDateOnly(fechaFinBase) || hoyUtc;
   const inicioCandidate = parseUtcDateOnly(fechaInicioBase);
 
+  const limiteMax12Semanas = new Date(finDate.getTime() - 84 * 86400000);
+  const limiteMin8Semanas = new Date(finDate.getTime() - 56 * 86400000);
+
   if (!inicioCandidate) {
-    const fallbackInicio = new Date(finDate.getTime() - 84 * 86400000);
     return {
-      fechaInicio: formatUtcDateOnly(fallbackInicio),
+      fechaInicio: formatUtcDateOnly(limiteMax12Semanas),
       fechaFin: formatUtcDateOnly(finDate),
+      ajuste: 'SIN_INICIO',
       ajustadaPorTresMeses: false
     };
   }
 
-  const limiteTresMeses = restarMesesCalendarioUtc(finDate, 3);
-  if (inicioCandidate.getTime() < limiteTresMeses.getTime()) {
-    const inicioAjustada = new Date(finDate.getTime() - 84 * 86400000);
+  if (inicioCandidate.getTime() < limiteMax12Semanas.getTime()) {
     return {
-      fechaInicio: formatUtcDateOnly(inicioAjustada),
+      fechaInicio: formatUtcDateOnly(limiteMax12Semanas),
       fechaFin: formatUtcDateOnly(finDate),
+      ajuste: 'MAX_12_SEMANAS',
       ajustadaPorTresMeses: true
     };
   }
 
-  const limiteMinimo12Semanas = new Date(finDate.getTime() - 84 * 86400000);
-  const inicioFinal =
-    inicioCandidate.getTime() > limiteMinimo12Semanas.getTime()
-      ? limiteMinimo12Semanas
-      : inicioCandidate;
+  if (inicioCandidate.getTime() > limiteMin8Semanas.getTime()) {
+    return {
+      fechaInicio: formatUtcDateOnly(limiteMin8Semanas),
+      fechaFin: formatUtcDateOnly(finDate),
+      ajuste: 'MIN_8_SEMANAS',
+      ajustadaPorTresMeses: false
+    };
+  }
+
   return {
-    fechaInicio: formatUtcDateOnly(inicioFinal),
+    fechaInicio: formatUtcDateOnly(inicioCandidate),
     fechaFin: formatUtcDateOnly(finDate),
+    ajuste: 'NINGUNO',
     ajustadaPorTresMeses: false
   };
 }

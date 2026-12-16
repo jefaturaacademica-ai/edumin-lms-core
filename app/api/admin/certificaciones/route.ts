@@ -53,8 +53,14 @@ function separarHorasCreditos(horasRaw: unknown, creditosRaw?: unknown) {
 function resolverDatosFechasCipDesdeRegistros(
   profAlumno: any,
   programaTitulo: string,
-  notasRows: any[]
-): { fechaInicioBase: string | null; fechaFinExamen: string | null; tieneExamenRegistrado: boolean } {
+  notasRows: any[],
+  modularesRows: any[] = []
+): {
+  fechaInicioBase: string | null;
+  fechaFinExamen: string | null;
+  fuenteFechaFin: 'EXAMEN' | 'MODULAR' | 'MANUAL';
+  tieneExamenRegistrado: boolean;
+} {
   const targetNorm = normalizarTextoCip(programaTitulo);
   const dips = profAlumno ? parseDiplomadosFromProfile(profAlumno) : [];
   const dipMatch = dips.find((d: any) => {
@@ -62,12 +68,8 @@ function resolverDatosFechasCipDesdeRegistros(
     return tNorm === targetNorm || (targetNorm && (tNorm.includes(targetNorm) || targetNorm.includes(tNorm)));
   });
 
-  const fechaInicioBase =
-    extraerFechaCortaIso(dipMatch?.fecha_inicio_clases) ||
-    extraerFechaCortaIso(dipMatch?.fecha_inscripcion) ||
-    extraerFechaCortaIso(dipMatch?.fecha) ||
-    extraerFechaCortaIso(profAlumno?.created_at) ||
-    null;
+  // Fecha en la que inició clases en ese diplomado (primera clase vista/completada)
+  const fechaInicioBase = extraerFechaCortaIso(dipMatch?.fecha_inicio_clases) || null;
 
   const notasDiplomado = (Array.isArray(notasRows) ? notasRows : []).filter((n: any) => {
     const nomNorm = normalizarTextoCip(n.diplomado_nombre);
@@ -75,11 +77,10 @@ function resolverDatosFechasCipDesdeRegistros(
     return nomNorm === targetNorm || nomNorm.includes(targetNorm) || targetNorm.includes(nomNorm);
   });
 
-  const poolNotas = notasDiplomado.length > 0 ? notasDiplomado : [];
   let maxFechaMs = -1;
   let fechaFinExamen: string | null = null;
 
-  for (const row of poolNotas) {
+  for (const row of notasDiplomado) {
     const metaTiempo =
       row?.respuestas && typeof row.respuestas === 'object' && !Array.isArray(row.respuestas)
         ? (row.respuestas as any).__meta_tiempo
@@ -93,10 +94,51 @@ function resolverDatosFechasCipDesdeRegistros(
     }
   }
 
+  if (fechaFinExamen) {
+    return {
+      fechaInicioBase,
+      fechaFinExamen,
+      fuenteFechaFin: 'EXAMEN',
+      tieneExamenRegistrado: true
+    };
+  }
+
+  // Fallback: última fecha de su certificado modular en ese diplomado
+  const modularesDiplomado = (Array.isArray(modularesRows) ? modularesRows : []).filter((m: any) => {
+    if (String(m.tipo || '').toUpperCase() !== 'MODULAR') return false;
+    const snap = m.plantilla_snapshot || {};
+    if (snap.estado_tramite === 'PENDIENTE' || m.estado === 'PENDIENTE') return false;
+    const nomNorm = normalizarTextoCip(m.programa_titulo);
+    if (!targetNorm) return true;
+    return nomNorm === targetNorm || nomNorm.includes(targetNorm) || targetNorm.includes(nomNorm);
+  });
+
+  let maxModMs = -1;
+  let fechaFinModular: string | null = null;
+  for (const modRow of modularesDiplomado) {
+    const rawFecha = modRow.fecha_emision || modRow.created_at || null;
+    if (!rawFecha) continue;
+    const ms = Date.parse(String(rawFecha));
+    if (!Number.isNaN(ms) && ms > maxModMs) {
+      maxModMs = ms;
+      fechaFinModular = extraerFechaCortaIso(String(rawFecha));
+    }
+  }
+
+  if (fechaFinModular) {
+    return {
+      fechaInicioBase,
+      fechaFinExamen: fechaFinModular,
+      fuenteFechaFin: 'MODULAR',
+      tieneExamenRegistrado: true
+    };
+  }
+
   return {
     fechaInicioBase,
-    fechaFinExamen,
-    tieneExamenRegistrado: Boolean(fechaFinExamen)
+    fechaFinExamen: null,
+    fuenteFechaFin: 'MANUAL',
+    tieneExamenRegistrado: false
   };
 }
 
@@ -105,7 +147,12 @@ async function resolverDatosFechasCip(
   docAlumno: string,
   programaTitulo: string,
   profAlumnoOptional?: any
-): Promise<{ fechaInicioBase: string | null; fechaFinExamen: string | null; tieneExamenRegistrado: boolean }> {
+): Promise<{
+  fechaInicioBase: string | null;
+  fechaFinExamen: string | null;
+  fuenteFechaFin: 'EXAMEN' | 'MODULAR' | 'MANUAL';
+  tieneExamenRegistrado: boolean;
+}> {
   let profAlumno = profAlumnoOptional;
   if (!profAlumno && docAlumno) {
     const { data } = await admin
@@ -118,15 +165,24 @@ async function resolverDatosFechasCip(
   }
 
   let notasRows: any[] = [];
+  let modularesRows: any[] = [];
   if (docAlumno) {
-    const { data: notasData } = await admin
-      .from('notas_modulos')
-      .select('diplomado_nombre, diplomado_numero, fecha_fin, updated_at, respuestas')
-      .eq('numero_documento', docAlumno);
+    const [{ data: notasData }, { data: modData }] = await Promise.all([
+      admin
+        .from('notas_modulos')
+        .select('diplomado_nombre, diplomado_numero, fecha_fin, updated_at, respuestas')
+        .eq('numero_documento', docAlumno),
+      admin
+        .from('certificaciones')
+        .select('tipo, programa_titulo, fecha_emision, created_at, plantilla_snapshot, estado')
+        .eq('numero_documento', docAlumno)
+        .eq('tipo', 'MODULAR')
+    ]);
     if (Array.isArray(notasData)) notasRows = notasData;
+    if (Array.isArray(modData)) modularesRows = modData;
   }
 
-  return resolverDatosFechasCipDesdeRegistros(profAlumno, programaTitulo, notasRows);
+  return resolverDatosFechasCipDesdeRegistros(profAlumno, programaTitulo, notasRows, modularesRows);
 }
 
 export async function GET(request?: Request) {
@@ -198,6 +254,14 @@ export async function GET(request?: Request) {
             notasPorDni.get(k)!.push(n);
           });
         }
+        const modularesPorDni = new Map<string, any[]>();
+        cData.forEach((c: any) => {
+          if (String(c.tipo || '').toUpperCase() === 'MODULAR' && c.numero_documento) {
+            const k = String(c.numero_documento).trim();
+            if (!modularesPorDni.has(k)) modularesPorDni.set(k, []);
+            modularesPorDni.get(k)!.push(c);
+          }
+        });
         const profilePorDni = new Map<string, any>();
         (profiles || []).forEach((p: any) => {
           if (p.numero_documento) profilePorDni.set(String(p.numero_documento).trim(), p);
@@ -214,7 +278,8 @@ export async function GET(request?: Request) {
               ? resolverDatosFechasCipDesdeRegistros(
                   profilePorDni.get(docKey),
                   c.programa_titulo || '',
-                  notasPorDni.get(docKey) || []
+                  notasPorDni.get(docKey) || [],
+                  modularesPorDni.get(docKey) || []
                 )
               : null;
 
@@ -233,6 +298,7 @@ export async function GET(request?: Request) {
               ...(datosCip ? {
                 fechaInicioBase: datosCip.fechaInicioBase,
                 fechaFinExamen: datosCip.fechaFinExamen,
+                fuenteFechaFin: datosCip.fuenteFechaFin,
                 tieneExamenRegistrado: datosCip.tieneExamenRegistrado
               } : {})
             });
