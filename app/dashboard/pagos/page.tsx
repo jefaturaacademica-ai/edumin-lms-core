@@ -449,9 +449,6 @@ export default function PagosEstudiantePage() {
                 <h3 className="text-sm font-bold text-slate-900 dark:text-white uppercase tracking-wider">
                   Desglose de cuotas y vencimientos
                 </h3>
-                <span className="text-xs tabular-nums text-slate-500 dark:text-slate-400">
-                  Coincidencia por DNI: {profile?.numero_documento}
-                </span>
               </div>
 
               {/* Selector de créditos independiente y cargos extras */}
@@ -505,11 +502,18 @@ export default function PagosEstudiantePage() {
                         <strong className="text-slate-900 dark:text-white font-bold line-clamp-2">
                           {creditoActivo.programa || 'Programa asignado'}
                         </strong>
-                        {creditoActivo.nro_pagare && (
-                          <span className="text-[10px] tabular-nums text-slate-500 dark:text-slate-400">
-                            Pagaré: {creditoActivo.nro_pagare}
-                          </span>
-                        )}
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5">
+                          {(creditoActivo.paquete_nombre || creditoActivo.paquete_id || creditoActivo.paquete) && (
+                            <span className="text-[10px] font-bold text-indigo-600 dark:text-indigo-400">
+                              {creditoActivo.paquete_nombre || creditoActivo.paquete_id || creditoActivo.paquete}
+                            </span>
+                          )}
+                          {creditoActivo.nro_pagare && (
+                            <span className="text-[10px] tabular-nums text-slate-500 dark:text-slate-400">
+                              • Pagaré: {creditoActivo.nro_pagare}
+                            </span>
+                          )}
+                        </div>
                       </div>
                       <div>
                         <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 block">Monto total</span>

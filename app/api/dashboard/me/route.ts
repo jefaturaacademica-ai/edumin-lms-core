@@ -588,21 +588,27 @@ export async function GET(req: Request) {
       cupos.cursos.adicionales > 0
     );
 
-    const effectivePkgKey = profile.paquete_adquirido ? pkgKey : (esAdmin && !tieneDatosEstudiante ? 'ILIMITADO' : 'COMPLETO');
-    const effectivePkgCfg = profile.paquete_adquirido
-      ? pkgCfg
-      : paquetesMap[effectivePkgKey];
-
-    // Si el estudiante tiene 2 o más contratos/paquetes en `pagos`, acumular sus créditos base de cursos y diplomados
     const contratosPagos = (rawPagos || []).filter(
       (pag: any) => {
         const rawDet = pag?.detalle_financiero ?? pag?.metodo;
         return pag && !pag.is_cargo_extra && !(typeof rawDet === 'string' && rawDet.startsWith('CARGO_EXTRA|'));
       }
     );
+    const ultimoContrato = contratosPagos[contratosPagos.length - 1];
+    const pkgKeyDesdePagos = String(
+      ultimoContrato?.paquete_id || ultimoContrato?.paquete_snapshot?.id || ''
+    ).toUpperCase().trim();
+
+    const effectivePkgKey = pkgKeyDesdePagos || (esAdmin && !tieneDatosEstudiante ? 'ILIMITADO' : '');
+    const effectivePkgCfg = effectivePkgKey
+      ? (paquetesMap[effectivePkgKey] || ultimoContrato?.paquete_snapshot || null)
+      : null;
+
+    // Si el estudiante tiene 1 o más contratos/paquetes en `pagos`, usar sus créditos reales de cursos y diplomados
     let cursosBaseAcumulado = Number(effectivePkgCfg?.creditosCursos ?? 0);
     let diplomadosBaseAcumulado = Number(effectivePkgCfg?.creditosDiplomados ?? 0);
     let latestPkgCfg = effectivePkgCfg;
+    let renovablesDesdePagos = Boolean(effectivePkgCfg?.diplomadosRenovables);
     if (contratosPagos.length > 0) {
       let sumCursos = 0;
       let sumDiplomados = 0;
@@ -612,28 +618,30 @@ export async function GET(req: Request) {
         if (tieneCreditosEnRow) {
           sumDiplomados += Number(pag.creditos.diplomados || 0);
           sumCursos += Number(pag.creditos.cursos || 0);
+          if (pag.creditos.diplomados_renovables) renovablesDesdePagos = true;
         }
         let pkgNombreRow: string | null = pag.paquete_id || pag.paquete || pag.paquete_adquirido || null;
         if (typeof rawDet === 'string' && (rawDet.startsWith('PAGARE_') || rawDet.startsWith('CREDITO_'))) {
           try {
             const parsed = JSON.parse(rawDet.substring(rawDet.indexOf('|') + 1).trim());
-            pkgNombreRow = parsed.paquete || parsed.paquete_adquirido || pkgNombreRow;
+            pkgNombreRow = parsed.paquete || parsed.quete_adquirido || pkgNombreRow;
           } catch {}
         }
         const rowKey = String(pkgNombreRow || effectivePkgKey).toUpperCase().trim();
         const rowCfg = paquetesMap[rowKey] || Object.values(paquetesMap).find(
           (p: any) => String(p.id || '').toUpperCase() === rowKey || String(p.nombre || '').toUpperCase() === rowKey
         ) || effectivePkgCfg;
-        if (rowCfg) latestPkgCfg = rowCfg;
+        if (rowCfg) {
+          latestPkgCfg = rowCfg;
+          if (rowCfg.diplomadosRenovables) renovablesDesdePagos = true;
+        }
         if (!tieneCreditosEnRow) {
           sumCursos += Number(rowCfg?.creditosCursos ?? 0);
           sumDiplomados += Number(rowCfg?.creditosDiplomados ?? 0);
         }
       }
-      if (contratosPagos.length > 1) {
-        if (sumCursos > 0) cursosBaseAcumulado = Math.max(cursosBaseAcumulado, sumCursos);
-        if (sumDiplomados > 0) diplomadosBaseAcumulado = Math.max(diplomadosBaseAcumulado, sumDiplomados);
-      }
+      cursosBaseAcumulado = sumCursos;
+      diplomadosBaseAcumulado = sumDiplomados;
     }
 
     const paymentState = derivePaymentStateForCredits({
@@ -651,7 +659,7 @@ export async function GET(req: Request) {
       cursosConsumidos: filtrarCursosReales(cursos_json).length,
       creditosExtraDiplomados: cupos.diplomados.adicionales,
       creditosExtraCursos: cupos.cursos.adicionales,
-      diplomadosRenovables: effectivePkgCfg?.diplomadosRenovables,
+      diplomadosRenovables: renovablesDesdePagos,
       creditosDiplomadosBase: Math.max(diplomadosBaseAcumulado, cupos.diplomados.asignados),
       creditosCursosBase: Math.max(cursosBaseAcumulado, cupos.cursos.asignados),
     });
