@@ -1322,20 +1322,34 @@ function CertificadosContent() {
   useEffect(() => {
     if (!loading && !tabInicialAplicadaRef.current) {
       tabInicialAplicadaRef.current = true;
-      const tieneDiplomaCompleto = diplomadosVisibles.some(
-        d => d.completado || d.bloqueadoPorCuota
-      );
-      const tieneAlgunModular = totalModularesCount > 0 || diplomadosVisibles.length > 0;
 
-      if (tieneDiplomaCompleto) {
-        setTabActiva('DIPLOMAS');
-      } else if (tieneAlgunModular) {
-        setTabActiva('MODULARES');
+      const contratos = (pagosEstudiante || []).filter(
+        (p: any) => p && !p.is_cargo_extra && !(p.detalle_financiero?.es_cargo_extra)
+      );
+
+      let incluyeDiplomado = false;
+      if (contratos.length > 0) {
+        incluyeDiplomado = contratos.some((p: any) => {
+          if (p?.creditos && typeof p.creditos === 'object' && p.creditos.diplomados !== undefined) {
+            return Number(p.creditos.diplomados) > 0;
+          }
+          if (p?.paquete_snapshot && typeof p.paquete_snapshot === 'object' && p.paquete_snapshot.creditosDiplomados !== undefined) {
+            return Number(p.paquete_snapshot.creditosDiplomados) > 0;
+          }
+          const cod = String(p?.paquete_id || p?.paquete || '').toUpperCase().trim();
+          const cfg = cod ? paquetesConfig[cod] : null;
+          if (cfg && cfg.creditosDiplomados !== undefined) {
+            return Number(cfg.creditosDiplomados) > 0;
+          }
+          return true;
+        });
       } else {
-        setTabActiva('CURSOS_TALLERES');
+        incluyeDiplomado = Number(eduminCredits?.diplomados?.contratados ?? 0) > 0 || diplomadosProgreso.length > 0;
       }
+
+      setTabActiva(incluyeDiplomado ? 'DIPLOMAS' : 'CURSOS_TALLERES');
     }
-  }, [loading, diplomadosVisibles, totalModularesCount]);
+  }, [loading, pagosEstudiante, paquetesConfig, eduminCredits, diplomadosProgreso]);
 
   if (loading) {
     return (
