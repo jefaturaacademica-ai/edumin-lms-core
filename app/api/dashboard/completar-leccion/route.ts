@@ -404,77 +404,126 @@ export async function POST(request: Request) {
         });
 
         if (modulosValidos.length >= targetDip.modulos.length && targetDip.modulos.length > 0) {
-          const codVerifDip = normalizarCodigoCertificado(targetDip.codigo || generarCodigoUnicoCertificado());
-          targetDip.codigo = codVerifDip;
-          targetDip.fecha = targetDip.fecha || fechaEmisionHoy;
           targetDip.completado = true;
           targetDip.avance = 100;
 
-          const notasConExamen = modulosValidos.filter((m: any) => typeof m.nota === 'number' && m.nota > 0);
-          const promedio = notasConExamen.length > 0 
-            ? Math.round(notasConExamen.reduce((sum: number, m: any) => sum + m.nota, 0) / notasConExamen.length) 
-            : null;
+          // Evaluar si el estudiante tiene deuda pendiente antes de emitir definitivamente el Diploma General
+          let puedeEmitirDiplomaPorPago = !profile.bloqueado;
+          try {
+            const { derivePaymentStateForCredits } = await import('@/lib/utils/credits');
+            const filterPagos: string[] = [`profile_id.eq.${profile.id}`];
+            if (profile.numero_documento) {
+              filterPagos.push(`numero_documento.eq.${profile.numero_documento}`);
+            }
+            const { data: pagosEst } = await admin
+              .from('pagos')
+              .select('id, paquete_id, detalle_financiero, paquete_snapshot')
+              .or(filterPagos.join(','));
 
-          const { data: certDipExistente } = await admin
-            .from('certificaciones')
-            .select('id, plantilla_snapshot')
-            .eq('numero_documento', profile.numero_documento)
-            .eq('tipo', 'DIPLOMA')
-            .eq('programa_titulo', targetDip.titulo)
-            .maybeSingle();
+            const contratos = (pagosEst || []).filter(
+              (p: any) => p && !p.is_cargo_extra && !(p.detalle_financiero?.es_cargo_extra)
+            );
 
-          const disDip = modeloDip?.disenoCoordenadas;
-          const creditosDip = disDip?.creditos?.visible !== false
-            ? `${String(disDip?.creditos?.creditosValor || modeloDip?.creditos || '13').match(/\d+/)?.[0] || '13'} ${String(disDip?.creditos?.sufijo ?? disDip?.creditos?.sufijoCreditos ?? '').trim() || 'créditos académicos'}`
-            : null;
+            if (contratos.length > 0) {
+              let contratosPagados = 0;
+              let tieneContado = false;
+              for (const pag of contratos) {
+                const st = derivePaymentStateForCredits({ pagos: [pag], profile });
+                const deuda = pag.detalle_financiero?.total_deuda !== undefined ? Number(pag.detalle_financiero.total_deuda) : 0;
+                if (st.tipoPago === 'CONTADO' || (st.cuotasTotales > 0 && st.cuotasPagadas >= st.cuotasTotales && deuda <= 0)) {
+                  if (st.tipoPago === 'CONTADO') tieneContado = true;
+                  contratosPagados += 1;
+                }
+              }
+              if (!tieneContado) {
+                const { count: diplomasYaEmitidos } = await admin
+                  .from('certificaciones')
+                  .select('id', { count: 'exact', head: true })
+                  .eq('numero_documento', profile.numero_documento)
+                  .eq('tipo', 'DIPLOMA')
+                  .neq('programa_titulo', targetDip.titulo);
+                puedeEmitirDiplomaPorPago = contratosPagados > (diplomasYaEmitidos || 0);
+              }
+            } else {
+              const st = derivePaymentStateForCredits({ pagos: [], profile });
+              puedeEmitirDiplomaPorPago = st.tipoPago === 'CONTADO' || (st.cuotasTotales > 0 && st.cuotasPagadas >= st.cuotasTotales);
+            }
+          } catch {
+            // Si falla la consulta de pagos, no emitir automáticamente ante duda
+            puedeEmitirDiplomaPorPago = false;
+          }
 
-          const snapshotDiploma = {
-            modelo_id: modeloDip?.id || 'mod-avanza-dip',
-            nombrePlantilla: modeloDip?.nombre || 'Superplantilla Oficial Avanza y EDUMIN - Diploma de Alta Especialización',
-            horas: modeloDip?.horas || '325 horas académicas y 13 créditos académicos',
-            ...(creditosDip ? { creditos: creditosDip } : {}),
-            ciudad: 'Arequipa',
-            orientacion: modeloDip?.orientacion || 'horizontal',
-            imagenFondoUrl: modeloDip?.imagenFondoUrl || null,
-            disenoCoordenadas: modeloDip?.disenoCoordenadas || null,
-            incluyeQr: modeloDip?.incluyeQr !== false,
-            fechaEmision: fechaEmisionHoy
-          };
+          if (puedeEmitirDiplomaPorPago && modeloDip?.imagenFondoUrl && modeloDip?.disenoCoordenadas) {
+            const codVerifDip = normalizarCodigoCertificado(targetDip.codigo || generarCodigoUnicoCertificado());
+            targetDip.codigo = codVerifDip;
+            targetDip.fecha = targetDip.fecha || fechaEmisionHoy;
 
-          if (certDipExistente) {
-            const tieneSnapshotCompleto = certDipExistente.plantilla_snapshot?.imagenFondoUrl && certDipExistente.plantilla_snapshot?.disenoCoordenadas;
-            await admin
+            const notasConExamen = modulosValidos.filter((m: any) => typeof m.nota === 'number' && m.nota > 0);
+            const promedio = notasConExamen.length > 0 
+              ? Math.round(notasConExamen.reduce((sum: number, m: any) => sum + m.nota, 0) / notasConExamen.length) 
+              : null;
+
+            const { data: certDipExistente } = await admin
               .from('certificaciones')
-              .update({
+              .select('id, plantilla_snapshot')
+              .eq('numero_documento', profile.numero_documento)
+              .eq('tipo', 'DIPLOMA')
+              .eq('programa_titulo', targetDip.titulo)
+              .maybeSingle();
+
+            const disDip = modeloDip.disenoCoordenadas;
+            const creditosDip = disDip?.creditos?.visible !== false
+              ? `${String(disDip?.creditos?.creditosValor || modeloDip?.creditos || '13').match(/\d+/)?.[0] || '13'} ${String(disDip?.creditos?.sufijo ?? disDip?.creditos?.sufijoCreditos ?? '').trim() || 'créditos académicos'}`
+              : null;
+
+            const snapshotDiploma = {
+              modelo_id: modeloDip.id,
+              nombrePlantilla: modeloDip.nombre,
+              horas: modeloDip.horas || '325 horas académicas y 13 créditos académicos',
+              ...(creditosDip ? { creditos: creditosDip } : {}),
+              ciudad: 'Arequipa',
+              orientacion: modeloDip.orientacion || 'horizontal',
+              imagenFondoUrl: modeloDip.imagenFondoUrl,
+              disenoCoordenadas: modeloDip.disenoCoordenadas,
+              incluyeQr: modeloDip.incluyeQr !== false,
+              fechaEmision: fechaEmisionHoy
+            };
+
+            if (certDipExistente) {
+              const tieneSnapshotCompleto = certDipExistente.plantilla_snapshot?.imagenFondoUrl && certDipExistente.plantilla_snapshot?.disenoCoordenadas;
+              await admin
+                .from('certificaciones')
+                .update({
+                  nota_final: promedio,
+                  fecha_emision: fechaEmisionHoy,
+                  estado_financiero_al_dia: !profile.bloqueado,
+                  ...(!tieneSnapshotCompleto ? { plantilla_snapshot: snapshotDiploma } : {})
+                })
+                .eq('id', certDipExistente.id);
+            } else {
+              const payloadDip = {
+                codigo_verificacion: codVerifDip,
+                profile_id: profile.id,
+                numero_documento: profile.numero_documento,
+                tipo_documento: profile.tipo_documento || 'DNI',
+                estudiante_nombre: nombreEstudianteOficial,
+                tipo: 'DIPLOMA',
+                programa_titulo: targetDip.titulo,
+                modulo_titulo: null,
+                horas_lectivas: String(modeloDip.horas || '325 horas académicas')
+                  .replace(/\s+y\s+\d+(?:[.,]\d+)?\s+cr[eé]ditos?\b.*$/i, '')
+                  .trim(),
+                creditos: creditosDip,
                 nota_final: promedio,
                 fecha_emision: fechaEmisionHoy,
                 estado_financiero_al_dia: !profile.bloqueado,
-                ...(!tieneSnapshotCompleto ? { plantilla_snapshot: snapshotDiploma } : {})
-              })
-              .eq('id', certDipExistente.id);
-          } else {
-            const payloadDip = {
-              codigo_verificacion: codVerifDip,
-              profile_id: profile.id,
-              numero_documento: profile.numero_documento,
-              tipo_documento: profile.tipo_documento || 'DNI',
-              estudiante_nombre: nombreEstudianteOficial,
-              tipo: 'DIPLOMA',
-              programa_titulo: targetDip.titulo,
-              modulo_titulo: null,
-              horas_lectivas: String(modeloDip?.horas || '325 horas académicas')
-                .replace(/\s+y\s+\d+(?:[.,]\d+)?\s+cr[eé]ditos?\b.*$/i, '')
-                .trim(),
-              creditos: creditosDip,
-              nota_final: promedio,
-              fecha_emision: fechaEmisionHoy,
-              estado_financiero_al_dia: !profile.bloqueado,
-              plantilla_snapshot: snapshotDiploma
-            };
-            const { error: errDip } = await admin.from('certificaciones').insert(payloadDip);
-            if (errDip && /creditos/i.test(errDip.message || '')) {
-              const { creditos: _omit, ...sinCred } = payloadDip;
-              await admin.from('certificaciones').insert(sinCred);
+                plantilla_snapshot: snapshotDiploma
+              };
+              const { error: errDip } = await admin.from('certificaciones').insert(payloadDip);
+              if (errDip && /creditos/i.test(errDip.message || '')) {
+                const { creditos: _omit, ...sinCred } = payloadDip;
+                await admin.from('certificaciones').insert(sinCred);
+              }
             }
           }
         }

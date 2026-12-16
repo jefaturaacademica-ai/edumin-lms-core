@@ -534,6 +534,7 @@ export async function GET(request?: Request) {
         debe_cambiar_password: Boolean(p.debe_cambiar_password),
         dias_inactivo: p.ultima_conexion ? calcularDiasInactivo(p.ultima_conexion) : (p.dias_inactivo ?? (p.bloqueado ? 14 : null)),
         mes_inscripcion: p.mes_inscripcion || (p.created_at ? new Date(p.created_at).toLocaleDateString('es-PE', { month: 'long' }) : null),
+        created_at: p.created_at || null,
         canal_adquisicion: p.canal_adquisicion || null,
         creditos: creditosAlumno,
         cargos_extras: cargosExtras,

@@ -61,6 +61,8 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
   const [filtroEstado, setFiltroEstado] = useState('todos');
   const [filtroRiesgo, setFiltroRiesgo] = useState('todos');
   const [filtroPaquete, setFiltroPaquete] = useState('todos');
+  const [filtroFecha, setFiltroFecha] = useState<'todos' | 'hoy' | 'ayer' | '7dias' | '30dias' | 'exacta'>('todos');
+  const [fechaExacta, setFechaExacta] = useState('');
   
   // Modal Ficha 360°
   const [alumnoSeleccionado, setAlumnoSeleccionado] = useState<EstudianteCompleto | null>(null);
@@ -374,7 +376,8 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
   const [nuevoCuotasTotales, setNuevoCuotasTotales] = useState(3);
   const [nuevoMontoTotal, setNuevoMontoTotal] = useState(540);
   const [nuevoMontoCuota, setNuevoMontoCuota] = useState(180);
-  const [nuevoDiplomado1, setNuevoDiplomado1] = useState(DIPLOMADOS_EDUMIN[0]);
+  const [nuevoDiplomado1, setNuevoDiplomado1] = useState('');
+  const [mostrarPaquetesPersonalizados, setMostrarPaquetesPersonalizados] = useState(false);
   const [nuevoCursoDefectoId, setNuevoCursoDefectoId] = useState('');
   const [guardandoNuevo, setGuardandoNuevo] = useState(false);
   const [mensajeNuevo, setMensajeNuevo] = useState<{ texto: string; tipo: 'exito' | 'error' } | null>(null);
@@ -433,14 +436,16 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
       setNuevoCursoDefectoId('');
     }
 
-    const precioBase = nuevoTipoPago === 'CONTADO' ? def.precioContado : def.precioCuotas;
+    const precioBase = nuevoTipoPago === 'CONTADO'
+      ? def.precioContado
+      : (def.precioCuotas > 0 ? def.precioCuotas : def.precioContado);
     setNuevoMontoTotal(precioBase);
 
     if (nuevoTipoPago === 'CONTADO') {
       setNuevoCuotasTotales(1);
       setNuevoMontoCuota(precioBase);
     } else {
-      const cuotas = def.cuotasSugeridas || 3;
+      const cuotas = def.cuotasSugeridas && def.cuotasSugeridas > 1 ? def.cuotasSugeridas : 3;
       setNuevoCuotasTotales(cuotas);
       setNuevoMontoCuota(cuotas > 0 ? Math.round(precioBase / cuotas) : precioBase);
     }
@@ -456,8 +461,8 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
       setNuevoCuotasTotales(1);
       setNuevoMontoCuota(def.precioContado);
     } else {
-      const precio = def.precioCuotas;
-      const cuotas = def.cuotasSugeridas || 3;
+      const precio = def.precioCuotas > 0 ? def.precioCuotas : def.precioContado;
+      const cuotas = def.cuotasSugeridas && def.cuotasSugeridas > 1 ? def.cuotasSugeridas : 3;
       setNuevoMontoTotal(precio);
       setNuevoCuotasTotales(cuotas);
       setNuevoMontoCuota(cuotas > 0 ? Math.round(precio / cuotas) : precio);
@@ -589,13 +594,60 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
       setMensajeNuevo({ texto: errorDocumento, tipo: 'error' });
       return;
     }
+    const emailTrim = nuevoEmail.trim();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(emailTrim)) {
+      setMensajeNuevo({ texto: 'Ingrese un correo electrónico válido (ejemplo: alumno@dominio.com).', tipo: 'error' });
+      return;
+    }
+    const telRaw = nuevoTelefono.trim();
+    if (telRaw) {
+      if (/[a-zA-Z]/.test(telRaw)) {
+        setMensajeNuevo({ texto: 'El número de teléfono no debe contener letras.', tipo: 'error' });
+        return;
+      }
+      const telDigits = telRaw.replace(/\D/g, '');
+      if (nuevoCodigoPais === '+51' && telDigits.length !== 9) {
+        setMensajeNuevo({ texto: 'Para Perú (+51), el número de celular debe tener exactamente 9 dígitos.', tipo: 'error' });
+        return;
+      }
+      if (telDigits.length < 7 || telDigits.length > 15) {
+        setMensajeNuevo({ texto: 'El número de teléfono debe tener entre 7 y 15 dígitos.', tipo: 'error' });
+        return;
+      }
+    }
+
+    const defPaquete = paquetesDisponibles[nuevoPaquete];
+    const esSoloCursos = Number(defPaquete?.creditosDiplomados ?? 1) === 0;
+    if (!esSoloCursos && !nuevoDiplomado1.trim()) {
+      setMensajeNuevo({ texto: 'Por favor seleccione el diplomado inicial de ingreso.', tipo: 'error' });
+      return;
+    }
+
+    const precioConfigPaquete = Math.max(Number(defPaquete?.precioContado ?? 0), Number(defPaquete?.precioCuotas ?? 0));
+    const esPaqueteGratuito = nuevoPaquete === 'BECA' || precioConfigPaquete === 0;
+    if (!esPaqueteGratuito) {
+      if (!Number.isFinite(nuevoMontoTotal) || nuevoMontoTotal <= 0) {
+        setMensajeNuevo({ texto: 'Configure un monto total válido mayor a S/ 0.00 en la sección financiera.', tipo: 'error' });
+        return;
+      }
+      if (!Number.isFinite(nuevoMontoCuota) || nuevoMontoCuota <= 0) {
+        setMensajeNuevo({ texto: 'Configure el monto de la cuota inicial / pago inicial mayor a S/ 0.00.', tipo: 'error' });
+        return;
+      }
+      if (nuevoMontoCuota > nuevoMontoTotal) {
+        setMensajeNuevo({ texto: 'El monto de la cuota inicial no puede superar el monto total.', tipo: 'error' });
+        return;
+      }
+      if (nuevoTipoPago === 'CUOTAS' && (!Number.isFinite(nuevoCuotasTotales) || nuevoCuotasTotales < 2)) {
+        setMensajeNuevo({ texto: 'Para modalidad en cuotas, seleccione al menos 2 cuotas.', tipo: 'error' });
+        return;
+      }
+    }
 
     setGuardandoNuevo(true);
     setMensajeNuevo(null);
 
     try {
-      const defPaquete = paquetesDisponibles[nuevoPaquete];
-      const esSoloCursos = Number(defPaquete?.creditosDiplomados ?? 1) === 0;
       const cursoSeleccionado = esSoloCursos && nuevoCursoDefectoId
         ? (catalogoFull || []).find((c: any) => String(c.id || c.codigo) === nuevoCursoDefectoId)
         : null;
@@ -647,6 +699,7 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
         setNuevoEmail('');
         setNuevoTelefono('');
         setNuevoFechaNacimiento('');
+        setNuevoDiplomado1('');
 
         await cargarEstudiantes(true);
 
@@ -862,7 +915,49 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
     const paqueteEst = String(est.paquete_adquirido || 'COMPLETO').toUpperCase().trim();
     const coincidePaquete = filtroPaquete === 'todos' || paqueteEst === filtroPaquete;
 
-    return coincideBusqueda && coincideEstado && coincideRiesgo && coincidePaquete;
+    let coincideFecha = true;
+    if (filtroFecha !== 'todos') {
+      const rawFecha = est.created_at;
+      if (!rawFecha) {
+        coincideFecha = false;
+      } else {
+        const dEst = new Date(rawFecha);
+        if (Number.isNaN(dEst.getTime())) {
+          coincideFecha = false;
+        } else {
+          const toLocalYMD = (d: Date) => {
+            const y = d.getFullYear();
+            const m = String(d.getMonth() + 1).padStart(2, '0');
+            const day = String(d.getDate()).padStart(2, '0');
+            return `${y}-${m}-${day}`;
+          };
+          const estYmd = toLocalYMD(dEst);
+          const hoy = new Date();
+          const hoyYmd = toLocalYMD(hoy);
+          if (filtroFecha === 'hoy') {
+            coincideFecha = estYmd === hoyYmd;
+          } else if (filtroFecha === 'ayer') {
+            const ayer = new Date(hoy);
+            ayer.setDate(ayer.getDate() - 1);
+            coincideFecha = estYmd === toLocalYMD(ayer);
+          } else if (filtroFecha === '7dias') {
+            const lim = new Date(hoy);
+            lim.setHours(0, 0, 0, 0);
+            lim.setDate(lim.getDate() - 6);
+            coincideFecha = dEst >= lim;
+          } else if (filtroFecha === '30dias') {
+            const lim = new Date(hoy);
+            lim.setHours(0, 0, 0, 0);
+            lim.setDate(lim.getDate() - 29);
+            coincideFecha = dEst >= lim;
+          } else if (filtroFecha === 'exacta') {
+            coincideFecha = !fechaExacta || estYmd === fechaExacta;
+          }
+        }
+      }
+    }
+
+    return coincideBusqueda && coincideEstado && coincideRiesgo && coincidePaquete && coincideFecha;
   });
 
   return (
@@ -1024,6 +1119,38 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
                     <option value="CRÍTICO">Riesgo crítico</option>
                   </select>
                 </div>
+
+                <div className={filtroFecha === 'exacta' ? 'sm:col-span-6' : 'sm:col-span-12'}>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <div className="flex items-center gap-2">
+                      <Calendar className="w-4 h-4 text-slate-400 shrink-0" />
+                      <select
+                        value={filtroFecha}
+                        onChange={(e) => {
+                          const val = e.target.value as typeof filtroFecha;
+                          setFiltroFecha(val);
+                          if (val !== 'exacta') setFechaExacta('');
+                        }}
+                        className="px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-semibold text-slate-800 dark:text-slate-200"
+                      >
+                        <option value="todos">Fecha de registro: Todas</option>
+                        <option value="hoy">Registrados hoy</option>
+                        <option value="ayer">Registrados ayer</option>
+                        <option value="7dias">Últimos 7 días</option>
+                        <option value="30dias">Últimos 30 días</option>
+                        <option value="exacta">Fecha exacta (calendario)</option>
+                      </select>
+                    </div>
+                    {filtroFecha === 'exacta' && (
+                      <input
+                        type="date"
+                        value={fechaExacta}
+                        onChange={(e) => setFechaExacta(e.target.value)}
+                        className="px-3 py-2 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-semibold text-slate-800 dark:text-slate-200"
+                      />
+                    )}
+                  </div>
+                </div>
               </div>
 
               {/* Tabla de estudiantes */}
@@ -1034,6 +1161,7 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
                       <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/50 text-slate-400 text-[10px] uppercase tracking-wider font-bold">
                         <th className="py-3 px-4">Documento</th>
                         <th className="py-3 px-4">Estudiante</th>
+                        <th className="py-3 px-4">Registro</th>
                         <th className="py-3 px-4">Programa principal</th>
                         <th className="py-3 px-4">Paquete y créditos</th>
                         <th className="py-3 px-4 text-center">Avance</th>
@@ -1044,14 +1172,14 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
                     <tbody className="divide-y divide-slate-100 dark:divide-slate-800 text-xs font-medium">
                       {cargando ? (
                         <tr>
-                          <td colSpan={7} className="py-12 text-center text-slate-400">
+                          <td colSpan={8} className="py-12 text-center text-slate-400">
                             <RefreshCw className="w-6 h-6 animate-spin mx-auto mb-2 text-indigo-600" />
                             Cargando estudiantes desde Supabase...
                           </td>
                         </tr>
                       ) : estudiantesFiltrados.length === 0 ? (
                         <tr>
-                          <td colSpan={7} className="py-12 text-center text-slate-400">
+                          <td colSpan={8} className="py-12 text-center text-slate-400">
                             No se encontraron estudiantes registrados con los filtros aplicados.
                           </td>
                         </tr>
@@ -1096,6 +1224,19 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
                                   </div>
                                 </div>
                               </div>
+                            </td>
+                            <td className="py-3 px-4 whitespace-nowrap text-slate-600 dark:text-slate-300 tabular-nums">
+                              {est.created_at ? (
+                                <span>
+                                  {new Date(est.created_at).toLocaleDateString('es-PE', {
+                                    day: '2-digit',
+                                    month: '2-digit',
+                                    year: 'numeric',
+                                  })}
+                                </span>
+                              ) : (
+                                <span className="text-slate-400">—</span>
+                              )}
                             </td>
                             <td className="py-3 px-4 max-w-[200px] truncate text-slate-700 dark:text-slate-300">
                               {est.diplomado_actual || 'Sin programa asignado'}
@@ -1163,29 +1304,6 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
               <div className="border-b border-slate-100 dark:border-slate-800 pb-5">
                 <div className="inline-flex items-center gap-2 px-3 py-1 bg-emerald-50 dark:bg-emerald-950 text-emerald-700 dark:text-emerald-300 rounded-full text-xs font-bold mb-2">
                   <UserPlus className="w-3.5 h-3.5" /> Formulario de alta y matrícula directa
-                </div>
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 bg-emerald-50/80 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800/60 rounded-2xl mb-4">
-                  <div className="flex items-center gap-3">
-                    <div className="size-10 rounded-xl bg-emerald-600/10 dark:bg-emerald-500/20 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0">
-                      <FileSpreadsheet className="size-5" />
-                    </div>
-                    <div>
-                      <p className="text-xs font-bold text-slate-900 dark:text-white">
-                        ¿Tienes varios estudiantes por matricular?
-                      </p>
-                      <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                        Usa la carga masiva con Excel (.xlsx) para inscribir decenas de estudiantes en segundos.
-                      </p>
-                    </div>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setActiveTab('masivo')}
-                    className="text-xs font-bold px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white shadow-xs transition-colors cursor-pointer shrink-0 inline-flex items-center gap-1.5"
-                  >
-                    <span>Ir a Carga Masiva Excel</span>
-                    <ArrowRight className="size-3.5" />
-                  </button>
                 </div>
 
                 <h2 className="text-2xl font-bold text-slate-900 dark:text-white">
@@ -1353,14 +1471,43 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
 
                 {/* Sección 2: Paquete y créditos EDUMIN */}
                 <div className="border-t border-slate-100 dark:border-slate-800 pt-6">
-                  <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3 flex items-center gap-2">
-                    <Sparkles className="w-4 h-4 text-amber-500" /> 2. Paquete comercial y créditos EDUMIN
-                  </h3>
+                  <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+                    <h3 className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-2">
+                      <Sparkles className="w-4 h-4 text-amber-500" /> 2. Paquete comercial y créditos EDUMIN
+                    </h3>
+
+                    <label className="inline-flex items-center gap-2 cursor-pointer select-none">
+                      <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
+                        Mostrar personalizados
+                      </span>
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={mostrarPaquetesPersonalizados}
+                        onClick={() => setMostrarPaquetesPersonalizados((prev) => !prev)}
+                        className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
+                          mostrarPaquetesPersonalizados ? 'bg-indigo-600' : 'bg-slate-300 dark:bg-slate-700'
+                        }`}
+                      >
+                        <span
+                          className={`inline-block size-3.5 transform rounded-full bg-white transition-transform ${
+                            mostrarPaquetesPersonalizados ? 'translate-x-4.5' : 'translate-x-1'
+                          }`}
+                        />
+                      </button>
+                    </label>
+                  </div>
                   
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-4">
-                    {Object.values(paquetesDisponibles).map((pkg) => {
+                    {Object.values(paquetesDisponibles)
+                      .sort((a, b) => Number(Boolean(a.esPersonalizado)) - Number(Boolean(b.esPersonalizado)))
+                      .filter((pkg) => mostrarPaquetesPersonalizados || !pkg.esPersonalizado || pkg.id === nuevoPaquete)
+                      .map((pkg) => {
                       const esSeleccionado = nuevoPaquete === pkg.id;
                       const totalCreditos = (pkg.creditosDiplomados || 0) + (pkg.creditosCursos || 0);
+                      const precioMostrar = nuevoTipoPago === 'CONTADO'
+                        ? pkg.precioContado
+                        : (pkg.precioCuotas > 0 ? pkg.precioCuotas : pkg.precioContado);
 
                       return (
                         <button
@@ -1383,7 +1530,7 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
                           </div>
                           
                           <div className="text-lg font-black text-indigo-600 dark:text-indigo-400 mt-1">
-                            S/ {(nuevoTipoPago === 'CONTADO' ? pkg.precioContado : pkg.precioCuotas).toFixed(2)}
+                            S/ {Number(precioMostrar || 0).toFixed(2)}
                           </div>
 
                           <div className="text-[11px] text-slate-500 mt-2 space-y-0.5">
@@ -1443,10 +1590,12 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
                         <div className="relative">
                           <BookOpen className="w-4 h-4 text-slate-400 absolute left-3 top-3 pointer-events-none" />
                           <select
+                            required
                             value={nuevoDiplomado1}
                             onChange={(e) => setNuevoDiplomado1(e.target.value)}
                             className="w-full pl-9 pr-3 py-2.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-xl text-xs font-semibold text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-indigo-600"
                           >
+                            <option value="">Seleccione un diplomado...</option>
                             {(() => {
                               const dipsCatalogo = (catalogoFull || [])
                                 .filter((d: any) => d && (d.tipo === 'diplomado' || String(d.codigo || d.id || '').toUpperCase().startsWith('DIP-')))

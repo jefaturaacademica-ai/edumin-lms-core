@@ -101,9 +101,8 @@ export function mapModeloToDbRow(modelo: any) {
 }
 
 /**
- * Obtiene los modelos de certificados desde `public.modelos_certificados`
- * (con respaldo temporal en `audit_logs` mientras la tabla aún no exista o esté vacía).
- * No devuelve modelos arbitrarios hardcodeados.
+ * Obtiene los modelos de certificados desde `public.modelos_certificados`.
+ * No consulta `audit_logs` ni devuelve modelos arbitrarios hardcodeados.
  */
 export async function obtenerModelosCertificados(adminClient?: ReturnType<typeof createAdminClient>) {
   const admin = adminClient ?? createAdminClient();
@@ -113,36 +112,14 @@ export async function obtenerModelosCertificados(adminClient?: ReturnType<typeof
     .select('*')
     .order('created_at', { ascending: false });
 
-  if (!tableErr && Array.isArray(tableData) && tableData.length > 0) {
-    return {
-      modelos: tableData.map(mapDbRowToModelo),
-      fuente: 'tabla_dedicada' as const,
-      tablaExiste: true,
-    };
-  }
-
-  const tablaExiste = !tableErr || (tableErr.code !== 'PGRST205' && tableErr.code !== '42P01');
-
-  const { data: logData, error: logErr } = await admin
-    .from('audit_logs')
-    .select('detalles, created_at')
-    .eq('accion', 'CONFIG_MODELOS_CERTIFICADOS')
-    .order('created_at', { ascending: false })
-    .limit(1)
-    .maybeSingle();
-
-  if (!logErr && Array.isArray(logData?.detalles?.modelos) && logData.detalles.modelos.length > 0) {
-    return {
-      modelos: logData.detalles.modelos.map(mapDbRowToModelo),
-      fuente: 'supabase_audit_config' as const,
-      tablaExiste,
-    };
+  if (tableErr) {
+    throw new Error(`Error consultando modelos_certificados: ${tableErr.message}`);
   }
 
   return {
-    modelos: [] as ModeloCertificadoDTO[],
-    fuente: 'vacio' as const,
-    tablaExiste,
+    modelos: (tableData || []).map(mapDbRowToModelo),
+    fuente: 'tabla_dedicada' as const,
+    tablaExiste: true,
   };
 }
 

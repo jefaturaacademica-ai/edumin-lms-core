@@ -19,6 +19,7 @@ export interface EstudianteCompleto {
   diplomado_actual: string;
   diplomado_2?: string;
   mes_inscripcion: string | null;
+  created_at?: string | null;
   estado: string;
   bloqueado: boolean;
   prorroga_hasta: string | null;

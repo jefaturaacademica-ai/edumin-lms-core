@@ -251,7 +251,11 @@ export default async function DashboardPage() {
   const estadoDeuda = evaluarEstadoDeuda(safeProfile, pagosReales);
   const tieneDeudaVencida = estadoDeuda.tieneDeudaVencida;
 
-  // Cálculos de Créditos EDUMIN centralizados con `profiles.cupos_creditos` y estado real de pagos
+  const creditosRows = pagosReales.filter(
+    (p) => !p.is_cargo_extra && !parsearDetalleFinanciero(p.detalle_financiero ?? p.metodo).esCargoExtra
+  );
+
+  // Cálculos de Créditos EDUMIN centralizados con estado real de pagos (soporte multicontrato igual que /dashboard/canjear)
   const cupos = parseCuposCreditosFromProfile(safeProfile, configPaqueteActual ? {
     diplomadosRenovables: configPaqueteActual.diplomadosRenovables,
     creditosDiplomadosBase: configPaqueteActual.creditosDiplomados,
@@ -264,7 +268,7 @@ export default async function DashboardPage() {
 
   const creditosPagos = sumarCreditosDesdePagos(pagosReales);
 
-  const eduminCredits = calculateEduminCredits({
+  let eduminCredits = calculateEduminCredits({
     paqueteAdquirido: creditosPagos.paquetePrincipalId || safeProfile.paquete_adquirido || '',
     cuotasPagadas: paymentState.cuotasPagadas,
     cuotasTotales: paymentState.cuotasTotales,
@@ -284,10 +288,92 @@ export default async function DashboardPage() {
       : Math.max(Number(configPaqueteActual?.creditosCursos ?? 0), cupos.cursos.asignados),
   });
 
+  if (creditosRows.length > 1) {
+    let totalDipContratados = 0;
+    let totalDipLiberados = 0;
+    let totalDipHabilitados = 0;
+    let totalCurContratados = 0;
+    let totalCurLiberados = 0;
+    let totalCurHabilitados = 0;
+    const dipConsumidosTotal = cupos.diplomados.canjeados;
+    const curConsumidosTotal = filtrarCursosReales(parsedCursos).length;
+    let dipConsumidosRestantes = dipConsumidosTotal;
+    let curConsumidosRestantes = curConsumidosTotal;
+
+    for (const pag of creditosRows) {
+      const snap = pag.paquete_snapshot && typeof pag.paquete_snapshot === 'object' ? pag.paquete_snapshot : null;
+      const credCol = pag.creditos && typeof pag.creditos === 'object' ? pag.creditos : null;
+      const pkgNombreRow = pag.paquete_id || snap?.id || snap?.nombre || safeProfile.paquete_adquirido || '';
+      const rowKey = String(pkgNombreRow).toUpperCase().trim();
+      const rowCfg = Object.values(paquetesConfig).find(
+        (p: any) => String(p.id || '').toUpperCase() === rowKey || String(p.nombre || '').toUpperCase() === rowKey
+      ) || snap;
+
+      const rowPaymentState = derivePaymentStateForCredits({
+        pagos: [pag],
+        profile: safeProfile,
+      });
+
+      const baseDipRow = credCol?.diplomados !== undefined
+        ? Number(credCol.diplomados)
+        : Number(snap?.creditosDiplomados ?? rowCfg?.creditosDiplomados ?? 0);
+      const baseCurRow = credCol?.cursos !== undefined
+        ? Number(credCol.cursos)
+        : Number(snap?.creditosCursos ?? rowCfg?.creditosCursos ?? 0);
+      const renovablesRow = credCol?.diplomados_renovables !== undefined
+        ? Boolean(credCol.diplomados_renovables)
+        : Boolean(snap?.diplomadosRenovables ?? rowCfg?.diplomadosRenovables);
+
+      const dipConsRow = Math.min(baseDipRow, dipConsumidosRestantes);
+      const curConsRow = Math.min(baseCurRow, curConsumidosRestantes);
+      dipConsumidosRestantes = Math.max(0, dipConsumidosRestantes - dipConsRow);
+      curConsumidosRestantes = Math.max(0, curConsumidosRestantes - curConsRow);
+
+      const rowCredits = calculateEduminCredits({
+        paqueteAdquirido: rowKey,
+        cuotasPagadas: rowPaymentState.cuotasPagadas,
+        cuotasTotales: rowPaymentState.cuotasTotales,
+        tipoPago: rowPaymentState.tipoPago,
+        diplomadosConsumidos: dipConsRow,
+        cursosConsumidos: curConsRow,
+        diplomadosRenovables: renovablesRow,
+        creditosDiplomadosBase: baseDipRow,
+        creditosCursosBase: baseCurRow,
+      });
+
+      totalDipContratados += rowCredits.diplomados.contratados;
+      totalDipLiberados += rowCredits.diplomados.liberados;
+      totalDipHabilitados += rowCredits.diplomados.habilitados;
+      totalCurContratados += rowCredits.cursos.contratados;
+      totalCurLiberados += rowCredits.cursos.liberados;
+      totalCurHabilitados += rowCredits.cursos.habilitados;
+    }
+
+    const dipFinalContratados = Math.max(totalDipContratados, cupos.diplomados.asignados);
+    const curFinalContratados = Math.max(totalCurContratados, cupos.cursos.asignados);
+    eduminCredits = {
+      ...eduminCredits,
+      diplomadosRenovables: creditosPagos.tieneDatosEnPagos
+        ? creditosPagos.diplomadosRenovables
+        : Boolean(configPaqueteActual?.diplomadosRenovables),
+      diplomados: {
+        contratados: dipFinalContratados,
+        liberados: totalDipLiberados,
+        habilitados: totalDipHabilitados,
+        consumidos: dipConsumidosTotal,
+        disponibles: Math.max(0, totalDipLiberados - dipConsumidosTotal),
+      },
+      cursos: {
+        contratados: curFinalContratados,
+        liberados: totalCurLiberados,
+        habilitados: totalCurHabilitados,
+        consumidos: curConsumidosTotal,
+        disponibles: Math.max(0, totalCurLiberados - curConsumidosTotal),
+      },
+    };
+  }
+
   // Motor Financiero Dinámico: mostrar el pagaré más reciente con saldo pendiente > 0, o el más reciente si todos están cancelados
-  const creditosRows = pagosReales.filter(
-    (p) => !p.is_cargo_extra && !parsearDetalleFinanciero(p.detalle_financiero ?? p.metodo).esCargoExtra
-  );
 
   const esContado =
     safeProfile.tipo_pago === 'CONTADO' ||
@@ -475,10 +561,27 @@ export default async function DashboardPage() {
     }
   }
 
-  // Beneficios de bolsa de trabajo y portal según configuración de paquete
-  const bolsaTrabajoRegularHabilitada = configPaqueteActual?.bolsaTrabajoRegular !== false;
-  const bolsaTrabajoExclusivaHabilitada = Boolean(configPaqueteActual?.bolsaTrabajoExclusiva);
-  const dreambuilderHabilitado = configPaqueteActual?.dreambuilder !== false;
+  // Beneficios de bolsa de trabajo y portal acumulados entre todos los paquetes adquiridos
+  const snapshotsContratos = creditosRows
+    .map((p: any) => {
+      if (p?.paquete_snapshot && typeof p.paquete_snapshot === 'object') return p.paquete_snapshot;
+      const pid = String(p?.paquete_id || '').toUpperCase().trim();
+      if (!pid) return null;
+      return Object.values(paquetesConfig).find(
+        (cfg: any) => String(cfg.id || '').toUpperCase() === pid || String(cfg.nombre || '').toUpperCase() === pid
+      ) || null;
+    })
+    .filter(Boolean);
+
+  const bolsaTrabajoRegularHabilitada = snapshotsContratos.length > 0
+    ? snapshotsContratos.some((snap: any) => snap.bolsaTrabajoRegular !== false)
+    : configPaqueteActual?.bolsaTrabajoRegular !== false;
+  const bolsaTrabajoExclusivaHabilitada = snapshotsContratos.length > 0
+    ? snapshotsContratos.some((snap: any) => Boolean(snap.bolsaTrabajoExclusiva))
+    : Boolean(configPaqueteActual?.bolsaTrabajoExclusiva);
+  const dreambuilderHabilitado = snapshotsContratos.length > 0
+    ? snapshotsContratos.some((snap: any) => snap.dreambuilder !== false)
+    : configPaqueteActual?.dreambuilder !== false;
 
   const dreambuilderUrl = process.env.NEXT_PUBLIC_DREAMBUILDER_URL ?? "https://dreambuilder.com";
   const bolsaRegularUrl = process.env.NEXT_PUBLIC_BOLSA_REGULAR_URL ?? "https://chat.whatsapp.com/BEDSCO2yvJ76jUzqvBIduK";
@@ -735,15 +838,15 @@ export default async function DashboardPage() {
 
             <div className="space-y-2 text-xs text-slate-600 dark:text-slate-300">
               <div className="flex justify-between border-b border-slate-100 dark:border-slate-800 pb-2">
-                <span>Diplomados pendientes:</span>
+                <span>Para canjear diplomados:</span>
                 <strong className="font-bold text-slate-900 dark:text-white">
-                  {eduminCredits.diplomados.disponibles} {eduminCredits.diplomados.disponibles === 1 ? 'cupo' : 'cupos'}
+                  {eduminCredits.diplomados.disponibles} créd.
                 </strong>
               </div>
               <div className="flex justify-between border-b border-slate-100 dark:border-slate-800 pb-2">
-                <span>Cursos libres pendientes:</span>
+                <span>Para canjear cursos:</span>
                 <strong className="font-bold text-slate-900 dark:text-white">
-                  {eduminCredits.cursos.disponibles} {eduminCredits.cursos.disponibles === 1 ? 'cupo' : 'cupos'}
+                  {eduminCredits.cursos.disponibles} créd.
                 </strong>
               </div>
             </div>
