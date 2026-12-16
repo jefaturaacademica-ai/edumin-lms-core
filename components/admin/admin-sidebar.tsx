@@ -73,6 +73,12 @@ export default function AdminSidebar() {
       categoria: 'Gestión académica',
       items: [
         {
+          href: '/admin/estudiantes',
+          label: 'Estudiantes',
+          icon: UserCheck,
+          color: 'text-emerald-400'
+        },
+        {
           href: '/admin/catalogo',
           label: 'Catálogo',
           icon: BookOpen,
@@ -83,12 +89,6 @@ export default function AdminSidebar() {
           label: 'Evaluaciones',
           icon: FileQuestion,
           color: 'text-purple-400'
-        },
-        {
-          href: '/admin/estudiantes',
-          label: 'Estudiantes',
-          icon: UserCheck,
-          color: 'text-emerald-400'
         },
         {
           href: '/admin/certificaciones',

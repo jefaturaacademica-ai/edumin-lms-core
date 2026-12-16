@@ -676,10 +676,9 @@ function CertificadosContent() {
       // Buscar si ya tiene certificado oficial de diploma en DB (búsqueda flexible por título equivalente)
       const certDbDip = certificadosEmitidosDb.find(c => c.tipo === 'DIPLOMA' && sonProgramasEquivalentes(c.programa_titulo, d.titulo));
 
-      // REGLA ACADÉMICA + FINANCIERA:
-      // 1) Aprobar todos los módulos del diplomado
-      // 2) Tener el crédito asociado al diplomado 100% pagado (sin deuda pendiente)
-      const aprobadoAcademico = modularesAprobados >= modularesTotales || Boolean(certDbDip);
+      // REGLA ACADÉMICA + FINANCIERA + EMISIÓN REAL:
+      // Solo es descargable/completado si existe emitido oficialmente en `certificaciones` (`certDbDip`).
+      const aprobadoAcademico = Boolean(certDbDip);
       const programaSinRestriccion = estaDiplomadoPagadoEnCreditos(d.titulo, idx);
       const bloqueadoPorCuota = aprobadoAcademico && !programaSinRestriccion;
       const completado = aprobadoAcademico && programaSinRestriccion;
@@ -695,8 +694,8 @@ function CertificadosContent() {
         completado,
         horas: combinarHorasCreditos(certDbDip?.horas_lectivas || d.horas || '325 horas académicas', certDbDip?.creditos) || '325 horas académicas y 13 créditos académicos',
         modelo_id: certDbDip?.plantilla_snapshot?.modelo_id || (d as any).modelo_id || 'mod-avanza-dip',
-        fecha: certDbDip?.fecha_emision ? String(certDbDip.fecha_emision) : (d.fecha || '15/03/2026'),
-        codigo: certDbDip?.codigo_verificacion || d.codigo || `EDUMIN-DIP-${perfilEstudiante.numero_documento || '71234567'}-${(d.id || 'DIP').substring(0, 3).toUpperCase()}`,
+        fecha: certDbDip?.fecha_emision ? String(certDbDip.fecha_emision) : (d.fecha || ''),
+        codigo: certDbDip?.codigo_verificacion || '',
         plantilla_snapshot: certDbDip?.plantilla_snapshot || null
       };
     });
@@ -751,17 +750,19 @@ function CertificadosContent() {
         if (evalMod.aprobado) {
           const codModStd = m.codigo || `MÓDULO ${(mIdx + 1).toString().padStart(2, '0')}`;
           const modNombre = m.nombre ? `${codModStd}: ${m.nombre}` : codModStd;
-          const cod = m.codigo_cert || `EDUMIN-MOD-${perfilEstudiante.numero_documento || '71234567'}-${counter}`;
 
           const certDb = certificadosEmitidosDb.find(c =>
-            c.codigo_verificacion === cod ||
+            (m.codigo_cert && c.codigo_verificacion === m.codigo_cert) ||
             (c.tipo === 'MODULAR' && (
               c.modulo_titulo?.toLowerCase().includes((m.nombre || '').toLowerCase()) ||
               (m.nombre && (m.nombre || '').toLowerCase().includes(c.modulo_titulo?.toLowerCase() || ''))
             ))
           );
 
-          const codFinal = certDb?.codigo_verificacion || cod;
+          // Solo mostrar certificados modulares realmente emitidos en `certificaciones`
+          if (!certDb) return;
+
+          const codFinal = certDb.codigo_verificacion;
           codigosVistos.add(codFinal);
           if (m.nombre) codigosVistos.add(`${normalizarProgKey(d.titulo)}::${m.nombre.toLowerCase().trim()}`);
 
@@ -893,6 +894,8 @@ function CertificadosContent() {
           (c.codigo_cert && cd.codigo_verificacion === c.codigo_cert) ||
           ((cd.tipo === 'CURSO' || cd.tipo === 'TALLER') && sonProgramasEquivalentes(cd.programa_titulo, c.titulo))
         );
+        // Solo mostrar el certificado si existe emitido oficialmente en la tabla `certificaciones`
+        if (!certDb) return;
 
         const esTaller = esCursoTaller(c) || certDb?.tipo === 'TALLER';
 
@@ -1259,6 +1262,7 @@ function CertificadosContent() {
     const params = new URLSearchParams({
       startTask: 'CERTIFICATION_NAME',
       name: modalVistaPrevia.titulo,
+      organizationId: '108379620',
       organizationName: 'EDUMIN - Escuela de Especialización Minera',
       issueYear: String(issueYear),
       issueMonth: String(issueMonth),
@@ -1492,9 +1496,10 @@ function CertificadosContent() {
                           </h3>
                           <div className={`text-[11px] space-y-1 ${esOscuro ? 'text-slate-400' : 'text-slate-500'}`}>
                             {filasDip.map((fila) => (
-                              <p key={fila.label} className={fila.mono ? 'tabular-nums truncate' : 'truncate'}>
-                                <span className={`font-bold ${esOscuro ? 'text-slate-300' : 'text-slate-700'}`}>{fila.label}:</span> {fila.value}
-                              </p>
+                              <div key={fila.label} className="grid grid-cols-[78px_minmax(0,1fr)] gap-x-2 items-baseline">
+                                <span className={`font-bold ${esOscuro ? 'text-slate-300' : 'text-slate-700'}`}>{fila.label}:</span>
+                                <span className={fila.mono ? 'tabular-nums truncate' : 'truncate'}>{fila.value}</span>
+                              </div>
                             ))}
                           </div>
                         </div>
@@ -1522,7 +1527,7 @@ function CertificadosContent() {
                               codigo: dip.codigo,
                               modelo_id: dip.modelo_id
                             })}
-                            className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-3.5 py-2.5 rounded-xl text-xs transition-colors flex items-center justify-center gap-1.5 shadow-sm cursor-pointer"
+                            className="flex-1 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white font-bold px-3.5 py-2.5 rounded-xl text-xs transition-colors flex items-center justify-center gap-1.5 shadow-sm cursor-pointer"
                           >
                             {descargandoCertificado === dip.codigo ? <><Loader2 className="w-3.5 h-3.5 animate-spin" /> Descargando…</> : <><Download className="w-3.5 h-3.5" /> Descargar</>}
                           </button>
@@ -1584,9 +1589,10 @@ function CertificadosContent() {
                           </h3>
                           <div className={`text-[11px] space-y-1 ${esOscuro ? 'text-slate-400' : 'text-slate-500'}`}>
                             {filasDipBloq.map((fila) => (
-                              <p key={fila.label} className={fila.mono ? 'tabular-nums truncate' : 'truncate'}>
-                                <span className={`font-bold ${esOscuro ? 'text-slate-300' : 'text-slate-700'}`}>{fila.label}:</span> {fila.value}
-                              </p>
+                              <div key={fila.label} className="grid grid-cols-[78px_minmax(0,1fr)] gap-x-2 items-baseline">
+                                <span className={`font-bold ${esOscuro ? 'text-slate-300' : 'text-slate-700'}`}>{fila.label}:</span>
+                                <span className={fila.mono ? 'tabular-nums truncate' : 'truncate'}>{fila.value}</span>
+                              </div>
                             ))}
                           </div>
                         </div>
@@ -1806,9 +1812,10 @@ function CertificadosContent() {
 
                                   <div className={`text-[11px] space-y-1 ${esOscuro ? 'text-slate-400' : 'text-slate-500'}`}>
                                     {filasMod.map((fila) => (
-                                      <p key={fila.label} className={fila.mono ? 'tabular-nums truncate' : 'truncate'}>
-                                        <span className={`font-bold ${esOscuro ? 'text-slate-300' : 'text-slate-700'}`}>{fila.label}:</span> {fila.value}
-                                      </p>
+                                      <div key={fila.label} className="grid grid-cols-[78px_minmax(0,1fr)] gap-x-2 items-baseline">
+                                        <span className={`font-bold ${esOscuro ? 'text-slate-300' : 'text-slate-700'}`}>{fila.label}:</span>
+                                        <span className={fila.mono ? 'tabular-nums truncate' : 'truncate'}>{fila.value}</span>
+                                      </div>
                                     ))}
                                   </div>
                                 </div>
@@ -1848,7 +1855,7 @@ function CertificadosContent() {
                                         codigo: cert.codigo,
                                         modelo_id: cert.modelo_id
                                       })}
-                                      className="flex-1 inline-flex items-center justify-center gap-1.5 bg-indigo-600 hover:bg-indigo-700 text-white px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all shadow-sm cursor-pointer"
+                                      className="flex-1 inline-flex items-center justify-center gap-1.5 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white px-3.5 py-2.5 rounded-xl text-xs font-bold transition-all shadow-sm cursor-pointer"
                                     >
                                       {descargandoCertificado === cert.codigo ? <><Loader2 className="w-3.5 h-3.5 animate-spin" /> Descargando…</> : <><Download className="w-3.5 h-3.5" /> Descargar</>}
                                     </button>
@@ -1966,9 +1973,10 @@ function CertificadosContent() {
                           {/* Metadatos dinámicos del certificado (Duración, Créditos, Emisión, Código) */}
                           <div className={`text-[11px] space-y-1 ${esOscuro ? 'text-slate-400' : 'text-slate-500'}`}>
                             {filasCurso.map((fila) => (
-                              <p key={fila.label} className={fila.mono ? 'tabular-nums truncate' : 'truncate'}>
-                                <span className={`font-bold ${esOscuro ? 'text-slate-300' : 'text-slate-700'}`}>{fila.label}:</span> {fila.value}
-                              </p>
+                              <div key={fila.label} className="grid grid-cols-[78px_minmax(0,1fr)] gap-x-2 items-baseline">
+                                <span className={`font-bold ${esOscuro ? 'text-slate-300' : 'text-slate-700'}`}>{fila.label}:</span>
+                                <span className={fila.mono ? 'tabular-nums truncate' : 'truncate'}>{fila.value}</span>
+                              </div>
                             ))}
                           </div>
                         </div>
@@ -1995,7 +2003,7 @@ function CertificadosContent() {
                               codigo: curso.codigo,
                               modelo_id: curso.modelo_id
                             })}
-                            className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 rounded-xl text-xs transition-colors flex items-center justify-center gap-2 shadow-sm cursor-pointer"
+                            className="flex-1 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white font-bold py-2.5 rounded-xl text-xs transition-colors flex items-center justify-center gap-2 shadow-sm cursor-pointer"
                           >
                             {descargandoCertificado === curso.codigo ? <><Loader2 className="w-3.5 h-3.5 animate-spin" /> Descargando…</> : <><Download className="w-3.5 h-3.5" /> Descargar</>}
                           </button>
@@ -2207,9 +2215,10 @@ function CertificadosContent() {
                             fecha: certCipDb.fecha_emision || '',
                             codigo: certCipDb.codigo_verificacion || '',
                           }).map((fila) => (
-                            <p key={fila.label} className={fila.mono ? 'tabular-nums truncate' : 'truncate'}>
-                              <span className={`font-bold ${esOscuro ? 'text-slate-300' : 'text-slate-700'}`}>{fila.label}:</span> {fila.value}
-                            </p>
+                            <div key={fila.label} className="grid grid-cols-[78px_minmax(0,1fr)] gap-x-2 items-baseline">
+                              <span className={`font-bold ${esOscuro ? 'text-slate-300' : 'text-slate-700'}`}>{fila.label}:</span>
+                              <span className={fila.mono ? 'tabular-nums truncate' : 'truncate'}>{fila.value}</span>
+                            </div>
                           ))}
                         </div>
                       ) : (
@@ -2249,7 +2258,7 @@ function CertificadosContent() {
                               target="_blank"
                               rel="noopener noreferrer"
                               download
-                              className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-3.5 py-2.5 rounded-xl text-xs transition-colors flex items-center justify-center gap-1.5 shadow-sm cursor-pointer"
+                              className="flex-1 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white font-bold px-3.5 py-2.5 rounded-xl text-xs transition-colors flex items-center justify-center gap-1.5 shadow-sm cursor-pointer"
                             >
                               <Download className="w-3.5 h-3.5" /> Descargar
                             </a>
@@ -2280,7 +2289,7 @@ function CertificadosContent() {
                                   alert('Error al descargar el certificado CIP.');
                                 }
                               }}
-                              className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-3.5 py-2.5 rounded-xl text-xs transition-colors flex items-center justify-center gap-1.5 shadow-sm cursor-pointer"
+                              className="flex-1 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white font-bold px-3.5 py-2.5 rounded-xl text-xs transition-colors flex items-center justify-center gap-1.5 shadow-sm cursor-pointer"
                             >
                               <Download className="w-3.5 h-3.5" /> Descargar
                             </button>
@@ -2432,9 +2441,10 @@ function CertificadosContent() {
                             codigo: certMiamiDb.codigo_verificacion || '',
                             esDiploma: true,
                           }).map((fila) => (
-                            <p key={fila.label} className={fila.mono ? 'tabular-nums truncate' : 'truncate'}>
-                              <span className={`font-bold ${esOscuro ? 'text-slate-300' : 'text-slate-700'}`}>{fila.label}:</span> {fila.value}
-                            </p>
+                            <div key={fila.label} className="grid grid-cols-[78px_minmax(0,1fr)] gap-x-2 items-baseline">
+                              <span className={`font-bold ${esOscuro ? 'text-slate-300' : 'text-slate-700'}`}>{fila.label}:</span>
+                              <span className={fila.mono ? 'tabular-nums truncate' : 'truncate'}>{fila.value}</span>
+                            </div>
                           ))}
                         </div>
                       ) : (
@@ -2475,7 +2485,7 @@ function CertificadosContent() {
                               target="_blank"
                               rel="noopener noreferrer"
                               download
-                              className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-3.5 py-2.5 rounded-xl text-xs transition-colors flex items-center justify-center gap-1.5 shadow-sm cursor-pointer"
+                              className="flex-1 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white font-bold px-3.5 py-2.5 rounded-xl text-xs transition-colors flex items-center justify-center gap-1.5 shadow-sm cursor-pointer"
                             >
                               <Download className="w-3.5 h-3.5" /> Descargar
                             </a>
@@ -2506,7 +2516,7 @@ function CertificadosContent() {
                                   alert('Error al descargar el certificado MIAMI.');
                                 }
                               }}
-                              className="flex-1 bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-3.5 py-2.5 rounded-xl text-xs transition-colors flex items-center justify-center gap-1.5 shadow-sm cursor-pointer"
+                              className="flex-1 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white font-bold px-3.5 py-2.5 rounded-xl text-xs transition-colors flex items-center justify-center gap-1.5 shadow-sm cursor-pointer"
                             >
                               <Download className="w-3.5 h-3.5" /> Descargar
                             </button>
@@ -2771,11 +2781,17 @@ function CertificadosContent() {
 
                   <div className="flex items-center gap-2">
                     <button 
+                      disabled={descargandoCertificado === (modalVistaPrevia.codigo || 'EDUMIN')}
                       onClick={async () => {
+                        const cod = modalVistaPrevia.codigo || 'EDUMIN';
+                        if (!modeloActivo || modeloActivo.sinPlantilla || !modeloActivo.imagenFondoUrl || !modeloActivo.disenoCoordenadas) {
+                          alert('Error: No existe una superplantilla configurada para este tipo de certificado. Comunícate con administración.');
+                          return;
+                        }
+                        setDescargandoCertificado(cod);
                         try {
                           const docDni = (perfilEstudiante?.numero_documento || perfilEstudiante?.dni || '').trim();
                           const sufijoDoc = docDni ? `_${docDni}` : '';
-                          const cod = modalVistaPrevia.codigo || 'EDUMIN';
                           await descargarCertificadoA4Pdf({
                             tipo: modalVistaPrevia.tipo === 'Diplomado' ? 'DIPLOMA' : (modalVistaPrevia.tipo === 'Modular' ? 'MODULAR' : (modalVistaPrevia.tipo === 'CIP' ? 'CIP' : (modalVistaPrevia.tipo === 'MIAMI' ? 'MIAMI' : (modalVistaPrevia.tipo === 'Taller' ? 'TALLER' : 'CURSO')))),
                             estudiante: nombreEstudianteCompleto || modeloActivo?.estudiante_nombre || 'ESTUDIANTE EDUMIN',
@@ -2796,12 +2812,23 @@ function CertificadosContent() {
                         } catch (e) {
                           console.error('Error al descargar certificado:', e);
                           alert('Error al descargar el certificado en PDF.');
+                        } finally {
+                          setDescargandoCertificado(null);
                         }
                       }}
-                      className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold px-3.5 py-1.5 sm:px-4 sm:py-2 rounded-xl text-xs whitespace-nowrap transition flex items-center justify-center gap-1.5 shadow-md cursor-pointer"
+                      className="min-w-[132px] bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white font-bold px-5 py-2 rounded-xl text-xs whitespace-nowrap transition flex items-center justify-center gap-2 shadow-md cursor-pointer"
                     >
-                      <Download className="size-3.5 sm:size-4 shrink-0" />
-                      <span>Descargar PDF</span>
+                      {descargandoCertificado === (modalVistaPrevia.codigo || 'EDUMIN') ? (
+                        <>
+                          <Loader2 className="size-3.5 sm:size-4 shrink-0 animate-spin" />
+                          <span>Descargando...</span>
+                        </>
+                      ) : (
+                        <>
+                          <Download className="size-3.5 sm:size-4 shrink-0" />
+                          <span>Descargar</span>
+                        </>
+                      )}
                     </button>
 
                     <button 
@@ -2896,12 +2923,12 @@ function CertificadosContent() {
                     onClick={copiarLinkValidacion}
                     className={`w-full px-4 py-2 rounded-xl text-xs font-bold whitespace-nowrap transition flex items-center justify-center gap-2 border cursor-pointer ${
                       copiadoLink 
-                        ? 'bg-emerald-500/20 text-emerald-400 border-emerald-500/40' 
+                        ? (esOscuro ? 'bg-slate-700 text-slate-100 border-slate-500 ring-2 ring-inset ring-slate-400/50' : 'bg-slate-200 text-slate-900 border-slate-400 ring-2 ring-inset ring-slate-400/60')
                         : (esOscuro ? 'bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700' : 'bg-slate-100 hover:bg-slate-200 text-slate-800 border-slate-200')
                     }`}
                   >
-                    {copiadoLink ? <Check className="size-4 shrink-0 text-emerald-500" /> : <Copy className="size-4 shrink-0" />}
-                    <span>{copiadoLink ? '¡Enlace copiado!' : 'Copiar enlace de validación'}</span>
+                    {copiadoLink ? <Check className="size-4 shrink-0" /> : <Copy className="size-4 shrink-0" />}
+                    <span>{copiadoLink ? 'Enlace copiado' : 'Copiar enlace de validación'}</span>
                   </button>
                 </div>
 
