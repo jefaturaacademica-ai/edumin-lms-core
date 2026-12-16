@@ -1063,9 +1063,45 @@ export default function Ficha360Modal({
           {modalTab === 'cronograma' && (
             <div className="space-y-6">
               
-              {/* Header Pagaré e Información del Programa */}
-              <div className="bg-slate-50 dark:bg-slate-800/50 p-4 rounded-2xl border border-slate-200 dark:border-slate-800">
-                <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs">
+              {/* Header Unificado: Selector de Pagarés, Datos Variables del Pagaré, Resumen Global y Botón de Nuevo Paquete */}
+              <div className="bg-slate-50 dark:bg-slate-800/50 p-4 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-slate-200 dark:border-slate-700/70">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[11px] font-bold text-slate-500 dark:text-slate-400 uppercase tracking-wider">
+                      Pagarés del estudiante:
+                    </span>
+                    {creditosAlumno.length > 0 ? (
+                      <div className="flex flex-wrap gap-2">
+                        {creditosAlumno.map((cred: any, cIdx: number) => (
+                          <button
+                            key={cIdx}
+                            type="button"
+                            onClick={() => setSelectedCreditoIdx(cIdx)}
+                            className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
+                              selectedCreditoIdx === cIdx
+                                ? 'bg-indigo-600 text-white shadow-sm'
+                                : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700'
+                            }`}
+                          >
+                            <CreditCard className="size-3.5" /> Pagaré #{cIdx + 1} (S/ {Number(cred.monto || 0).toFixed(2)})
+                          </button>
+                        ))}
+                      </div>
+                    ) : (
+                      <span className="text-xs text-slate-400 font-semibold">Sin pagarés registrados</span>
+                    )}
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => { setMensajeContrato(null); setMostrarFormContrato(true); }}
+                    className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-bold text-white shadow-sm transition hover:bg-indigo-500 cursor-pointer shrink-0"
+                  >
+                    <Plus className="size-4" /> Registrar nuevo paquete
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-2 sm:grid-cols-5 gap-4 text-xs">
                   <div>
                     <span className="tabular-nums text-[10px] text-slate-400 uppercase block font-semibold">Pagaré N.º</span>
                     <strong className="tabular-nums text-sm text-slate-900 dark:text-white">
@@ -1073,13 +1109,21 @@ export default function Ficha360Modal({
                     </strong>
                   </div>
                   <div>
-                    <span className="tabular-nums text-[10px] text-slate-400 uppercase block font-semibold">Programa inscrito</span>
-                    <strong className="text-indigo-600 dark:text-indigo-400 truncate block font-bold">{alumnoSeleccionado.diplomado_actual}</strong>
+                    <span className="tabular-nums text-[10px] text-slate-400 uppercase block font-semibold">Paquete asociado</span>
+                    <strong className="text-slate-900 dark:text-white truncate block font-bold">
+                      {creditoSeleccionado?.paquete_nombre || creditoSeleccionado?.paquete || 'Sin paquete'}
+                    </strong>
                   </div>
                   <div>
-                    <span className="tabular-nums text-[10px] text-slate-400 uppercase block font-semibold">Total de contratos</span>
+                    <span className="tabular-nums text-[10px] text-slate-400 uppercase block font-semibold">Programa asociado</span>
+                    <strong className="text-indigo-600 dark:text-indigo-400 truncate block font-bold" title={creditoSeleccionado?.programa || alumnoSeleccionado.diplomado_actual || ''}>
+                      {creditoSeleccionado?.programa || alumnoSeleccionado.diplomado_actual || 'Sin programa'}
+                    </strong>
+                  </div>
+                  <div>
+                    <span className="tabular-nums text-[10px] text-slate-400 uppercase block font-semibold">Total de pagarés</span>
                     <strong className="text-slate-800 dark:text-slate-200 font-bold tabular-nums text-sm">
-                      {creditosAlumno.length} contrato{creditosAlumno.length === 1 ? '' : 's'}
+                      {creditosAlumno.length} pagaré{creditosAlumno.length === 1 ? '' : 's'}
                     </strong>
                   </div>
                   <div>
@@ -1100,16 +1144,6 @@ export default function Ficha360Modal({
                   {mensajeContrato.texto}
                 </div>
               )}
-
-              <div className="flex justify-end">
-                <button
-                  type="button"
-                  onClick={() => { setMensajeContrato(null); setMostrarFormContrato(true); }}
-                  className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-bold text-white shadow-sm transition hover:bg-indigo-500"
-                >
-                  <Plus className="size-4" /> Registrar otro paquete
-                </button>
-              </div>
 
               {mostrarFormContrato && (
                 <div className="fixed inset-0 z-[10020] flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-sm" onClick={(e) => { if (e.target === e.currentTarget) setMostrarFormContrato(false); }}>
@@ -1176,29 +1210,6 @@ export default function Ficha360Modal({
                 </div>
               ) : (
                 <>
-              {/* Selector de Créditos / Contratos del Alumno (si posee más de 1) */}
-              {creditosAlumno.length > 1 && (
-                <div className="bg-indigo-50/70 dark:bg-indigo-950/40 p-3 rounded-2xl border border-indigo-100 dark:border-indigo-900 flex items-center gap-2">
-                  <span className="text-xs font-bold text-indigo-900 dark:text-indigo-300 uppercase">Pagarés del alumno:</span>
-                  <div className="flex gap-2">
-                    {creditosAlumno.map((cred: any, cIdx: number) => (
-                      <button
-                        key={cIdx}
-                        type="button"
-                        onClick={() => setSelectedCreditoIdx(cIdx)}
-                        className={`px-3 py-1.5 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer ${
-                          selectedCreditoIdx === cIdx 
-                            ? 'bg-indigo-600 text-white shadow-sm' 
-                            : 'bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-700 border border-slate-200 dark:border-slate-700'
-                        }`}
-                      >
-                        <CreditCard className="size-3.5" /> Pagaré #{cIdx + 1} (S/ {cred.monto})
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-
               {/* Tarjetas de Resumen Financiero por Crédito */}
               {creditoSeleccionado && (
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
