@@ -15,17 +15,21 @@ import { esCursoTaller } from '@/lib/utils/profileParser';
 
 export type TipoCertificadoManual = 'DIPLOMA' | 'MODULAR' | 'CURSO' | 'TALLER' | 'CIP' | 'MIAMI';
 
+const OPCION_TODOS_MODULOS = '__TODOS_MODULOS__';
+
 interface HabilitarCertificadoModalProps {
   abierto: boolean;
   onClose: () => void;
   /** Cuando se abre desde Ficha 360, fija al estudiante y filtra programas a su matrícula */
   estudianteFijo?: any;
-  /** Opcional: catálogos ya cargados (si no se pasan, se cargan de /api/admin/catalogo y /api/admin/certificaciones/modelos) */
+  /** Certificados ya emitidos (o en trámite) del estudiante para evitar duplicados */
+  certificacionesExistentes?: any[];
+  /** Opcional: catálogos ya cargados */
   catalogoDiplomados?: any[];
   catalogoCursos?: any[];
   catalogoTalleres?: any[];
   modelosCertificados?: any[];
-  onEmitido?: (certificado: any, message?: string) => void;
+  onEmitido?: (certificados: any[], message?: string) => void;
 }
 
 function normalizarHorasAcademicas(valor: unknown): string {
@@ -46,13 +50,23 @@ function normStr(v: unknown): string {
     .toLowerCase()
     .normalize('NFD')
     .replace(/[\u0300-\u036f]/g, '')
+    .replace(/^(?:diplomado|programa|curso|taller)\s+(?:de\s+alta\s+especializacion\s+)?(?:en|de)\s+/i, '')
+    .replace(/^(?:diplomado|programa|curso|taller)\s+/i, '')
     .trim();
+}
+
+function sonEquivalentes(a: unknown, b: unknown): boolean {
+  const na = normStr(a);
+  const nb = normStr(b);
+  if (!na || !nb) return false;
+  return na === nb || na.includes(nb) || nb.includes(na);
 }
 
 export function HabilitarCertificadoModal({
   abierto,
   onClose,
   estudianteFijo,
+  certificacionesExistentes = [],
   catalogoDiplomados: propDiplomados,
   catalogoCursos: propCursos,
   catalogoTalleres: propTalleres,
@@ -72,10 +86,12 @@ export function HabilitarCertificadoModal({
   const [tipo, setTipo] = useState<TipoCertificadoManual>('DIPLOMA');
   const [programa, setPrograma] = useState('');
   const [modulo, setModulo] = useState('');
-  const [modeloId, setModeloId] = useState('');
   const [horas, setHoras] = useState('325 horas académicas y 13 créditos académicos');
   const [nota, setNota] = useState('18');
   const [fecha, setFecha] = useState(() => new Date().toISOString().split('T')[0]);
+  const [loteModulosConfig, setLoteModulosConfig] = useState<
+    Record<string, { nota: string; fecha: string; horas: string }>
+  >({});
   const [guardando, setGuardando] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -122,7 +138,7 @@ export function HabilitarCertificadoModal({
     };
   }, [abierto, propDiplomados, propCursos, propTalleres, propModelos]);
 
-  // Programas matriculados del estudiante (si estudianteFijo está definido)
+  // Programas matriculados del estudiante
   const programasEstudiante = useMemo(() => {
     if (!estudianteFijo) {
       return {
@@ -136,7 +152,7 @@ export function HabilitarCertificadoModal({
     const diplomados = rawDips.map((d: any) => {
       const titulo = d.titulo || d.nombre || '';
       const catMatch = catDiplomados.find(
-        (c) => normStr(c.titulo || c.nombre) === normStr(titulo) || (d.codigo && normStr(c.codigo) === normStr(d.codigo))
+        (c) => sonEquivalentes(c.titulo || c.nombre, titulo) || (d.codigo && normStr(c.codigo) === normStr(d.codigo))
       );
       return {
         ...(catMatch || {}),
@@ -153,10 +169,10 @@ export function HabilitarCertificadoModal({
     rawCursos.forEach((c: any) => {
       const titulo = c.titulo || c.nombre || '';
       if (esCursoTaller(c)) {
-        const catMatch = catTalleres.find((t) => normStr(t.titulo || t.nombre) === normStr(titulo));
+        const catMatch = catTalleres.find((t) => sonEquivalentes(t.titulo || t.nombre, titulo));
         talleres.push({ ...(catMatch || {}), ...c, titulo: catMatch?.titulo || titulo });
       } else {
-        const catMatch = catCursos.find((cu) => normStr(cu.titulo || cu.nombre) === normStr(titulo));
+        const catMatch = catCursos.find((cu) => sonEquivalentes(cu.titulo || cu.nombre, titulo));
         cursos.push({ ...(catMatch || {}), ...c, titulo: catMatch?.titulo || titulo });
       }
     });
@@ -164,13 +180,51 @@ export function HabilitarCertificadoModal({
     return { diplomados, cursos, talleres };
   }, [estudianteFijo, catDiplomados, catCursos, catTalleres]);
 
-  const listaProgramasActual = useMemo(() => {
-    if (tipo === 'CURSO') return programasEstudiante.cursos;
-    if (tipo === 'TALLER') return programasEstudiante.talleres;
-    return programasEstudiante.diplomados;
-  }, [tipo, programasEstudiante]);
+  const yaTieneCertificado = (t: TipoCertificadoManual, progNombre: string, modNombre?: string) => {
+    return (certificacionesExistentes || []).some((c: any) => {
+      const cTipo = String(c.tipo || '').toUpperCase();
+      if (t === 'CURSO' || t === 'TALLER') {
+        if (cTipo !== 'CURSO' && cTipo !== 'TALLER') return false;
+      } else if (cTipo !== t) {
+        return false;
+      }
+      const progCert = c.programa || c.programa_titulo || '';
+      if (!sonEquivalentes(progCert, progNombre)) return false;
+      if (t === 'MODULAR' && modNombre) {
+        const modCert = c.modulo || c.modulo_titulo || '';
+        return sonEquivalentes(modCert, modNombre);
+      }
+      return true;
+    });
+  };
 
-  const resolverModeloPorDefecto = (t: TipoCertificadoManual, progNombre: string) => {
+  // Lista filtrada excluyendo lo ya emitido para evitar duplicados
+  const listaProgramasDisponibles = useMemo(() => {
+    const base =
+      tipo === 'CURSO'
+        ? programasEstudiante.cursos
+        : tipo === 'TALLER'
+          ? programasEstudiante.talleres
+          : programasEstudiante.diplomados;
+
+    if (tipo === 'MODULAR') {
+      return base
+        .map((dip: any) => {
+          const mods = Array.isArray(dip.modulos) ? dip.modulos : [];
+          const modsPendientes = mods.filter((m: any, idx: number) => {
+            const mNom = m.nombre || m.titulo || `Módulo ${String(idx + 1).padStart(2, '0')}`;
+            return !yaTieneCertificado('MODULAR', dip.titulo || dip.nombre, mNom);
+          });
+          return { ...dip, modulosPendientes };
+        })
+        .filter((dip: any) => dip.modulosPendientes.length > 0);
+    }
+
+    return base.filter((p: any) => !yaTieneCertificado(tipo, p.titulo || p.nombre));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tipo, programasEstudiante, certificacionesExistentes]);
+
+  const resolverModeloAutomatico = (t: TipoCertificadoManual, progNombre: string) => {
     const tipoEsperado = t === 'TALLER' ? 'CURSO' : t;
     const progNorm = normStr(progNombre);
     const especifico = modelos.find(
@@ -180,13 +234,29 @@ export function HabilitarCertificadoModal({
         progNorm &&
         (normStr(m.recursoAsignadoNombre).includes(progNorm) || progNorm.includes(normStr(m.recursoAsignadoNombre)))
     );
-    if (especifico) return especifico.id;
-    const superGlobal =
+    if (especifico) return especifico;
+    return (
       modelos.find((m) => String(m.tipo).toUpperCase() === tipoEsperado && m.esPredeterminado) ||
       modelos.find((m) => String(m.tipo).toUpperCase() === tipoEsperado && m.asignacionAlcance === 'SUPERPLANTILLA_GLOBAL') ||
       modelos.find((m) => String(m.tipo).toUpperCase() === tipoEsperado) ||
-      modelos[0];
-    return superGlobal?.id || '';
+      modelos[0] ||
+      null
+    );
+  };
+
+  const inicializarLoteModulos = (progItem: any, fechaDefault: string) => {
+    const modsPendientes = progItem?.modulosPendientes || progItem?.modulos || [];
+    const totalMods = progItem?.modulos?.length || modsPendientes.length || 3;
+    const cfg: Record<string, { nota: string; fecha: string; horas: string }> = {};
+    modsPendientes.forEach((m: any, idx: number) => {
+      const mNom = m.nombre || m.titulo || `Módulo ${String(idx + 1).padStart(2, '0')}`;
+      const origIdx = (progItem?.modulos || []).findIndex((om: any) => (om.nombre || om.titulo) === (m.nombre || m.titulo));
+      const h = normalizarHorasAcademicas(
+        m?.horas || formatearHorasModulo(origIdx >= 0 ? origIdx : idx, totalMods, progItem?.horas || 325)
+      );
+      cfg[mNom] = { nota: '18', fecha: fechaDefault, horas: h };
+    });
+    setLoteModulosConfig(cfg);
   };
 
   const aplicarValoresPrograma = (t: TipoCertificadoManual, progItem: any, modNombreOpt?: string) => {
@@ -194,18 +264,36 @@ export function HabilitarCertificadoModal({
       setPrograma('');
       setModulo('');
       setHoras('');
+      setLoteModulosConfig({});
       return;
     }
     const progTitulo = progItem.titulo || progItem.nombre || '';
     setPrograma(progTitulo);
+
     if (t === 'MODULAR') {
-      const modNom = modNombreOpt || progItem?.modulos?.[0]?.nombre || progItem?.modulos?.[0]?.titulo || 'Módulo 01';
-      setModulo(modNom);
-      const idxMod = (progItem?.modulos || []).findIndex(
-        (m: any, i: number) => (m.nombre || m.titulo || `MÓDULO ${String(i + 1).padStart(2, '0')}`) === modNom
-      );
-      const modObj = idxMod >= 0 ? progItem.modulos[idxMod] : progItem?.modulos?.[0];
-      setHoras(normalizarHorasAcademicas(modObj?.horas || formatearHorasModulo(idxMod >= 0 ? idxMod : 0, progItem?.modulos?.length || 3, progItem?.horas || 325)));
+      const modsPendientes = progItem.modulosPendientes || progItem.modulos || [];
+      const totalMods = progItem.modulos?.length || modsPendientes.length || 3;
+      const modSel =
+        modNombreOpt ||
+        modsPendientes[0]?.nombre ||
+        modsPendientes[0]?.titulo ||
+        'Módulo 01';
+      setModulo(modSel);
+      inicializarLoteModulos(progItem, fecha);
+
+      if (modSel === OPCION_TODOS_MODULOS) {
+        setHoras(`${modsPendientes.length} módulos por emitir (horas individuales)`);
+      } else {
+        const modObj = modsPendientes.find(
+          (m: any, i: number) => (m.nombre || m.titulo || `Módulo ${String(i + 1).padStart(2, '0')}`) === modSel
+        );
+        const origIdx = (progItem.modulos || []).findIndex((om: any) => (om.nombre || om.titulo) === (modObj?.nombre || modObj?.titulo));
+        setHoras(
+          normalizarHorasAcademicas(
+            modObj?.horas || formatearHorasModulo(origIdx >= 0 ? origIdx : 0, totalMods, progItem?.horas || 325)
+          )
+        );
+      }
     } else if (t === 'CURSO' || t === 'TALLER') {
       const h = normalizarHorasAcademicas(progItem?.horas || progItem?.duracion || (t === 'TALLER' ? 20 : 40));
       const c = progItem?.creditos ? ` y ${progItem.creditos} créditos académicos` : '';
@@ -221,7 +309,8 @@ export function HabilitarCertificadoModal({
   useEffect(() => {
     if (!abierto) return;
     setErrorMsg(null);
-    setFecha(new Date().toISOString().split('T')[0]);
+    const hoy = new Date().toISOString().split('T')[0];
+    setFecha(hoy);
     setNota('18');
 
     if (estudianteFijo) {
@@ -233,40 +322,10 @@ export function HabilitarCertificadoModal({
       setDniInput(estudianteFijo.numero_documento || '');
     }
 
-    const tipoInit: TipoCertificadoManual =
-      programasEstudiante.diplomados.length > 0
-        ? 'DIPLOMA'
-        : programasEstudiante.cursos.length > 0
-          ? 'CURSO'
-          : programasEstudiante.talleres.length > 0
-            ? 'TALLER'
-            : 'DIPLOMA';
-    setTipo(tipoInit);
-
-    const listaInit =
-      tipoInit === 'CURSO'
-        ? programasEstudiante.cursos
-        : tipoInit === 'TALLER'
-          ? programasEstudiante.talleres
-          : programasEstudiante.diplomados;
-    const primero = listaInit[0] || null;
-    aplicarValoresPrograma(tipoInit, primero);
-    setModeloId(resolverModeloPorDefecto(tipoInit, primero?.titulo || primero?.nombre || ''));
+    const primero = listaProgramasDisponibles[0] || null;
+    aplicarValoresPrograma(tipo, primero);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [abierto, estudianteFijo?.numero_documento, modelos.length, catDiplomados.length, catCursos.length, catTalleres.length]);
-
-  const handleCambioTipo = (nuevoTipo: TipoCertificadoManual) => {
-    setTipo(nuevoTipo);
-    const lista =
-      nuevoTipo === 'CURSO'
-        ? programasEstudiante.cursos
-        : nuevoTipo === 'TALLER'
-          ? programasEstudiante.talleres
-          : programasEstudiante.diplomados;
-    const primero = lista[0] || null;
-    aplicarValoresPrograma(nuevoTipo, primero);
-    setModeloId(resolverModeloPorDefecto(nuevoTipo, primero?.titulo || primero?.nombre || ''));
-  };
+  }, [abierto, estudianteFijo?.numero_documento, tipo, listaProgramasDisponibles.length]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -277,9 +336,55 @@ export function HabilitarCertificadoModal({
 
     setGuardando(true);
     setErrorMsg(null);
-    const modeloElegido = modelos.find((m) => m.id === modeloId) || modelos[0] || { id: 'mod-avanza-dip' };
+    const modeloElegido = resolverModeloAutomatico(tipo, programa) || { id: 'mod-avanza-dip' };
 
     try {
+      const progObj = listaProgramasDisponibles.find((p: any) => (p.titulo || p.nombre) === programa);
+
+      // Emisión en lote de todos los módulos pendientes
+      if (tipo === 'MODULAR' && modulo === OPCION_TODOS_MODULOS) {
+        const modsPendientes = progObj?.modulosPendientes || [];
+        const emitidosNuevos: any[] = [];
+        for (const m of modsPendientes) {
+          const mNom = m.nombre || m.titulo;
+          const cfgMod = loteModulosConfig[mNom] || { nota: '18', fecha, horas: '108 horas académicas' };
+          const res = await fetch('/api/admin/certificaciones', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              accion: 'EMITIR_MANUAL',
+              estudiante: nombreInput.trim(),
+              dni: dniInput.trim(),
+              numero_documento: dniInput.trim(),
+              tipo_documento: tipoDoc,
+              programa: programa.trim(),
+              modulo: mNom,
+              tipo: 'MODULAR',
+              horas: cfgMod.horas,
+              nota: Number(cfgMod.nota) || 18,
+              fecha: cfgMod.fecha || fecha,
+              modelo_id: modeloElegido.id,
+              habilitado: true,
+              plantilla_snapshot: {
+                ...modeloElegido,
+                horas: cfgMod.horas,
+              },
+            }),
+          });
+          const data = await res.json();
+          if (!res.ok || !data.success) {
+            setErrorMsg(data.error || `Error emitiendo módulo ${mNom}.`);
+            setGuardando(false);
+            return;
+          }
+          if (data.certificado) emitidosNuevos.push(data.certificado);
+        }
+        onEmitido?.(emitidosNuevos, `¡Se emitieron ${emitidosNuevos.length} certificados modulares con éxito!`);
+        onClose();
+        return;
+      }
+
+      // Emisión individual
       const res = await fetch('/api/admin/certificaciones', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -308,7 +413,7 @@ export function HabilitarCertificadoModal({
         setErrorMsg(data.error || 'Error al emitir el certificado.');
         return;
       }
-      onEmitido?.(data.certificado, data.message);
+      onEmitido?.(data.certificado ? [data.certificado] : [], data.message);
       onClose();
     } catch (err: any) {
       setErrorMsg(err?.message || 'Error de conexión al emitir certificado.');
@@ -319,7 +424,10 @@ export function HabilitarCertificadoModal({
 
   if (!abierto) return null;
 
-  const programaActualObj = listaProgramasActual.find((p: any) => (p.titulo || p.nombre) === programa);
+  const programaActualObj = listaProgramasDisponibles.find((p: any) => (p.titulo || p.nombre) === programa);
+  const modsPendientesActual: any[] = programaActualObj?.modulosPendientes || [];
+  const esEmisionLoteModulos = tipo === 'MODULAR' && modulo === OPCION_TODOS_MODULOS;
+  const modeloAuto = resolverModeloAutomatico(tipo, programa);
 
   return (
     <div
@@ -330,7 +438,7 @@ export function HabilitarCertificadoModal({
         className="w-full max-w-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl overflow-hidden max-h-[90vh] overflow-y-auto"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Header del Modal (idéntico al de /admin/certificaciones) */}
+        {/* Header */}
         <div className="p-6 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between bg-gradient-to-r from-indigo-500/10 via-purple-500/5 to-transparent">
           <div className="flex items-center gap-3">
             <div className="w-10 h-10 rounded-2xl bg-indigo-600 text-white flex items-center justify-center shadow-md shadow-indigo-600/30">
@@ -445,7 +553,7 @@ export function HabilitarCertificadoModal({
                 </label>
                 <select
                   value={tipo}
-                  onChange={(e) => handleCambioTipo(e.target.value as TipoCertificadoManual)}
+                  onChange={(e) => setTipo(e.target.value as TipoCertificadoManual)}
                   className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl font-bold text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-600 cursor-pointer"
                 >
                   <option value="DIPLOMA">Diploma general</option>
@@ -459,19 +567,18 @@ export function HabilitarCertificadoModal({
 
               <div>
                 <label className="block text-[10px] font-bold text-slate-500 mb-1">
-                  Programa académico * {estudianteFijo ? '(matriculados)' : ''}
+                  Programa académico * {estudianteFijo ? '(pendientes por emitir)' : ''}
                 </label>
-                {listaProgramasActual.length > 0 ? (
+                {listaProgramasDisponibles.length > 0 ? (
                   <select
                     value={programa}
                     onChange={(e) => {
-                      const sel = listaProgramasActual.find((p: any) => (p.titulo || p.nombre) === e.target.value);
+                      const sel = listaProgramasDisponibles.find((p: any) => (p.titulo || p.nombre) === e.target.value);
                       aplicarValoresPrograma(tipo, sel);
-                      setModeloId(resolverModeloPorDefecto(tipo, e.target.value));
                     }}
                     className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl font-medium text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-600 cursor-pointer truncate"
                   >
-                    {listaProgramasActual.map((p: any, i: number) => (
+                    {listaProgramasDisponibles.map((p: any, i: number) => (
                       <option key={p.id || i} value={p.titulo || p.nombre}>
                         {p.titulo || p.nombre}
                       </option>
@@ -480,116 +587,155 @@ export function HabilitarCertificadoModal({
                 ) : (
                   <div className="px-3 py-2 bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 rounded-xl text-[11px] font-semibold text-amber-800 dark:text-amber-300">
                     {tipo === 'CURSO'
-                      ? 'El estudiante no tiene cursos matriculados.'
+                      ? 'Sin cursos pendientes por emitir para este estudiante.'
                       : tipo === 'TALLER'
-                        ? 'El estudiante no tiene talleres matriculados.'
-                        : 'El estudiante no tiene diplomados matriculados.'}
+                        ? 'Sin talleres pendientes por emitir para este estudiante.'
+                        : 'Todos sus diplomados matriculados ya tienen este certificado emitido.'}
                   </div>
                 )}
               </div>
             </div>
 
-            {tipo === 'MODULAR' && listaProgramasActual.length > 0 && (
+            {tipo === 'MODULAR' && listaProgramasDisponibles.length > 0 && (
               <div>
                 <label className="block text-[10px] font-bold text-slate-500 mb-1">
                   Módulo específico *
                 </label>
-                {programaActualObj?.modulos?.length > 0 ? (
-                  <select
-                    value={modulo}
-                    onChange={(e) => aplicarValoresPrograma('MODULAR', programaActualObj, e.target.value)}
-                    className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl font-bold text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-600 cursor-pointer"
-                  >
-                    {programaActualObj.modulos.map((m: any, idx: number) => {
-                      const mNom = m.nombre || m.titulo || `Módulo ${String(idx + 1).padStart(2, '0')}`;
-                      return (
-                        <option key={idx} value={mNom}>
-                          {mNom}
-                        </option>
-                      );
-                    })}
-                  </select>
-                ) : (
-                  <input
-                    type="text"
-                    required
-                    placeholder="Ej. Módulo 01: Marco Legal y Fundamentos"
-                    value={modulo}
-                    onChange={(e) => setModulo(e.target.value)}
-                    className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl font-medium text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-600"
-                  />
-                )}
+                <select
+                  value={modulo}
+                  onChange={(e) => aplicarValoresPrograma('MODULAR', programaActualObj, e.target.value)}
+                  className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl font-bold text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-600 cursor-pointer"
+                >
+                  {modsPendientesActual.length >= 2 && (
+                    <option value={OPCION_TODOS_MODULOS}>
+                      Todos los módulos pendientes ({modsPendientesActual.length} módulos en lote)
+                    </option>
+                  )}
+                  {modsPendientesActual.map((m: any, idx: number) => {
+                    const mNom = m.nombre || m.titulo || `Módulo ${String(idx + 1).padStart(2, '0')}`;
+                    return (
+                      <option key={idx} value={mNom}>
+                        {mNom}
+                      </option>
+                    );
+                  })}
+                </select>
               </div>
             )}
           </div>
 
-          {/* Sección 3: Plantilla, Horas, Nota y Fecha */}
+          {/* Sección 3: Parámetros oficiales (plantilla automática según superplantilla) */}
           <div className="bg-slate-50 dark:bg-slate-800/40 p-4 rounded-2xl border border-slate-200/80 dark:border-slate-800 space-y-3">
-            <label className="text-[11px] font-black uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
-              <LayoutTemplate className="w-3.5 h-3.5 text-indigo-600" />
-              3. Modelo de diseño y parámetros oficiales
-            </label>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <div>
-                <label className="block text-[10px] font-bold text-slate-500 mb-1">
-                  Modelo / plantilla A4 {cargandoRecursos ? '(cargando...)' : ''}
-                </label>
-                <select
-                  value={modeloId}
-                  onChange={(e) => setModeloId(e.target.value)}
-                  className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl font-medium text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-600 cursor-pointer truncate"
-                >
-                  {modelos.map((m) => (
-                    <option key={m.id} value={m.id}>
-                      {m.nombre} {m.esPredeterminado ? '(oficial activa)' : ''}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-[10px] font-bold text-slate-500 mb-1">
-                  Horas lectivas / académicas
-                </label>
-                <input
-                  type="text"
-                  value={horas}
-                  readOnly
-                  className="w-full px-3 py-2 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl font-medium text-slate-600 dark:text-slate-300 cursor-not-allowed"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[10px] font-bold text-slate-500 mb-1">
-                  Calificación (nota aprobatoria)
-                </label>
-                <input
-                  type="number"
-                  min={12}
-                  max={20}
-                  required
-                  value={nota}
-                  onChange={(e) => setNota(e.target.value)}
-                  className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl font-bold text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-600"
-                />
-              </div>
-
-              <div>
-                <label className="block text-[10px] font-bold text-slate-500 mb-1">
-                  Fecha de emisión
-                </label>
-                <input
-                  type="date"
-                  min="2020-01-01"
-                  max="9999-12-31"
-                  required
-                  value={fecha}
-                  onChange={(e) => setFecha(e.target.value)}
-                  className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl font-medium text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-600"
-                />
-              </div>
+            <div className="flex items-center justify-between gap-2">
+              <label className="text-[11px] font-black uppercase tracking-wider text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
+                <LayoutTemplate className="w-3.5 h-3.5 text-indigo-600" />
+                3. Parámetros oficiales
+              </label>
+              {modeloAuto && (
+                <span className="text-[10px] font-semibold text-indigo-600 dark:text-indigo-400">
+                  Plantilla automática: {modeloAuto.nombre}
+                </span>
+              )}
             </div>
+
+            {esEmisionLoteModulos ? (
+              <div className="space-y-2.5">
+                {modsPendientesActual.map((m: any, idx: number) => {
+                  const mNom = m.nombre || m.titulo || `Módulo ${String(idx + 1).padStart(2, '0')}`;
+                  const cfgMod = loteModulosConfig[mNom] || { nota: '18', fecha, horas: '' };
+                  return (
+                    <div
+                      key={mNom}
+                      className="p-3 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end"
+                    >
+                      <div className="sm:col-span-6">
+                        <span className="block text-[10px] font-bold text-slate-500">Módulo</span>
+                        <span className="font-bold text-slate-800 dark:text-slate-200 block truncate">{mNom}</span>
+                        <span className="text-[10px] text-slate-400">{cfgMod.horas}</span>
+                      </div>
+                      <div className="sm:col-span-2">
+                        <label className="block text-[10px] font-bold text-slate-500 mb-1">Nota</label>
+                        <input
+                          type="number"
+                          min={12}
+                          max={20}
+                          required
+                          value={cfgMod.nota}
+                          onChange={(e) =>
+                            setLoteModulosConfig((prev) => ({
+                              ...prev,
+                              [mNom]: { ...cfgMod, nota: e.target.value },
+                            }))
+                          }
+                          className="w-full px-2.5 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg font-bold"
+                        />
+                      </div>
+                      <div className="sm:col-span-4">
+                        <label className="block text-[10px] font-bold text-slate-500 mb-1">Fecha de emisión</label>
+                        <input
+                          type="date"
+                          min="2020-01-01"
+                          max="9999-12-31"
+                          required
+                          value={cfgMod.fecha}
+                          onChange={(e) =>
+                            setLoteModulosConfig((prev) => ({
+                              ...prev,
+                              [mNom]: { ...cfgMod, fecha: e.target.value },
+                            }))
+                          }
+                          className="w-full px-2.5 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg font-medium"
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-500 mb-1">
+                    Horas lectivas / académicas
+                  </label>
+                  <input
+                    type="text"
+                    value={horas}
+                    readOnly
+                    className="w-full px-3 py-2 bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl font-medium text-slate-600 dark:text-slate-300 cursor-not-allowed"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-500 mb-1">
+                    Calificación (nota aprobatoria)
+                  </label>
+                  <input
+                    type="number"
+                    min={12}
+                    max={20}
+                    required
+                    value={nota}
+                    onChange={(e) => setNota(e.target.value)}
+                    className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl font-bold text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-600"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[10px] font-bold text-slate-500 mb-1">
+                    Fecha de emisión
+                  </label>
+                  <input
+                    type="date"
+                    min="2020-01-01"
+                    max="9999-12-31"
+                    required
+                    value={fecha}
+                    onChange={(e) => setFecha(e.target.value)}
+                    className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl font-medium text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-600"
+                  />
+                </div>
+              </div>
+            )}
 
             <div className="bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 rounded-xl p-3 flex items-center gap-2.5 text-emerald-800 dark:text-emerald-300">
               <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
@@ -610,11 +756,11 @@ export function HabilitarCertificadoModal({
             </button>
             <button
               type="submit"
-              disabled={guardando || cargandoRecursos || listaProgramasActual.length === 0}
+              disabled={guardando || cargandoRecursos || listaProgramasDisponibles.length === 0}
               className="px-6 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-black rounded-xl shadow-lg shadow-indigo-600/20 flex items-center gap-2 transition cursor-pointer disabled:opacity-50"
             >
               {guardando ? <Loader2 className="w-4 h-4 animate-spin" /> : <CheckCircle2 className="w-4 h-4" />}
-              <span>Emitir y habilitar</span>
+              <span>{esEmisionLoteModulos ? `Emitir ${modsPendientesActual.length} módulos` : 'Emitir y habilitar'}</span>
             </button>
           </div>
         </form>

@@ -2,7 +2,6 @@
 
 import React, { useState, useEffect } from 'react';
 import { formatearFechaVisual, resolverFechaVencimiento } from '@/lib/utils/fechasCuotas';
-import { formatearHorasModulo } from '@/lib/utils/certificateUtils';
 import { HabilitarCertificadoModal } from '@/components/admin/habilitar-certificado-modal';
 import { PaqueteDefinicion } from '@/lib/types/paquetes';
 import { METODOS_PAGO } from '@/lib/utils/metodosPago';
@@ -633,50 +632,10 @@ export default function Ficha360Modal({
     badge?: string | number;
   }
 
-  // Consolidar certificaciones de la base de datos + módulos/cursos completados con certificado
+  // Mostrar únicamente las certificaciones reales registradas en la tabla oficial `certificaciones`
   const todasCertificaciones = React.useMemo(() => {
-    const list: any[] = [...certificaciones];
-    const codigosExistentes = new Set(certificaciones.map(c => String(c.codigo_verificacion || c.codigo || '').toUpperCase()));
-
-    (alumnoSeleccionado.diplomados_json || []).forEach((dip: any) => {
-      const modsDip = dip.modulos || [];
-      modsDip.forEach((mod: any, mIdx: number) => {
-        if (mod.codigo_cert && !codigosExistentes.has(String(mod.codigo_cert).toUpperCase())) {
-          codigosExistentes.add(String(mod.codigo_cert).toUpperCase());
-          list.push({
-            id: `cert-mod-${mod.codigo_cert}`,
-            codigo_verificacion: mod.codigo_cert,
-            tipo: 'MODULAR',
-            programa_titulo: dip.titulo,
-            modulo_titulo: mod.nombre || mod.codigo,
-            horas_lectivas: mod.horas || formatearHorasModulo(mIdx, modsDip.length, dip.horas || 325),
-            nota_final: mod.nota || 20,
-            fecha_emision: mod.fecha_emision || alumnoSeleccionado.created_at?.split('T')[0] || new Date().toISOString().split('T')[0],
-            estado_financiero_al_dia: !alumnoSeleccionado.bloqueado
-          });
-        }
-      });
-    });
-
-    (alumnoSeleccionado.cursos_json || []).forEach((cur: any) => {
-      if (cur.codigo_cert && !codigosExistentes.has(String(cur.codigo_cert).toUpperCase())) {
-        codigosExistentes.add(String(cur.codigo_cert).toUpperCase());
-        list.push({
-          id: `cert-cur-${cur.codigo_cert}`,
-          codigo_verificacion: cur.codigo_cert,
-          tipo: cur.tipo === 'TALLER' ? 'TALLER' : 'CURSO',
-          programa_titulo: cur.titulo,
-          modulo_titulo: null,
-          horas_lectivas: cur.horas || '20 horas académicas',
-          nota_final: cur.nota || 20,
-          fecha_emision: cur.fecha_emision || alumnoSeleccionado.created_at?.split('T')[0] || new Date().toISOString().split('T')[0],
-          estado_financiero_al_dia: !alumnoSeleccionado.bloqueado
-        });
-      }
-    });
-
-    return list;
-  }, [certificaciones, alumnoSeleccionado]);
+    return [...certificaciones];
+  }, [certificaciones]);
 
   const tabsConfig: TabItem[] = [
     { id: 'datos', label: 'Datos del estudiante', icon: User },
@@ -3540,9 +3499,19 @@ export default function Ficha360Modal({
         abierto={modalHabilitarCertAbierto}
         onClose={() => setModalHabilitarCertAbierto(false)}
         estudianteFijo={alumnoSeleccionado}
-        onEmitido={(certificado, msg) => {
-          if (certificado) {
-            setCertificaciones((prev) => [certificado, ...prev]);
+        certificacionesExistentes={todasCertificaciones}
+        onEmitido={(certificadosEmitidos, msg) => {
+          if (certificadosEmitidos.length > 0) {
+            const normalizados = certificadosEmitidos.map((c: any) => ({
+              ...c,
+              codigo_verificacion: c.codigo_verificacion || c.codigo,
+              programa_titulo: c.programa_titulo || c.programa,
+              modulo_titulo: c.modulo_titulo ?? c.modulo ?? null,
+              fecha_emision: c.fecha_emision || c.fecha,
+              horas_lectivas: c.horas_lectivas || c.horas,
+              nota_final: c.nota_final ?? c.nota,
+            }));
+            setCertificaciones((prev) => [...normalizados, ...prev]);
           }
           setExitoCert360(msg || '¡Certificado habilitado y emitido con éxito!');
           onRefetchEstudiantes?.(true);

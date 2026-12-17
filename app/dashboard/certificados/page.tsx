@@ -673,10 +673,13 @@ function CertificadosContent() {
 
       // Buscar si ya tiene certificado oficial de diploma en DB (búsqueda flexible por título equivalente)
       const certDbDip = certificadosEmitidosDb.find(c => c.tipo === 'DIPLOMA' && sonProgramasEquivalentes(c.programa_titulo, d.titulo));
+      const modularesEmitidosDip = certificadosEmitidosDb.filter(
+        c => c.tipo === 'MODULAR' && sonProgramasEquivalentes(c.programa_titulo, d.titulo)
+      ).length;
 
       // REGLA ACADÉMICA + FINANCIERA + EMISIÓN REAL:
-      // Solo es descargable/completado si existe emitido oficialmente en `certificaciones` (`certDbDip`).
-      const aprobadoAcademico = Boolean(certDbDip);
+      // Se considera aprobado académicamente si tiene DIPLOMA emitido en `certificaciones` o si ya emitió la totalidad de módulos (`modularesTotales`, sean 3, 5, etc.).
+      const aprobadoAcademico = Boolean(certDbDip) || modularesEmitidosDip >= modularesTotales;
       const programaSinRestriccion = estaDiplomadoPagadoEnCreditos(d.titulo, idx);
       const bloqueadoPorCuota = aprobadoAcademico && !programaSinRestriccion;
       const completado = aprobadoAcademico && programaSinRestriccion;
@@ -790,16 +793,18 @@ function CertificadosContent() {
     });
 
     // B. Añadir cualquier certificación modular oficial emitida en BD que no estuviera ya listada
-    certificadosEmitidosDb.forEach((c: any) => {
+    // Procesar en orden cronológico ascendente (del más antiguo al más reciente) para preservar el orden 1, 2, 3
+    [...certificadosEmitidosDb].reverse().forEach((c: any) => {
       const claveModDb = `${normalizarProgKey(c.programa_titulo)}::${String(c.modulo_titulo || '').toLowerCase().trim()}`;
       if (c.tipo === 'MODULAR' && !codigosVistos.has(c.codigo_verificacion) && !codigosVistos.has(claveModDb)) {
         codigosVistos.add(c.codigo_verificacion);
+        const modLimpio = String(c.modulo_titulo || '').replace(/^(?:M[ÓO]DULO\s*(?:\d+|[IVX]+|ÚNICO)?)[:\-\s]*/i, '').trim() || c.modulo_titulo;
         acumulados.push({
           id: counter++,
           diplomadoIdx: 99,
           moduloIdx: counter,
-          modulo: /^M[ÓO]DULO\b/i.test(c.modulo_titulo || '') ? c.modulo_titulo : `MÓDULO: ${c.modulo_titulo}`,
-          moduloNombreSolo: c.modulo_titulo,
+          modulo: modLimpio,
+          moduloNombreSolo: modLimpio,
           diplomado: limpiarTituloDiplomado(c.programa_titulo),
           nota: Number(c.nota_final) || 16,
           horas: c.horas_lectivas || '108 horas académicas',
