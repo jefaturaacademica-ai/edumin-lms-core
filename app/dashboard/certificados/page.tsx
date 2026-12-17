@@ -2189,7 +2189,7 @@ function CertificadosContent() {
                           </span>
                         ) : !slot.incluidoCip ? (
                           <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-600 text-white shadow-xs">
-                            Adicional
+                            <Award className="size-3" /> Adicional
                           </span>
                         ) : dipEnProgresoSlot ? (
                           <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-600 text-white shadow-xs">
@@ -2319,7 +2319,7 @@ function CertificadosContent() {
                           target="_blank"
                           rel="noopener noreferrer"
                           onClick={(e) => e.stopPropagation()}
-                          className="w-full bg-slate-800 hover:bg-slate-900 dark:bg-slate-700 dark:hover:bg-slate-600 text-white font-bold py-2.5 px-3.5 rounded-xl transition-all shadow-sm flex items-center justify-center gap-1.5 text-xs cursor-pointer"
+                          className="w-full bg-slate-600 hover:bg-slate-700 text-white font-bold py-2.5 px-3.5 rounded-xl transition-all shadow-sm flex items-center justify-center gap-1.5 text-xs cursor-pointer"
                         >
                           <span>Adquirir certificación</span>
                           <ArrowRight className="w-3.5 h-3.5" />
@@ -2350,7 +2350,7 @@ function CertificadosContent() {
                             e.stopPropagation();
                             abrirModal('CIP', tituloDipSlot, diplomadosElegiblesSlot, Boolean(slot.esRenovable));
                           }}
-                          className="w-full font-bold py-2.5 rounded-xl transition-all flex items-center justify-center gap-1.5 text-xs bg-indigo-600 hover:bg-indigo-700 text-white shadow-sm cursor-pointer"
+                          className="w-full font-bold py-2.5 rounded-xl transition-all flex items-center justify-center gap-1.5 text-xs bg-sky-600 hover:bg-sky-700 text-white shadow-sm cursor-pointer"
                         >
                           <Send className="w-3.5 h-3.5" />
                           <span>Solicitar certificación CIP</span>
@@ -2413,7 +2413,7 @@ function CertificadosContent() {
                           </span>
                         ) : !slot.incluidoMiami ? (
                           <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-600 text-white shadow-xs">
-                            Adicional
+                            <Award className="size-3" /> Adicional
                           </span>
                         ) : dipEnProgresoSlot ? (
                           <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-600 text-white shadow-xs">
@@ -2546,7 +2546,7 @@ function CertificadosContent() {
                           target="_blank"
                           rel="noopener noreferrer"
                           onClick={(e) => e.stopPropagation()}
-                          className="w-full bg-slate-800 hover:bg-slate-900 dark:bg-slate-700 dark:hover:bg-slate-600 text-white font-bold py-2.5 px-3.5 rounded-xl transition-all shadow-sm flex items-center justify-center gap-1.5 text-xs cursor-pointer"
+                          className="w-full bg-slate-600 hover:bg-slate-700 text-white font-bold py-2.5 px-3.5 rounded-xl transition-all shadow-sm flex items-center justify-center gap-1.5 text-xs cursor-pointer"
                         >
                           <span>Adquirir certificación</span>
                           <ArrowRight className="w-3.5 h-3.5" />
@@ -2577,7 +2577,7 @@ function CertificadosContent() {
                             e.stopPropagation();
                             abrirModal('MIAMI', tituloDipSlot, diplomadosElegiblesSlot, Boolean(slot.esRenovable));
                           }}
-                          className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 rounded-xl transition-all shadow-sm flex items-center justify-center gap-1.5 text-xs cursor-pointer"
+                          className="w-full bg-sky-600 hover:bg-sky-700 text-white font-bold py-2.5 rounded-xl transition-all shadow-sm flex items-center justify-center gap-1.5 text-xs cursor-pointer"
                         >
                           <Send className="w-3.5 h-3.5" />
                           <span>Solicitar certificación internacional</span>
@@ -2620,7 +2620,7 @@ function CertificadosContent() {
                         <div className="space-y-2.5">
                           <div className="flex items-center justify-between gap-2">
                             <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-600 text-white shadow-xs">
-                              Adicional
+                              <Award className="size-3" /> Adicional
                             </span>
                           </div>
                           <h3 className={`text-sm font-bold uppercase leading-snug text-balance line-clamp-2 min-h-[2.45rem] ${esOscuro ? 'text-white' : 'text-slate-900'}`}>
@@ -2635,7 +2635,7 @@ function CertificadosContent() {
                           target="_blank"
                           rel="noopener noreferrer"
                           onClick={(e) => e.stopPropagation()}
-                          className="w-full bg-slate-800 hover:bg-slate-900 dark:bg-slate-700 dark:hover:bg-slate-600 text-white font-bold py-2.5 px-3.5 rounded-xl transition-all shadow-sm flex items-center justify-center gap-1.5 text-xs cursor-pointer"
+                          className="w-full bg-slate-600 hover:bg-slate-700 text-white font-bold py-2.5 px-3.5 rounded-xl transition-all shadow-sm flex items-center justify-center gap-1.5 text-xs cursor-pointer"
                         >
                           <span>Adquirir certificación</span>
                           <ArrowRight className="w-3.5 h-3.5" />
@@ -2678,7 +2678,7 @@ function CertificadosContent() {
                         <div className="space-y-2.5">
                           <div className="flex items-center justify-between gap-2">
                             <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-slate-600 text-white shadow-xs">
-                              Adicional
+                              <Award className="size-3" /> Adicional
                             </span>
                           </div>
                           <h3 className={`text-sm font-bold uppercase leading-snug text-balance line-clamp-2 min-h-[2.45rem] ${esOscuro ? 'text-white' : 'text-slate-900'}`}>
@@ -2693,7 +2693,7 @@ function CertificadosContent() {
                           target="_blank"
                           rel="noopener noreferrer"
                           onClick={(e) => e.stopPropagation()}
-                          className="w-full bg-slate-800 hover:bg-slate-900 dark:bg-slate-700 dark:hover:bg-slate-600 text-white font-bold py-2.5 px-3.5 rounded-xl transition-all shadow-sm flex items-center justify-center gap-1.5 text-xs cursor-pointer"
+                          className="w-full bg-slate-600 hover:bg-slate-700 text-white font-bold py-2.5 px-3.5 rounded-xl transition-all shadow-sm flex items-center justify-center gap-1.5 text-xs cursor-pointer"
                         >
                           <span>Adquirir certificación</span>
                           <ArrowRight className="w-3.5 h-3.5" />
