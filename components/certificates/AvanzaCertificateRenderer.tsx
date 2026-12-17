@@ -750,6 +750,21 @@ export default function AvanzaCertificateRenderer({
 
   const bgImg: string | null = imagenFondoUrl || null;
   const [fondoCargado, setFondoCargado] = useState<boolean>(!bgImg);
+  const [fuentesListas, setFuentesListas] = useState<boolean>(false);
+
+  useEffect(() => {
+    let cancelado = false;
+    if (typeof document === 'undefined' || !document.fonts?.ready) {
+      setFuentesListas(true);
+      return;
+    }
+    document.fonts.ready.then(() => {
+      if (!cancelado) setFuentesListas(true);
+    });
+    return () => {
+      cancelado = true;
+    };
+  }, []);
 
   useEffect(() => {
     if (!bgImg) {
@@ -1076,9 +1091,9 @@ export default function AvanzaCertificateRenderer({
         containerName: 'certificadoA4'
       }}
     >
-      {/* Loader opaco solo sobre el área de la portada mientras descarga la imagen de fondo (siempre sin blur) */}
-      {bgImg && !fondoCargado && (
-        <div className="absolute inset-0 z-20 bg-slate-100 dark:bg-slate-900 flex items-center justify-center pointer-events-none">
+      {/* Loader opaco sobre todo el certificado mientras descarga la imagen de fondo y las fuentes web */}
+      {((bgImg && !fondoCargado) || !fuentesListas) && (
+        <div className="absolute inset-0 z-30 bg-slate-100 dark:bg-slate-900 flex items-center justify-center pointer-events-none">
           <div className="absolute inset-0 bg-slate-200/60 dark:bg-slate-800/60 animate-pulse" />
           <Loader2 className="relative z-10 w-6 h-6 animate-spin text-indigo-600 dark:text-indigo-400" />
         </div>

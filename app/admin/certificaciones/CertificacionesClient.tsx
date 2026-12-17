@@ -313,7 +313,6 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
   const [subiendoFondo, setSubiendoFondo] = useState(false);
   const [descargandoPdf, setDescargandoPdf] = useState(false);
   const [limpiandoStorage, setLimpiandoStorage] = useState(false);
-  const [resultadoLimpieza, setResultadoLimpieza] = useState<{ eliminados: number; liberadosKb: number; message: string } | null>(null);
   const [archivoFondoPendiente, setArchivoFondoPendiente] = useState<File | null>(null);
 
   // Estados para simulación interactiva manual y en tiempo real sobre el lienzo
@@ -567,8 +566,10 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
       const res = await fetch('/api/admin/certificaciones/storage-clean', { method: 'POST' });
       const data = await res.json();
       if (res.ok) {
-        setResultadoLimpieza(data);
-        setMensajeExito(data.message || `Limpieza completada: ${data.eliminados} archivos eliminados.`);
+        setMensajeExito(
+          data.message ||
+            `Limpieza completada: ${data.eliminados} archivo(s) eliminado(s) (${Math.round(data.liberadosKb || 0)} KB liberados).`
+        );
         setTimeout(() => setMensajeExito(null), 6000);
       } else {
         alert(data.error || 'Error al ejecutar limpieza de almacenamiento.');
@@ -2068,27 +2069,6 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
           {activeTab === 'modelos' && (
             <div className="space-y-6">
               
-              {/* Notificación tras depuración segura de storage */}
-              {resultadoLimpieza && (
-                <div className="p-4 bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 rounded-3xl flex items-center justify-between text-xs text-emerald-800 dark:text-emerald-200 shadow-sm animate-fade-in">
-                  <div className="flex items-center gap-2.5">
-                    <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
-                    <div>
-                      <p className="font-bold">{resultadoLimpieza.message}</p>
-                      <p className="text-[11px] text-emerald-700/80 dark:text-emerald-300/80 mt-0.5">
-                        Espacio liberado: {Math.round(resultadoLimpieza.liberadosKb)} KB • Los fondos de certificados emitidos y modelos en galería se preservan intactos.
-                      </p>
-                    </div>
-                  </div>
-                  <button 
-                    onClick={() => setResultadoLimpieza(null)} 
-                    className="p-1.5 text-emerald-600 hover:text-emerald-800 rounded-lg hover:bg-emerald-100 transition cursor-pointer"
-                  >
-                    <X className="w-4 h-4" />
-                  </button>
-                </div>
-              )}
-
               {/* Encabezado limpio sin filtros con acción de mantenimiento de almacenamiento */}
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-white dark:bg-slate-900 p-6 rounded-3xl border border-slate-200 dark:border-slate-800 shadow-sm">
                 <div>
