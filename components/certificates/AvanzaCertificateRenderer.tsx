@@ -1078,7 +1078,7 @@ export default function AvanzaCertificateRenderer({
     >
       {/* Loader opaco solo sobre el área de la portada mientras descarga la imagen de fondo (siempre sin blur) */}
       {bgImg && !fondoCargado && (
-        <div className="absolute inset-0 z-50 bg-slate-100 dark:bg-slate-900 flex items-center justify-center pointer-events-none">
+        <div className="absolute inset-0 z-20 bg-slate-100 dark:bg-slate-900 flex items-center justify-center pointer-events-none">
           <div className="absolute inset-0 bg-slate-200/60 dark:bg-slate-800/60 animate-pulse" />
           <Loader2 className="relative z-10 w-6 h-6 animate-spin text-indigo-600 dark:text-indigo-400" />
         </div>

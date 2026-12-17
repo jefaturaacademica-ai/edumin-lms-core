@@ -1147,7 +1147,7 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
       if (!anchor) return;
 
       const href = anchor.getAttribute('href');
-      if (!href || href.startsWith('#') || href.startsWith('javascript:')) return;
+      if (!href || href.startsWith('#') || href.startsWith('javascript:') || href.startsWith('blob:') || anchor.hasAttribute('download')) return;
 
       const confirmar = window.confirm('¿Deseas salir del editor de modelo? Los cambios no guardados se descartarán.');
       if (!confirmar) {
@@ -2190,7 +2190,7 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                         />
                       </div>
 
-                      <div className="absolute top-3 right-3 z-20 flex items-center gap-1.5 flex-wrap justify-end">
+                      <div className="absolute top-3 right-3 z-50 flex items-center gap-1.5 flex-wrap justify-end">
                         {(() => {
                           const esSuper = modelo.asignacionAlcance === 'SUPERPLANTILLA_GLOBAL';
                           const totalSuperMismoTipo = esSuper
@@ -3042,14 +3042,15 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                               <div className="grid grid-cols-2 gap-2 bg-slate-50/80 dark:bg-slate-800/50 p-2 rounded-xl border border-slate-100 dark:border-slate-800">
                                 <div>
                                   <label className="block text-[10px] font-bold text-slate-600 dark:text-slate-300 mb-1">
-                                    Número de horas (ej: 325, 120):
+                                    Número de horas (dinámico desde BD):
                                   </label>
                                   <input
                                     type="text"
                                     value={act.horasValor !== undefined ? act.horasValor : (editorTipo === 'MODULAR' ? '108' : '325')}
-                                    onChange={(e) => actualizarPosicionElemento('horas', { horasValor: e.target.value })}
-                                    placeholder="Ej: 325 o 108"
-                                    className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-bold text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-indigo-600"
+                                    disabled
+                                    readOnly
+                                    title="Este valor numérico viene dinámicamente de Supabase según el programa"
+                                    className="w-full px-2.5 py-1.5 bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-bold text-slate-500 dark:text-slate-400 cursor-not-allowed"
                                   />
                                 </div>
                                 <div>
@@ -3117,14 +3118,15 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                               <div className="grid grid-cols-2 gap-2 bg-slate-50/80 dark:bg-slate-800/50 p-2 rounded-xl border border-slate-100 dark:border-slate-800">
                                 <div>
                                   <label className="block text-[10px] font-bold text-slate-600 dark:text-slate-300 mb-1">
-                                    Número de créditos (ej: 13, 4):
+                                    Número de créditos (dinámico desde BD):
                                   </label>
                                   <input
                                     type="text"
                                     value={act.creditosValor !== undefined ? act.creditosValor : (editorTipo === 'MODULAR' ? '4' : '13')}
-                                    onChange={(e) => actualizarPosicionElemento('creditos', { creditosValor: e.target.value })}
-                                    placeholder="Ej: 13 o 4"
-                                    className="w-full px-2.5 py-1.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-bold text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-indigo-600"
+                                    disabled
+                                    readOnly
+                                    title="Este valor numérico viene dinámicamente de Supabase según el programa"
+                                    className="w-full px-2.5 py-1.5 bg-slate-100 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-bold text-slate-500 dark:text-slate-400 cursor-not-allowed"
                                   />
                                 </div>
                                 <div>
