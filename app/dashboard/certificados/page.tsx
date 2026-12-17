@@ -2732,8 +2732,8 @@ function CertificadosContent() {
                   <div className="p-5 flex-1 flex flex-col justify-between gap-4">
                     <div className="space-y-2.5">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-600 text-white shadow-xs">
-                          <CheckCircle2 className="size-3" /> Habilitado
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-sky-600 text-white shadow-xs">
+                          <Globe className="size-3" /> Disponible
                         </span>
                       </div>
                       <h3 className={`text-sm font-bold uppercase leading-snug text-balance line-clamp-2 min-h-[2.45rem] ${esOscuro ? 'text-white' : 'text-slate-900'}`}>
@@ -2749,7 +2749,7 @@ function CertificadosContent() {
                       target="_blank"
                       rel="noopener noreferrer"
                       onClick={(e) => e.stopPropagation()}
-                      className="w-full bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-2.5 rounded-xl transition-all shadow-sm flex items-center justify-center gap-2 text-xs cursor-pointer"
+                      className="w-full bg-sky-600 hover:bg-sky-700 text-white font-bold py-2.5 rounded-xl transition-all shadow-sm flex items-center justify-center gap-2 text-xs cursor-pointer"
                     >
                       <Rocket className="w-4 h-4" /> Ingresar al portal
                     </a>
