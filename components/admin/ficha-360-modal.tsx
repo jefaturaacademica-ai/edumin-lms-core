@@ -1262,10 +1262,10 @@ export default function Ficha360Modal({
                         </div>
                         <div>
                           <h4 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider">
-                            Gestión de Cobranzas y Recibos
+                            Gestión de Cobranzas y Recibos · Pagaré #{selectedCreditoIdx + 1}
                           </h4>
                           <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                            {nextPendingCuota 
+                            {nextPendingCuota && totalDeudaCredito > 0
                               ? `Siguiente por cobrar: Cuota ${(nextPendingCuota.idx + 1).toString().padStart(2, '0')} (S/ ${(pendingCuotasList.length === 1 && totalDeudaCredito > 0 ? totalDeudaCredito : nextPendingCuota.pendiente).toFixed(2)})`
                               : (totalDeudaCredito === 0 ? '¡Pagaré cancelado al 100%!' : 'No hay cuotas pendientes.')
                             }
@@ -1291,12 +1291,13 @@ export default function Ficha360Modal({
 
                         <button
                           type="button"
+                          disabled={!nextPendingCuota || totalDeudaCredito <= 0}
+                          title={!nextPendingCuota || totalDeudaCredito <= 0 ? 'Este pagaré ya está cancelado al 100%' : 'Registrar pago de la siguiente cuota pendiente'}
                           onClick={() => {
-                            if (nextPendingCuota) {
-                              setCuotaIdxSeleccionada(nextPendingCuota.idx);
-                              const sug = pendingCuotasList.length === 1 && totalDeudaCredito > 0 ? totalDeudaCredito : (nextPendingCuota.pendiente > 0 ? nextPendingCuota.pendiente : nextPendingCuota.plan);
-                              setMontoPago(String(sug > 0 ? sug : nextPendingCuota.plan));
-                            }
+                            if (!nextPendingCuota || totalDeudaCredito <= 0) return;
+                            setCuotaIdxSeleccionada(nextPendingCuota.idx);
+                            const sug = pendingCuotasList.length === 1 && totalDeudaCredito > 0 ? totalDeudaCredito : (nextPendingCuota.pendiente > 0 ? nextPendingCuota.pendiente : nextPendingCuota.plan);
+                            setMontoPago(String(sug > 0 ? sug : nextPendingCuota.plan));
                             const correlativoSugerido = siguienteRecibo || 'REC-2026-00001';
                             setComprobante(correlativoSugerido);
                             setMetodo('');
@@ -1305,7 +1306,7 @@ export default function Ficha360Modal({
                             setMostrarFormCargoExtra(false);
                             setMostrarFormPago(true);
                           }}
-                          className="bg-emerald-600 hover:bg-emerald-700 text-white px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-sm cursor-pointer"
+                          className="bg-emerald-600 hover:bg-emerald-700 disabled:opacity-45 disabled:hover:bg-emerald-600 disabled:cursor-not-allowed text-white px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-sm cursor-pointer"
                         >
                           <Coins className="size-4" />
                           <span>Registrar pago de cuota</span>

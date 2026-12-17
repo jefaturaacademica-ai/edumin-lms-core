@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { formatearHorasModulo } from '@/lib/utils/certificateUtils';
 import { esCursoTaller } from '@/lib/utils/profileParser';
+import configuracionExamenesJson from '@/lib/data/configuracion_examenes.json';
 
 export type TipoCertificadoManual = 'DIPLOMA' | 'MODULAR' | 'CURSO' | 'TALLER' | 'CIP' | 'MIAMI';
 
@@ -55,6 +56,22 @@ function normStr(v: unknown): string {
     .trim();
 }
 
+function obtenerNotaMinimaExamen(codigoProg?: string, moduloNombre?: string): number {
+  const codNorm = String(codigoProg || '').trim().toUpperCase();
+  const modNorm = normStr(moduloNombre);
+  const items = Object.values(configuracionExamenesJson as Record<string, any>);
+  const match =
+    (codNorm && modNorm
+      ? items.find(
+          (i: any) =>
+            String(i.codigo_programa || '').toUpperCase() === codNorm &&
+            normStr(i.modulo) === modNorm
+        )
+      : null) ||
+    (codNorm ? items.find((i: any) => String(i.codigo_programa || '').toUpperCase() === codNorm) : null);
+  return Number(match?.nota_minima ?? 12);
+}
+
 function sonEquivalentes(a: unknown, b: unknown): boolean {
   const na = normStr(a);
   const nb = normStr(b);
@@ -87,7 +104,7 @@ export function HabilitarCertificadoModal({
   const [programa, setPrograma] = useState('');
   const [modulo, setModulo] = useState('');
   const [horas, setHoras] = useState('325 horas académicas y 13 créditos académicos');
-  const [nota, setNota] = useState('18');
+  const [nota, setNota] = useState('');
   const [fecha, setFecha] = useState(() => new Date().toISOString().split('T')[0]);
   const [loteModulosConfig, setLoteModulosConfig] = useState<
     Record<string, { nota: string; fecha: string; horas: string }>
@@ -254,7 +271,7 @@ export function HabilitarCertificadoModal({
       const h = normalizarHorasAcademicas(
         m?.horas || formatearHorasModulo(origIdx >= 0 ? origIdx : idx, totalMods, progItem?.horas || 325)
       );
-      cfg[mNom] = { nota: '18', fecha: fechaDefault, horas: h };
+      cfg[mNom] = { nota: '', fecha: fechaDefault, horas: h };
     });
     setLoteModulosConfig(cfg);
   };
@@ -311,7 +328,7 @@ export function HabilitarCertificadoModal({
     setErrorMsg(null);
     const hoy = new Date().toISOString().split('T')[0];
     setFecha(hoy);
-    setNota('18');
+    setNota('');
 
     if (estudianteFijo) {
       const nom =
@@ -344,10 +361,21 @@ export function HabilitarCertificadoModal({
       // Emisión en lote de todos los módulos pendientes
       if (tipo === 'MODULAR' && modulo === OPCION_TODOS_MODULOS) {
         const modsPendientes = progObj?.modulosPendientes || [];
+        for (const m of modsPendientes) {
+          const mNom = m.nombre || m.titulo;
+          const cfgMod = loteModulosConfig[mNom];
+          const notaNum = Number(cfgMod?.nota);
+          const notaMin = obtenerNotaMinimaExamen(progObj?.codigo, mNom);
+          if (!cfgMod?.nota || Number.isNaN(notaNum) || notaNum < notaMin || notaNum > 20) {
+            setErrorMsg(`La nota de "${mNom}" debe ser aprobatoria (entre ${notaMin} y 20).`);
+            setGuardando(false);
+            return;
+          }
+        }
         const emitidosNuevos: any[] = [];
         for (const m of modsPendientes) {
           const mNom = m.nombre || m.titulo;
-          const cfgMod = loteModulosConfig[mNom] || { nota: '18', fecha, horas: '108 horas académicas' };
+          const cfgMod = loteModulosConfig[mNom] || { nota: '', fecha, horas: '108 horas académicas' };
           const res = await fetch('/api/admin/certificaciones', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
@@ -361,7 +389,7 @@ export function HabilitarCertificadoModal({
               modulo: mNom,
               tipo: 'MODULAR',
               horas: cfgMod.horas,
-              nota: Number(cfgMod.nota) || 18,
+              nota: Number(cfgMod.nota),
               fecha: cfgMod.fecha || fecha,
               modelo_id: modeloElegido.id,
               habilitado: true,
@@ -378,13 +406,22 @@ export function HabilitarCertificadoModal({
             return;
           }
           if (data.certificado) emitidosNuevos.push(data.certificado);
+          if (data.diplomaAutoEmitido) emitidosNuevos.push(data.diplomaAutoEmitido);
         }
-        onEmitido?.(emitidosNuevos, `¡Se emitieron ${emitidosNuevos.length} certificados modulares con éxito!`);
+        onEmitido?.(emitidosNuevos, `¡Se emitieron ${emitidosNuevos.length} certificado(s) con éxito!`);
         onClose();
         return;
       }
 
       // Emisión individual
+      const notaNumInd = Number(nota);
+      const notaMinInd = obtenerNotaMinimaExamen(progObj?.codigo, tipo === 'MODULAR' ? modulo : undefined);
+      if (!nota.trim() || Number.isNaN(notaNumInd) || notaNumInd < notaMinInd || notaNumInd > 20) {
+        setErrorMsg(`La nota debe ser aprobatoria (entre ${notaMinInd} y 20).`);
+        setGuardando(false);
+        return;
+      }
+
       const res = await fetch('/api/admin/certificaciones', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -398,7 +435,7 @@ export function HabilitarCertificadoModal({
           modulo: tipo === 'MODULAR' ? modulo.trim() : null,
           tipo,
           horas: horas.trim(),
-          nota: Number(nota) || 18,
+          nota: notaNumInd,
           fecha,
           modelo_id: modeloElegido.id,
           habilitado: true,
@@ -413,7 +450,10 @@ export function HabilitarCertificadoModal({
         setErrorMsg(data.error || 'Error al emitir el certificado.');
         return;
       }
-      onEmitido?.(data.certificado ? [data.certificado] : [], data.message);
+      const nuevos: any[] = [];
+      if (data.certificado) nuevos.push(data.certificado);
+      if (data.diplomaAutoEmitido) nuevos.push(data.diplomaAutoEmitido);
+      onEmitido?.(nuevos, data.message);
       onClose();
     } catch (err: any) {
       setErrorMsg(err?.message || 'Error de conexión al emitir certificado.');
@@ -682,9 +722,10 @@ export function HabilitarCertificadoModal({
                         <label className="block text-[10px] font-bold text-slate-500 mb-1">Nota</label>
                         <input
                           type="number"
-                          min={12}
+                          min={obtenerNotaMinimaExamen(programaActualObj?.codigo, mNom)}
                           max={20}
                           required
+                          placeholder="Ej. 18"
                           value={cfgMod.nota}
                           onChange={(e) =>
                             setLoteModulosConfig((prev) => ({
@@ -736,9 +777,10 @@ export function HabilitarCertificadoModal({
                   </label>
                   <input
                     type="number"
-                    min={12}
+                    min={obtenerNotaMinimaExamen(programaActualObj?.codigo, tipo === 'MODULAR' ? modulo : undefined)}
                     max={20}
                     required
+                    placeholder="Ej. 18"
                     value={nota}
                     onChange={(e) => setNota(e.target.value)}
                     className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl font-bold text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-600"

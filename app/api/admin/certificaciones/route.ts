@@ -547,7 +547,104 @@ export async function POST(request: Request) {
         console.warn('Error sincronizando con profile del estudiante:', eProf);
       }
 
-      // 3. Auditoría de emisión manual
+      // 3. Si se emitió un MODULAR, verificar si completó todos los módulos para auto-emitir el DIPLOMA en `certificaciones`
+      let diplomaAutoEmitido: any = null;
+      if (String(tipo || '').toUpperCase() === 'MODULAR') {
+        try {
+          const docLookup = profDoc?.numero_documento || dni;
+          const [{ data: certsEst }, { data: profEst }] = await Promise.all([
+            admin
+              .from('certificaciones')
+              .select('id, tipo, programa_titulo, modulo_titulo, nota_final, fecha_emision')
+              .eq('numero_documento', docLookup),
+            admin
+              .from('profiles')
+              .select('diplomados')
+              .eq('numero_documento', docLookup)
+              .limit(1)
+              .maybeSingle(),
+          ]);
+
+          const progNormTarget = normalizarTextoCip(programa);
+          const certsArr = Array.isArray(certsEst) ? certsEst : [];
+          const yaTieneDiploma = certsArr.some(
+            (c: any) =>
+              String(c.tipo || '').toUpperCase() === 'DIPLOMA' &&
+              normalizarTextoCip(c.programa_titulo) === progNormTarget
+          );
+
+          if (!yaTieneDiploma) {
+            const dipsEst = profEst ? parseDiplomadosFromProfile(profEst) : [];
+            const dipEstMatch = dipsEst.find((d: any) => normalizarTextoCip(d.titulo) === progNormTarget);
+            const totalMods = Math.max(3, Array.isArray(dipEstMatch?.modulos) ? dipEstMatch.modulos.length : 3);
+            const modularesProg = certsArr.filter(
+              (c: any) =>
+                String(c.tipo || '').toUpperCase() === 'MODULAR' &&
+                normalizarTextoCip(c.programa_titulo) === progNormTarget
+            );
+
+            if (modularesProg.length >= totalMods) {
+              const { modelos } = await obtenerModelosCertificados(admin);
+              const modeloDip =
+                modelos.find(
+                  (m: any) =>
+                    String(m.tipo).toUpperCase() === 'DIPLOMA' &&
+                    m.asignacionAlcance === 'PRODUCTO_ESPECIFICO' &&
+                    normalizarTextoCip(m.recursoAsignadoNombre) === progNormTarget
+                ) ||
+                modelos.find(
+                  (m: any) =>
+                    String(m.tipo).toUpperCase() === 'DIPLOMA' &&
+                    (m.asignacionAlcance === 'SUPERPLANTILLA_GLOBAL' || m.esPredeterminado)
+                ) ||
+                modelos.find((m: any) => String(m.tipo).toUpperCase() === 'DIPLOMA');
+
+              const sumaNotasDip = modularesProg.reduce((s: number, c: any) => s + (Number(c.nota_final) || 18), 0);
+              const promedioDip = Number((sumaNotasDip / modularesProg.length).toFixed(1));
+              const codDip = generarCodigoVerificacion(docLookup, programa, 'DIPLOMA');
+              const horasDip = dipEstMatch?.horas || '325 horas académicas y 13 créditos académicos';
+              const cargaDip = separarHorasCreditos(horasDip);
+
+              const { data: dipInsertado } = await admin
+                .from('certificaciones')
+                .insert({
+                  codigo_verificacion: codDip,
+                  estudiante_nombre: capitalizarPalabras(estudiante || ''),
+                  numero_documento: docLookup,
+                  tipo_documento: tipoDocumentoEmitido,
+                  tipo: 'DIPLOMA',
+                  programa_titulo: programa,
+                  modulo_titulo: null,
+                  horas_lectivas: cargaDip.horas || '325 horas académicas',
+                  ...(cargaDip.creditos ? { creditos: cargaDip.creditos } : { creditos: '13 créditos académicos' }),
+                  nota_final: promedioDip,
+                  fecha_emision: fechaEmision,
+                  estado_financiero_al_dia: estadoHabilitado,
+                  plantilla_snapshot: {
+                    modelo_id: modeloDip?.id || 'mod-avanza-dip',
+                    nombrePlantilla: modeloDip?.nombre || 'Diploma Oficial',
+                    orientacion: modeloDip?.orientacion || 'horizontal',
+                    imagenFondoUrl: modeloDip?.imagenFondoUrl || null,
+                    disenoCoordenadas: modeloDip?.disenoCoordenadas || null,
+                    incluyeQr: modeloDip?.incluyeQr !== false,
+                    horas: horasDip,
+                    estado_tramite: 'EMITIDO',
+                  },
+                })
+                .select()
+                .maybeSingle();
+
+              if (dipInsertado) {
+                diplomaAutoEmitido = dipInsertado;
+              }
+            }
+          }
+        } catch (errAutoDip) {
+          console.warn('Error verificando auto-emisión de DIPLOMA:', errAutoDip);
+        }
+      }
+
+      // 4. Auditoría de emisión manual
       try {
         await admin.from('audit_logs').insert({
           usuario_email: 'admin@edumin.pe',
@@ -570,6 +667,7 @@ export async function POST(request: Request) {
       return NextResponse.json({
         success: true,
         message: `¡Certificado emitido y habilitado con éxito! Código oficial: ${codigoGenerado}`,
+        diplomaAutoEmitido,
         certificado: {
           id: certId,
           codigo: codigoGenerado,

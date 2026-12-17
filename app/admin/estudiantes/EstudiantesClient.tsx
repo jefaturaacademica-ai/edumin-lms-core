@@ -66,6 +66,31 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
   
   // Modal Ficha 360°
   const [alumnoSeleccionado, setAlumnoSeleccionado] = useState<EstudianteCompleto | null>(null);
+  const fichaUrlInicializadaRef = useRef(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !estudiantes.length || fichaUrlInicializadaRef.current) return;
+    fichaUrlInicializadaRef.current = true;
+    const fichaParam = new URLSearchParams(window.location.search).get('ficha')?.trim();
+    if (fichaParam) {
+      const match = estudiantes.find(
+        (e) => String(e.numero_documento || '').trim() === fichaParam || String(e.id) === fichaParam
+      );
+      if (match) setAlumnoSeleccionado(match);
+    }
+  }, [estudiantes]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !fichaUrlInicializadaRef.current) return;
+    const url = new URL(window.location.href);
+    if (alumnoSeleccionado) {
+      const slugVal = String(alumnoSeleccionado.numero_documento || alumnoSeleccionado.id || '').trim();
+      if (slugVal) url.searchParams.set('ficha', slugVal);
+    } else {
+      url.searchParams.delete('ficha');
+    }
+    window.history.replaceState(null, '', url.toString());
+  }, [alumnoSeleccionado]);
 
   const [catalogoFull, setCatalogoFull] = useState<any[]>([]);
 
