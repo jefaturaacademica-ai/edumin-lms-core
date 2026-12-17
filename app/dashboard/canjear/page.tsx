@@ -38,7 +38,20 @@ function getWhatsAppComprarCreditos(tipo: 'diplomado' | 'curso', titulo?: string
 
 export default function CanjearBeneficiosPage() {
   const router = useRouter();
-  const [tabActual, setTabActual] = useState<'diplomados' | 'cursos'>('diplomados');
+  const [tabActual, setTabActual] = useState<'diplomados' | 'cursos'>(() => {
+    if (typeof window !== 'undefined') {
+      const t = new URLSearchParams(window.location.search).get('tab')?.toLowerCase();
+      if (t === 'diplomados' || t === 'cursos') return t;
+    }
+    return 'diplomados';
+  });
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.set('tab', tabActual);
+      window.history.replaceState(null, '', url.toString());
+    }
+  }, [tabActual]);
 
   const cambiarTab = (nuevaTab: 'diplomados' | 'cursos') => {
     setTabActual(nuevaTab);

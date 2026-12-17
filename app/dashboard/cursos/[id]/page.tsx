@@ -229,7 +229,7 @@ export default function ReproductorCursoPage() {
 
         const cursos = profile?.cursos_json || (Array.isArray(profile?.cursos) ? profile.cursos : parseCursosFromProfile(profile));
         const normSlug = (s?: string) => (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-        const targetNorm = normSlug(cursoId);
+        const targetNorm = normSlug(cursoId).replace(/-\d{6,10}$/, '');
         const targetNumeric = /^\d+$/.test(cursoId.trim()) ? cursoId.trim() : (cursoId.match(/^(?:cur|tal)-?(\d+)$/i)?.[1] || '');
         const curEnPerfil = Array.isArray(cursos)
           ? cursos.find((c: any) => {
@@ -264,34 +264,40 @@ export default function ReproductorCursoPage() {
           }
 
           // Si el curso/taller ya está completado o aprobado pero su certificado fue anulado/eliminado de `certificaciones`, re-emitirlo automáticamente
-          const certsDb = Array.isArray(meData.certificaciones) ? meData.certificaciones : [];
-          const titCurNorm = normSlug(curEnPerfil.titulo);
-          const yaExisteCert = certsDb.some((c: any) => {
-            const cTipo = String(c.tipo || '').toUpperCase();
-            if (cTipo !== 'CURSO' && cTipo !== 'TALLER') return false;
-            return normSlug(c.programa_titulo) === titCurNorm;
-          });
           const notaCurNum = Number(curEnPerfil.nota || 0);
           const esTallerPerfil = String(curEnPerfil.tipo || '').toUpperCase() === 'TALLER' || String(curEnPerfil.codigo || '').toUpperCase().startsWith('TAL-');
           const cumpleParaCert = Boolean(curEnPerfil.completado) || (esTallerPerfil ? Number(curEnPerfil.avance || 0) >= 100 : notaCurNum >= 12);
 
-          if (cumpleParaCert && !yaExisteCert) {
-            fetch('/api/dashboard/completar-leccion', {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                cursoId: curEnPerfil.codigo || curEnPerfil.id || cursoId,
-                cursoSlug: cursoId,
-                cursoTitulo: curEnPerfil.titulo,
-                tipo: 'curso',
-                completado: true,
-                dni: userDni,
-                ...(notaCurNum > 0 ? { nota: notaCurNum } : {})
-              })
-            })
-              .then(() => {
-                invalidateClientCache('/api/dashboard/me');
-                invalidateClientCache('/api/admin/certificaciones');
+          if (cumpleParaCert) {
+            fetch(`/api/admin/certificaciones?dni=${encodeURIComponent(userDni)}`)
+              .then((r) => (r.ok ? r.json() : null))
+              .then((certData) => {
+                const certsDb = Array.isArray(certData?.certificaciones) ? certData.certificaciones : [];
+                const titCurNorm = normSlug(curEnPerfil.titulo);
+                const yaExisteCert = certsDb.some((c: any) => {
+                  const cTipo = String(c.tipo || '').toUpperCase();
+                  if (cTipo !== 'CURSO' && cTipo !== 'TALLER') return false;
+                  return normSlug(c.programa_titulo) === titCurNorm;
+                });
+                if (!yaExisteCert) {
+                  return fetch('/api/dashboard/completar-leccion', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                      cursoId: curEnPerfil.codigo || curEnPerfil.id || cursoId,
+                      cursoSlug: cursoId,
+                      cursoTitulo: curEnPerfil.titulo,
+                      tipo: 'curso',
+                      completado: true,
+                      avancePorcentaje: 100,
+                      dni: userDni,
+                      ...(notaCurNum > 0 ? { nota: notaCurNum } : {})
+                    })
+                  }).then(() => {
+                    invalidateClientCache('/api/dashboard/me');
+                    invalidateClientCache('/api/admin/certificaciones');
+                  });
+                }
               })
               .catch(() => {});
           }

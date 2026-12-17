@@ -35,7 +35,20 @@ export default function PagosEstudiantePage() {
   const [modoPrueba, setModoPrueba] = useState<'al_dia' | 'completado' | 'bloqueo'>('al_dia');
   const [tipoPlan, setTipoPlan] = useState<'cuotas' | 'contado'>('cuotas');
   
-  const [pestanaActiva, setPestanaActiva] = useState<'cronograma' | 'historial'>('cronograma');
+  const [pestanaActiva, setPestanaActiva] = useState<'cronograma' | 'historial'>(() => {
+    if (typeof window !== 'undefined') {
+      const t = new URLSearchParams(window.location.search).get('tab')?.toLowerCase();
+      if (t === 'cronograma' || t === 'historial') return t;
+    }
+    return 'cronograma';
+  });
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.set('tab', pestanaActiva);
+      window.history.replaceState(null, '', url.toString());
+    }
+  }, [pestanaActiva]);
   const [selectedCreditoIdx, setSelectedCreditoIdx] = useState<number>(-1);
 
   // Estado para el modal de recibo imprimible

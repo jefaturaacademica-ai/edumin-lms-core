@@ -65,7 +65,20 @@ export default function DiplomadosPage() {
 
   // Control del despliegue del catálogo y filtro por píldoras de estado
   const [mostrarCatalogoAdicional, setMostrarCatalogoAdicional] = useState(false);
-  const [filtroEstadoMatriculados, setFiltroEstadoMatriculados] = useState<'todos' | 'progreso' | 'completados'>('progreso');
+  const [filtroEstadoMatriculados, setFiltroEstadoMatriculados] = useState<'todos' | 'progreso' | 'completados'>(() => {
+    if (typeof window !== 'undefined') {
+      const t = new URLSearchParams(window.location.search).get('tab')?.toLowerCase();
+      if (t === 'todos' || t === 'progreso' || t === 'completados') return t;
+    }
+    return 'progreso';
+  });
+  useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const url = new URL(window.location.href);
+      url.searchParams.set('tab', filtroEstadoMatriculados);
+      window.history.replaceState(null, '', url.toString());
+    }
+  }, [filtroEstadoMatriculados]);
 
   // Modal para ver detalles y temario de un diplomado
   const [modalDiplomado, setModalDiplomado] = useState<DiplomadoCompleto | null>(null);

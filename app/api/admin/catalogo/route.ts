@@ -704,6 +704,7 @@ export async function POST(request: Request) {
       nivel: nivel !== undefined && nivel !== '' ? nivel : null,
       precio: Number(precio) || 150.00,
       mostrar_en_catalogo: body.mostrar_en_catalogo !== undefined ? Boolean(body.mostrar_en_catalogo) : true,
+      slug_codigo: body.slug_codigo || String(Math.floor(10000000 + Math.random() * 90000000)),
       ...(tipoNormalizado === 'diplomado' && Array.isArray(modulos) ? {
         modulos: modulos.map((m: any, idx: number) => ({
           codigo: m.codigo ? String(m.codigo).trim() : `Módulo ${String(idx + 1).padStart(2, '0')}`,
@@ -720,13 +721,14 @@ export async function POST(request: Request) {
       .maybeSingle();
 
     if (error) {
-      // Si la columna mostrar_en_catalogo aún no existe en Supabase, reintentar sin ella
-      if (error.message?.includes('mostrar_en_catalogo') || error.code === 'PGRST204') {
-        const withoutMostrar = { ...productoData };
-        delete withoutMostrar.mostrar_en_catalogo;
-        const retry = await admin.from('diplomados_y_cursos').upsert(withoutMostrar).select().maybeSingle();
+      // Si mostrar_en_catalogo o slug_codigo aún no existen en Supabase, reintentar sin ellas
+      if (error.message?.includes('mostrar_en_catalogo') || error.message?.includes('slug_codigo') || error.code === 'PGRST204') {
+        const withoutOptional = { ...productoData };
+        delete withoutOptional.mostrar_en_catalogo;
+        delete withoutOptional.slug_codigo;
+        const retry = await admin.from('diplomados_y_cursos').upsert(withoutOptional).select().maybeSingle();
         if (!retry.error) {
-          data = retry.data || withoutMostrar;
+          data = retry.data || withoutOptional;
         }
       }
       if (!data) {
