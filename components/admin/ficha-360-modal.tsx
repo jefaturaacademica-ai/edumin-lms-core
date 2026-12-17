@@ -3290,7 +3290,7 @@ export default function Ficha360Modal({
 
                 {/* Vigencia y extensión de acceso a la plataforma */}
                 <form
-                  onSubmit={handleGuardarPerfil}
+                  onSubmit={handleGuardarPerfilSubmit}
                   className="bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-3"
                 >
                   <div className="flex flex-wrap items-center justify-between gap-2">
