@@ -798,13 +798,13 @@ function CertificadosContent() {
       const claveModDb = `${normalizarProgKey(c.programa_titulo)}::${String(c.modulo_titulo || '').toLowerCase().trim()}`;
       if (c.tipo === 'MODULAR' && !codigosVistos.has(c.codigo_verificacion) && !codigosVistos.has(claveModDb)) {
         codigosVistos.add(c.codigo_verificacion);
-        const modLimpio = String(c.modulo_titulo || '').replace(/^(?:M[ÓO]DULO\s*(?:\d+|[IVX]+|ÚNICO)?)[:\-\s]*/i, '').trim() || c.modulo_titulo;
+        const modTituloCard = /^M[ÓO]DULO\b/i.test(c.modulo_titulo || '') ? c.modulo_titulo : `MÓDULO: ${c.modulo_titulo}`;
         acumulados.push({
           id: counter++,
           diplomadoIdx: 99,
           moduloIdx: counter,
-          modulo: modLimpio,
-          moduloNombreSolo: modLimpio,
+          modulo: modTituloCard,
+          moduloNombreSolo: c.modulo_titulo,
           diplomado: limpiarTituloDiplomado(c.programa_titulo),
           nota: Number(c.nota_final) || 16,
           horas: c.horas_lectivas || '108 horas académicas',
@@ -2108,8 +2108,8 @@ function CertificadosContent() {
                   modelo_id: certMiamiDb?.plantilla_snapshot?.modelo_id
                 });
 
-                const dipEnProgresoSlot = !dipSlotElegible && diplomadosDelSlot.some((d: any) => !d.completado && !d.bloqueadoPorCuota);
-                const dipBloqueadoPorCuotaSlot = !dipSlotElegible && !dipEnProgresoSlot && diplomadosDelSlot.some((d: any) => d.bloqueadoPorCuota);
+                const dipBloqueadoPorCuotaSlot = !dipSlotElegible && diplomadosDelSlot.some((d: any) => d.bloqueadoPorCuota);
+                const dipEnProgresoSlot = !dipSlotElegible && !dipBloqueadoPorCuotaSlot && diplomadosDelSlot.some((d: any) => !d.completado && !d.bloqueadoPorCuota);
 
                 const waCipUrl = `https://wa.me/51980694497?text=${encodeURIComponent(`Hola, deseo información de costos para adquirir el Certificado CIP del diplomado: ${limpiarTituloDiplomado(tituloDipSlot)}.`)}`;
                 const waMiamiUrl = `https://wa.me/51980694497?text=${encodeURIComponent(`Hola, deseo información de costos para adquirir la Certificación Internacional (Miami) del diplomado: ${limpiarTituloDiplomado(tituloDipSlot)}.`)}`;
