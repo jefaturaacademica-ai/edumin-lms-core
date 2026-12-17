@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { validarApiKey } from '@/lib/auth/apiKeyValidator';
-import { obtenerSiguienteRecibo } from '@/lib/utils/reciboCorrelativo';
+import { obtenerSiguienteCorrelativo } from '@/lib/utils/reciboCorrelativo';
 
 export const dynamic = 'force-dynamic';
 
@@ -55,7 +55,7 @@ export async function POST(request: Request) {
       const { data: pagosExistentes } = await admin
         .from('pagos')
         .select('nro_pagare, detalle_financiero');
-      nroReciboFinal = obtenerSiguienteRecibo(pagosExistentes || [], []);
+      nroReciboFinal = obtenerSiguienteCorrelativo(pagosExistentes || [], []);
     }
 
     const det: Record<string, any> =

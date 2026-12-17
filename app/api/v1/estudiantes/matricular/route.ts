@@ -9,7 +9,7 @@ import {
   parseJsonList,
 } from '@/lib/api/enrollment-helpers';
 import { obtenerSiguientePagare } from '@/lib/utils/pagareCorrelativo';
-import { obtenerSiguienteRecibo } from '@/lib/utils/reciboCorrelativo';
+import { obtenerSiguienteCorrelativo } from '@/lib/utils/reciboCorrelativo';
 
 export const dynamic = 'force-dynamic';
 
@@ -108,7 +108,7 @@ export async function POST(request: Request) {
         nroPagareFinal = obtenerSiguientePagare(pagosExistentes || [], []);
       }
       if (pagoInicial > 0 && !nroReciboFinal) {
-        nroReciboFinal = obtenerSiguienteRecibo(pagosExistentes || [], []);
+        nroReciboFinal = obtenerSiguienteCorrelativo(pagosExistentes || [], []);
       }
     }
 
