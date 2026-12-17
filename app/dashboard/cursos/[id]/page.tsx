@@ -213,7 +213,7 @@ export default function ReproductorCursoPage() {
     try {
       setLoading(true);
       const [meData, catData, leccData] = await Promise.all([
-        fetchWithClientCache('/api/dashboard/me').catch(() => null),
+        fetchWithClientCache('/api/dashboard/me', { forceRefresh: true }).catch(() => null),
         fetchWithClientCache('/api/admin/catalogo').catch(() => null),
         fetchWithClientCache(`/api/admin/diplomados-lecciones?slug=${encodeURIComponent(cursoId)}&tipo=curso`).catch(() => null)
       ]);
@@ -572,12 +572,12 @@ export default function ReproductorCursoPage() {
     }
   }, [cursoEstructurado.temas, temaActivoId]);
 
-  // Actualizar el título de la pestaña del navegador con el nombre del curso
+  // Actualizar el título de la pestaña del navegador con el nombre del curso (solo cuando termina de cargar)
   useEffect(() => {
-    if (cursoEstructurado?.titulo) {
+    if (!loading && cursoEstructurado?.titulo) {
       document.title = `${cursoEstructurado.titulo.toUpperCase()} | EDUMIN`;
     }
-  }, [cursoEstructurado?.titulo]);
+  }, [loading, cursoEstructurado?.titulo]);
 
   // Tema activo y parte activa en el reproductor
   const temaActual = useMemo(() => {

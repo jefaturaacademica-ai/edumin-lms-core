@@ -1573,7 +1573,8 @@ export default function Ficha360Modal({
                                 );
                                 setMostrarFormPago(false);
                               }}
-                              disabled={cargandoPago || Number(montoPago) <= 0}
+                              disabled={cargandoPago || Number(montoPago) <= 0 || !metodo}
+                              title={!metodo ? 'Selecciona un método de pago' : undefined}
                               className="bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 disabled:cursor-not-allowed text-white px-5 py-2 rounded-xl font-bold text-xs shadow-md transition flex items-center justify-center gap-2 cursor-pointer"
                             >
                               {cargandoPago ? <RefreshCw className="w-4 h-4 animate-spin" /> : <Coins className="w-4 h-4" />}

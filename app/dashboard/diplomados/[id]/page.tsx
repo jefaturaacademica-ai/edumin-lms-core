@@ -1241,7 +1241,7 @@ export default function ReproductorClasesPage() {
   // Actualizar el título de la pestaña del navegador con el nombre del diplomado en mayúsculas
   useEffect(() => {
     if (diplomadoActual?.titulo) {
-      document.title = diplomadoActual.titulo.toUpperCase();
+      document.title = `${diplomadoActual.titulo.toUpperCase()} | EDUMIN`;
     }
   }, [diplomadoActual?.titulo]);
 
