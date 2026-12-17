@@ -184,6 +184,19 @@ export default function Ficha360Modal({
         ? `${supabasePublicUrl}/storage/v1/object/public/avatars/${alumnoSeleccionado.id}/avatar.jpg`
         : null);
 
+  // Al abrir la Ficha 360 de un estudiante, seleccionar automáticamente el primer pagaré con deuda pendiente (sin alterar el orden de las pestañas)
+  useEffect(() => {
+    if (!alumnoSeleccionado?.id) return;
+    const creditos = alumnoSeleccionado.creditos || [];
+    const idxConDeuda = creditos.findIndex((c: any) => Number(c.total_deuda ?? 0) > 0);
+    if (idxConDeuda >= 0) {
+      setSelectedCreditoIdx(idxConDeuda);
+    } else {
+      setSelectedCreditoIdx(0);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [alumnoSeleccionado?.id]);
+
   // Actualizar monto sugerido según la cuota pendiente del estudiante al abrir o cambiar de crédito
   useEffect(() => {
     if (alumnoSeleccionado) {
@@ -961,57 +974,6 @@ export default function Ficha360Modal({
                           />
                         </div>
                       </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Bloque 2: Paquete y Estado de Acceso */}
-                <div className="bg-slate-50 dark:bg-slate-800/40 p-5 rounded-2xl border border-slate-200 dark:border-slate-800 space-y-4">
-                  <div className="flex items-center gap-2 pb-2 border-b border-slate-200 dark:border-slate-800">
-                    <Layers className="size-4 text-indigo-600 dark:text-indigo-400" />
-                    <h4 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider">
-                      Paquete contratado y control de acceso
-                    </h4>
-                    <button type="button" onClick={() => { setModalTab('cronograma'); setMostrarFormContrato(true); setMensajeContrato(null); }} className="ml-auto inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-2 text-[10px] font-bold text-white hover:bg-indigo-500">
-                      <Plus className="size-3.5" /> Añadir paquete
-                    </button>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-                    <div>
-                      <label className="block text-[10px] font-bold text-slate-600 dark:text-slate-400 uppercase mb-1">
-                        Paquete principal
-                      </label>
-                      <select
-                        value={editPaquete}
-                        onChange={(e) => setEditPaquete(e.target.value)}
-                        className="w-full px-3.5 py-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-900 dark:text-white outline-none focus:border-indigo-500 transition-colors cursor-pointer"
-                      >
-                        <option value="">Sin paquete asignado</option>
-                        {Object.values(paquetesLocales).map((pkg) => (
-                          <option key={pkg.id} value={pkg.id}>
-                            {pkg.nombre || pkg.id} ({pkg.creditosDiplomados || 0} Dip. + {pkg.creditosCursos || 0} Cursos)
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-
-                    <div>
-                      <label className="block text-[10px] font-bold text-slate-600 dark:text-slate-400 mb-1">
-                        Extender el acceso hasta (opcional)
-                      </label>
-                      <input 
-                        type="date"
-                        min="2020-01-01"
-                        max="9999-12-31"
-                        value={editProrroga}
-                        onChange={(e) => setEditProrroga(e.target.value)}
-                        className="w-full px-3.5 py-2.5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold tabular-nums text-slate-900 dark:text-white outline-none focus:border-indigo-500 transition-colors"
-                      />
-                    </div>
-                    <div className="sm:col-span-3 rounded-xl border border-indigo-100 dark:border-indigo-900 bg-indigo-50/70 dark:bg-indigo-950/30 p-3 text-xs text-indigo-900 dark:text-indigo-200">
-                      <span className="font-bold">Acceso hasta: </span>{alumnoSeleccionado.fecha_fin_acceso ? formatearFechaVisual(alumnoSeleccionado.fecha_fin_acceso) : 'Sin fecha calculada'}.
-                      {' '}Se toma la fecha más lejana entre los paquetes y la extensión indicada.
                     </div>
                   </div>
                 </div>
@@ -3325,6 +3287,48 @@ export default function Ficha360Modal({
                     <span>{mensajeCuenta.texto}</span>
                   </div>
                 )}
+
+                {/* Vigencia y extensión de acceso a la plataforma */}
+                <form
+                  onSubmit={handleGuardarPerfil}
+                  className="bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 rounded-2xl p-5 space-y-3"
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <h4 className="text-sm font-bold text-slate-900 dark:text-white flex items-center gap-2">
+                      <Calendar className="size-4 text-indigo-600 dark:text-indigo-400" />
+                      <span>Vigencia de acceso a la plataforma</span>
+                    </h4>
+                    <span className="text-xs font-bold text-indigo-700 dark:text-indigo-300 bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800 px-3 py-1 rounded-full">
+                      Acceso hasta: {alumnoSeleccionado.fecha_fin_acceso ? formatearFechaVisual(alumnoSeleccionado.fecha_fin_acceso) : 'Sin fecha calculada'}
+                    </span>
+                  </div>
+                  <div className="flex flex-col sm:flex-row sm:items-end gap-3">
+                    <div className="flex-1">
+                      <label className="block text-[10px] font-bold text-slate-600 dark:text-slate-400 mb-1">
+                        Extender el acceso hasta (opcional)
+                      </label>
+                      <input
+                        type="date"
+                        min="2020-01-01"
+                        max="9999-12-31"
+                        value={editProrroga}
+                        onChange={(e) => setEditProrroga(e.target.value)}
+                        className="w-full px-3.5 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold tabular-nums text-slate-900 dark:text-white outline-none focus:border-indigo-500 transition-colors"
+                      />
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={guardandoPerfil}
+                      className="px-4 py-2 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-500 text-white transition flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50 shrink-0"
+                    >
+                      {guardandoPerfil ? <RefreshCw className="size-3.5 animate-spin" /> : <Check className="size-3.5" />}
+                      <span>Guardar vigencia</span>
+                    </button>
+                  </div>
+                  <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                    Se toma la fecha más lejana entre los paquetes contratados y la extensión indicada.
+                  </p>
+                </form>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                   {/* Bloque 1: Estado de la cuenta (Activar / Desactivar) */}

@@ -807,7 +807,7 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
         comprobante: nroReciboFinal,
         nro_recibo: nroReciboFinal,
         nro_operacion: cargoExtraParam ? (datosExtraParam?.nro_operacion?.trim() || '-') : nroOperacionFinal,
-        pago_id: pagoIdParaValidar,
+        pago_id: pagoIdParaValidar || alumnoSeleccionado.creditos?.[selectedCreditoIdx]?.id || null,
         descuento: Number(descuento)
       };
 

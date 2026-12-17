@@ -555,7 +555,7 @@ export async function POST(request: Request) {
           .from('certificaciones')
           .select('id, plantilla_snapshot')
           .eq('numero_documento', profile.numero_documento)
-          .eq('tipo', 'CURSO')
+          .in('tipo', ['CURSO', 'TALLER'])
           .eq('programa_titulo', targetCurso.titulo)
           .maybeSingle();
 

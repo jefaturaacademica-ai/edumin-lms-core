@@ -262,6 +262,39 @@ export default function ReproductorCursoPage() {
           ) {
             setNotaCurso(Number(curEnPerfil.nota));
           }
+
+          // Si el curso/taller ya está completado o aprobado pero su certificado fue anulado/eliminado de `certificaciones`, re-emitirlo automáticamente
+          const certsDb = Array.isArray(meData.certificaciones) ? meData.certificaciones : [];
+          const titCurNorm = normSlug(curEnPerfil.titulo);
+          const yaExisteCert = certsDb.some((c: any) => {
+            const cTipo = String(c.tipo || '').toUpperCase();
+            if (cTipo !== 'CURSO' && cTipo !== 'TALLER') return false;
+            return normSlug(c.programa_titulo) === titCurNorm;
+          });
+          const notaCurNum = Number(curEnPerfil.nota || 0);
+          const esTallerPerfil = String(curEnPerfil.tipo || '').toUpperCase() === 'TALLER' || String(curEnPerfil.codigo || '').toUpperCase().startsWith('TAL-');
+          const cumpleParaCert = Boolean(curEnPerfil.completado) || (esTallerPerfil ? Number(curEnPerfil.avance || 0) >= 100 : notaCurNum >= 12);
+
+          if (cumpleParaCert && !yaExisteCert) {
+            fetch('/api/dashboard/completar-leccion', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                cursoId: curEnPerfil.codigo || curEnPerfil.id || cursoId,
+                cursoSlug: cursoId,
+                cursoTitulo: curEnPerfil.titulo,
+                tipo: 'curso',
+                completado: true,
+                dni: userDni,
+                ...(notaCurNum > 0 ? { nota: notaCurNum } : {})
+              })
+            })
+              .then(() => {
+                invalidateClientCache('/api/dashboard/me');
+                invalidateClientCache('/api/admin/certificaciones');
+              })
+              .catch(() => {});
+          }
         }
       }
 
