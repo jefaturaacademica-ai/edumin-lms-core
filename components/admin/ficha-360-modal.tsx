@@ -420,6 +420,44 @@ export default function Ficha360Modal({
 
   const creditosAlumno = alumnoSeleccionado.creditos || [];
   const creditoSeleccionado = creditosAlumno[selectedCreditoIdx] || creditosAlumno[0];
+  const resumenCuotasCredito = (() => {
+    const cuotasRaw = creditoSeleccionado?.cuotas || ['0', '0', '0', 'no corresponde', 'no corresponde', 'no corresponde'];
+    const planCuotasRaw = creditoSeleccionado?.plan_cuotas || null;
+    const cuotasActivas = cuotasRaw
+      .map((val: string, idx: number) => ({ val, idx }))
+      .filter((item: { val: string; idx: number }) => item.val !== 'no corresponde');
+    const cuotasAMostrar = cuotasActivas.length > 0 ? cuotasActivas : [{ val: '0', idx: 0 }];
+    const totalMontoCredito = Number(creditoSeleccionado?.monto || 0);
+    const totalDeudaCredito = Number(creditoSeleccionado?.total_deuda ?? totalMontoCredito);
+    const planCuotaBase = Math.round(totalMontoCredito / Math.max(1, cuotasAMostrar.length));
+    const obtenerPlanCuota = (targetIdx: number) => {
+      if (planCuotasRaw?.[targetIdx] && planCuotasRaw[targetIdx] !== 'no corresponde') {
+        const parsed = Number(planCuotasRaw[targetIdx]);
+        if (!isNaN(parsed) && parsed > 0) return parsed;
+      }
+      const cuota1Pagada = Number(cuotasRaw[0]) || 0;
+      if (cuotasAMostrar.length > 1 && cuota1Pagada > 0 && cuota1Pagada < totalMontoCredito) {
+        if (targetIdx === 0) return cuota1Pagada;
+        const saldo = totalMontoCredito - cuota1Pagada;
+        const restCuotas = cuotasAMostrar.length - 1;
+        const bRest = Math.floor(saldo / restCuotas);
+        const rem = saldo - bRest * restCuotas;
+        return targetIdx === cuotasAMostrar[cuotasAMostrar.length - 1].idx ? bRest + rem : bRest;
+      }
+      return planCuotaBase;
+    };
+    const pendingCuotasList = cuotasAMostrar.map(({ val, idx }: { val: string; idx: number }) => {
+      const plan = obtenerPlanCuota(idx);
+      const pagado = Number(val) || 0;
+      const pendiente = Math.max(0, plan - pagado);
+      return { idx, plan, pagado, pendiente };
+    }).filter((c: { idx: number; plan: number; pagado: number; pendiente: number }) => c.pendiente > 0 || c.pagado === 0);
+    return {
+      totalDeudaCredito,
+      pendingCuotasList,
+      nextPendingCuota: pendingCuotasList[0] || null,
+    };
+  })();
   const historialPagos = alumnoSeleccionado.historial_pagos || [];
   const cargosExtras = alumnoSeleccionado.cargos_extras || [];
 
@@ -1079,6 +1117,85 @@ export default function Ficha360Modal({
                     </div>
                   </div>
                 </div>
+
+                {/* Barra de Gestión de Cobranzas y Recibos integrada dentro del bloque dinámico de Pagarés */}
+                {creditoSeleccionado && (
+                  <div className="pt-3 border-t border-slate-200 dark:border-slate-700/70 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+                    <div className="flex items-center gap-3">
+                      <div className="p-2 bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 rounded-xl shrink-0">
+                        <CreditCard className="size-4" />
+                      </div>
+                      <div>
+                        <h4 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider">
+                          Gestión de Cobranzas y Recibos · Pagaré #{selectedCreditoIdx + 1}
+                        </h4>
+                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
+                          {resumenCuotasCredito.nextPendingCuota && resumenCuotasCredito.totalDeudaCredito > 0
+                            ? `Siguiente por cobrar: Cuota ${(resumenCuotasCredito.nextPendingCuota.idx + 1).toString().padStart(2, '0')} (S/ ${(resumenCuotasCredito.pendingCuotasList.length === 1 && resumenCuotasCredito.totalDeudaCredito > 0 ? resumenCuotasCredito.totalDeudaCredito : resumenCuotasCredito.nextPendingCuota.pendiente).toFixed(2)})`
+                            : (resumenCuotasCredito.totalDeudaCredito === 0 ? '¡Pagaré cancelado al 100%!' : 'No hay cuotas pendientes.')
+                          }
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-end">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          if (onAbrirCronograma) {
+                            onAbrirCronograma(creditoSeleccionado);
+                          } else if (onOpenEditCronograma) {
+                            onOpenEditCronograma();
+                          }
+                        }}
+                        className="bg-white hover:bg-slate-100 dark:bg-slate-900 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer border border-slate-200 dark:border-slate-700 shadow-xs"
+                      >
+                        <Settings className="size-3.5 text-slate-500 dark:text-slate-400" />
+                        <span>Editar cronograma</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        disabled={!resumenCuotasCredito.nextPendingCuota || resumenCuotasCredito.totalDeudaCredito <= 0}
+                        title={!resumenCuotasCredito.nextPendingCuota || resumenCuotasCredito.totalDeudaCredito <= 0 ? 'Este pagaré ya está cancelado al 100%' : 'Registrar pago de la siguiente cuota pendiente'}
+                        onClick={() => {
+                          const next = resumenCuotasCredito.nextPendingCuota;
+                          if (!next || resumenCuotasCredito.totalDeudaCredito <= 0) return;
+                          setCuotaIdxSeleccionada(next.idx);
+                          const sug = resumenCuotasCredito.pendingCuotasList.length === 1 && resumenCuotasCredito.totalDeudaCredito > 0
+                            ? resumenCuotasCredito.totalDeudaCredito
+                            : (next.pendiente > 0 ? next.pendiente : next.plan);
+                          setMontoPago(String(sug > 0 ? sug : next.plan));
+                          const correlativoSugerido = siguienteRecibo || 'REC-2026-00001';
+                          setComprobante(correlativoSugerido);
+                          setMetodo('');
+                          setNroOperacion('');
+                          onSetPagoIdParaValidar(creditoSeleccionado?.id || null);
+                          setMostrarFormCargoExtra(false);
+                          setMostrarFormPago(true);
+                        }}
+                        className="bg-emerald-600 hover:bg-emerald-700 disabled:opacity-45 disabled:hover:bg-emerald-600 disabled:cursor-not-allowed text-white px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-sm cursor-pointer"
+                      >
+                        <Coins className="size-4" />
+                        <span>Registrar pago de cuota</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setNroReciboExtra(siguienteRecibo || 'REC-2026-00001');
+                          setNroOperacionExtra('');
+                          setMostrarFormCargoExtra(true);
+                          setMostrarFormPago(false);
+                        }}
+                        className="bg-indigo-600 hover:bg-indigo-700 text-white px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-sm cursor-pointer"
+                      >
+                        <Plus className="size-4" />
+                        <span>Cargo extra</span>
+                      </button>
+                    </div>
+                  </div>
+                )}
               </div>
 
               {mensajeContrato && (
@@ -1217,79 +1334,6 @@ export default function Ficha360Modal({
 
                 return (
                   <div className="space-y-4">
-                    <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 bg-slate-50 dark:bg-slate-800/40 p-4 rounded-2xl border border-slate-200 dark:border-slate-800">
-                      <div className="flex items-center gap-3">
-                        <div className="p-2.5 bg-emerald-100 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 rounded-xl shrink-0">
-                          <CreditCard className="size-5" />
-                        </div>
-                        <div>
-                          <h4 className="text-xs font-bold text-slate-900 dark:text-white uppercase tracking-wider">
-                            Gestión de Cobranzas y Recibos · Pagaré #{selectedCreditoIdx + 1}
-                          </h4>
-                          <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                            {nextPendingCuota && totalDeudaCredito > 0
-                              ? `Siguiente por cobrar: Cuota ${(nextPendingCuota.idx + 1).toString().padStart(2, '0')} (S/ ${(pendingCuotasList.length === 1 && totalDeudaCredito > 0 ? totalDeudaCredito : nextPendingCuota.pendiente).toFixed(2)})`
-                              : (totalDeudaCredito === 0 ? '¡Pagaré cancelado al 100%!' : 'No hay cuotas pendientes.')
-                            }
-                          </p>
-                        </div>
-                      </div>
-
-                      <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto justify-end">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (onAbrirCronograma) {
-                              onAbrirCronograma(creditoSeleccionado);
-                            } else if (onOpenEditCronograma) {
-                              onOpenEditCronograma();
-                            }
-                          }}
-                          className="bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 cursor-pointer border border-slate-200 dark:border-slate-700 shadow-xs"
-                        >
-                          <Settings className="size-3.5 text-slate-500 dark:text-slate-400" />
-                          <span>Editar cronograma</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          disabled={!nextPendingCuota || totalDeudaCredito <= 0}
-                          title={!nextPendingCuota || totalDeudaCredito <= 0 ? 'Este pagaré ya está cancelado al 100%' : 'Registrar pago de la siguiente cuota pendiente'}
-                          onClick={() => {
-                            if (!nextPendingCuota || totalDeudaCredito <= 0) return;
-                            setCuotaIdxSeleccionada(nextPendingCuota.idx);
-                            const sug = pendingCuotasList.length === 1 && totalDeudaCredito > 0 ? totalDeudaCredito : (nextPendingCuota.pendiente > 0 ? nextPendingCuota.pendiente : nextPendingCuota.plan);
-                            setMontoPago(String(sug > 0 ? sug : nextPendingCuota.plan));
-                            const correlativoSugerido = siguienteRecibo || 'REC-2026-00001';
-                            setComprobante(correlativoSugerido);
-                            setMetodo('');
-                            setNroOperacion('');
-                            onSetPagoIdParaValidar(creditoSeleccionado?.id || null);
-                            setMostrarFormCargoExtra(false);
-                            setMostrarFormPago(true);
-                          }}
-                          className="bg-emerald-600 hover:bg-emerald-700 disabled:opacity-45 disabled:hover:bg-emerald-600 disabled:cursor-not-allowed text-white px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-sm cursor-pointer"
-                        >
-                          <Coins className="size-4" />
-                          <span>Registrar pago de cuota</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setNroReciboExtra(siguienteRecibo || 'REC-2026-00001');
-                            setNroOperacionExtra('');
-                            setMostrarFormCargoExtra(true);
-                            setMostrarFormPago(false);
-                          }}
-                          className="bg-indigo-600 hover:bg-indigo-700 text-white px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 shadow-sm cursor-pointer"
-                        >
-                          <Plus className="size-4" />
-                          <span>Cargo extra</span>
-                        </button>
-                      </div>
-                    </div>
-
                     {/* Modal Popup de Cargo Extra */}
                     {mostrarFormCargoExtra && (
                       <div 

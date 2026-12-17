@@ -263,7 +263,7 @@ export async function POST(request: Request) {
     // 1. Buscar estudiante en profiles
     const { data: student, error: studentError } = await admin
       .from("profiles")
-      .select("id, numero_documento, nombres, apellidos, cuotas_pagadas")
+      .select("id, numero_documento, nombres, apellidos")
       .eq("numero_documento", dni)
       .maybeSingle();
 
@@ -513,7 +513,8 @@ export async function POST(request: Request) {
 
       const { error: updErr } = await admin.from("pagos").update(updatePayload).eq("id", parsedCredito.id);
       if (updErr) {
-        console.warn('Advertencia al actualizar pagos:', updErr.message);
+        console.error('Error al actualizar pagos en Supabase:', updErr.message);
+        return NextResponse.json({ error: `Error al guardar en Supabase: ${updErr.message}` }, { status: 500 });
       }
 
       parsedCredito.cuotas = updatedCuotas;
