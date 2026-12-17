@@ -597,10 +597,35 @@ export function HabilitarCertificadoModal({
             </div>
 
             {tipo === 'MODULAR' && listaProgramasDisponibles.length > 0 && (
-              <div>
-                <label className="block text-[10px] font-bold text-slate-500 mb-1">
-                  Módulo específico *
-                </label>
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="block text-[10px] font-bold text-slate-500">
+                    Módulo específico *
+                  </label>
+                  {modsPendientesActual.length >= 2 && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        aplicarValoresPrograma(
+                          'MODULAR',
+                          programaActualObj,
+                          esEmisionLoteModulos
+                            ? (modsPendientesActual[0]?.nombre || modsPendientesActual[0]?.titulo || 'Módulo 01')
+                            : OPCION_TODOS_MODULOS
+                        )
+                      }
+                      className={`text-[10px] font-bold px-2.5 py-1 rounded-lg border transition cursor-pointer ${
+                        esEmisionLoteModulos
+                          ? 'bg-indigo-600 text-white border-indigo-600'
+                          : 'bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800 hover:bg-indigo-100'
+                      }`}
+                    >
+                      {esEmisionLoteModulos
+                        ? 'Volver a módulo individual'
+                        : `Emitir todos los pendientes (${modsPendientesActual.length})`}
+                    </button>
+                  )}
+                </div>
                 <select
                   value={modulo}
                   onChange={(e) => aplicarValoresPrograma('MODULAR', programaActualObj, e.target.value)}

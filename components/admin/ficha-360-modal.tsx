@@ -121,6 +121,7 @@ export default function Ficha360Modal({
   // Estado para modal compartido de "Habilitar certificado" en Ficha 360
   const [modalHabilitarCertAbierto, setModalHabilitarCertAbierto] = useState<boolean>(false);
   const [exitoCert360, setExitoCert360] = useState<string | null>(null);
+  const [filtroTipoCert360, setFiltroTipoCert360] = useState<'TODOS' | 'MODULAR' | 'DIPLOMA' | 'CURSO_TALLER' | 'ADICIONAL'>('TODOS');
 
   // Estado para gestión de créditos EDUMIN adicionales
   const [extraDip, setExtraDip] = useState<number>(0);
@@ -636,6 +637,14 @@ export default function Ficha360Modal({
   const todasCertificaciones = React.useMemo(() => {
     return [...certificaciones];
   }, [certificaciones]);
+
+  const certificacionesFiltradas = React.useMemo(() => {
+    if (filtroTipoCert360 === 'TODOS') return todasCertificaciones;
+    if (filtroTipoCert360 === 'MODULAR') return todasCertificaciones.filter((c: any) => c.tipo === 'MODULAR');
+    if (filtroTipoCert360 === 'DIPLOMA') return todasCertificaciones.filter((c: any) => c.tipo === 'DIPLOMA');
+    if (filtroTipoCert360 === 'CURSO_TALLER') return todasCertificaciones.filter((c: any) => c.tipo === 'CURSO' || c.tipo === 'TALLER');
+    return todasCertificaciones.filter((c: any) => c.tipo === 'CIP' || c.tipo === 'MIAMI' || c.tipo === 'EXTERNA');
+  }, [todasCertificaciones, filtroTipoCert360]);
 
   const tabsConfig: TabItem[] = [
     { id: 'datos', label: 'Datos del estudiante', icon: User },
@@ -1873,50 +1882,90 @@ export default function Ficha360Modal({
                 </button>
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
-                <div className="px-3.5 py-2.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-900/60">
+                <button
+                  type="button"
+                  onClick={() => setFiltroTipoCert360('TODOS')}
+                  className={`text-left px-3.5 py-2.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border transition cursor-pointer ${
+                    filtroTipoCert360 === 'TODOS'
+                      ? 'border-indigo-500 ring-2 ring-indigo-500/30'
+                      : 'border-indigo-200 dark:border-indigo-900/60 hover:border-indigo-400'
+                  }`}
+                >
                   <span className="text-[10px] uppercase font-bold text-indigo-700 dark:text-indigo-400 block tracking-wider">
                     Total emitidas
                   </span>
                   <strong className="text-lg font-black text-indigo-900 dark:text-indigo-200 block mt-0.5 tabular-nums">
                     {todasCertificaciones.length}
                   </strong>
-                </div>
+                </button>
 
-                <div className="px-3.5 py-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900/60">
+                <button
+                  type="button"
+                  onClick={() => setFiltroTipoCert360((prev) => (prev === 'MODULAR' ? 'TODOS' : 'MODULAR'))}
+                  className={`text-left px-3.5 py-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border transition cursor-pointer ${
+                    filtroTipoCert360 === 'MODULAR'
+                      ? 'border-emerald-500 ring-2 ring-emerald-500/30'
+                      : 'border-emerald-200 dark:border-emerald-900/60 hover:border-emerald-400'
+                  }`}
+                >
                   <span className="text-[10px] uppercase font-bold text-emerald-700 dark:text-emerald-400 block tracking-wider">
                     Modulares
                   </span>
                   <strong className="text-lg font-black text-emerald-900 dark:text-emerald-200 block mt-0.5 tabular-nums">
                     {todasCertificaciones.filter((c: any) => c.tipo === 'MODULAR').length}
                   </strong>
-                </div>
+                </button>
 
-                <div className="px-3.5 py-2.5 rounded-xl bg-purple-50 dark:bg-purple-950/40 border border-purple-200 dark:border-purple-900/60">
+                <button
+                  type="button"
+                  onClick={() => setFiltroTipoCert360((prev) => (prev === 'DIPLOMA' ? 'TODOS' : 'DIPLOMA'))}
+                  className={`text-left px-3.5 py-2.5 rounded-xl bg-purple-50 dark:bg-purple-950/40 border transition cursor-pointer ${
+                    filtroTipoCert360 === 'DIPLOMA'
+                      ? 'border-purple-500 ring-2 ring-purple-500/30'
+                      : 'border-purple-200 dark:border-purple-900/60 hover:border-purple-400'
+                  }`}
+                >
                   <span className="text-[10px] uppercase font-bold text-purple-700 dark:text-purple-400 block tracking-wider">
                     Diplomas
                   </span>
                   <strong className="text-lg font-black text-purple-900 dark:text-purple-200 block mt-0.5 tabular-nums">
                     {todasCertificaciones.filter((c: any) => c.tipo === 'DIPLOMA').length}
                   </strong>
-                </div>
+                </button>
 
-                <div className="px-3.5 py-2.5 rounded-xl bg-cyan-50 dark:bg-cyan-950/40 border border-cyan-200 dark:border-cyan-900/60">
+                <button
+                  type="button"
+                  onClick={() => setFiltroTipoCert360((prev) => (prev === 'CURSO_TALLER' ? 'TODOS' : 'CURSO_TALLER'))}
+                  className={`text-left px-3.5 py-2.5 rounded-xl bg-cyan-50 dark:bg-cyan-950/40 border transition cursor-pointer ${
+                    filtroTipoCert360 === 'CURSO_TALLER'
+                      ? 'border-cyan-500 ring-2 ring-cyan-500/30'
+                      : 'border-cyan-200 dark:border-cyan-900/60 hover:border-cyan-400'
+                  }`}
+                >
                   <span className="text-[10px] uppercase font-bold text-cyan-700 dark:text-cyan-400 block tracking-wider">
                     Cursos / Talleres
                   </span>
                   <strong className="text-lg font-black text-cyan-900 dark:text-cyan-200 block mt-0.5 tabular-nums">
                     {todasCertificaciones.filter((c: any) => c.tipo === 'CURSO' || c.tipo === 'TALLER').length}
                   </strong>
-                </div>
+                </button>
 
-                <div className="px-3.5 py-2.5 rounded-xl bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-900/60">
+                <button
+                  type="button"
+                  onClick={() => setFiltroTipoCert360((prev) => (prev === 'ADICIONAL' ? 'TODOS' : 'ADICIONAL'))}
+                  className={`text-left px-3.5 py-2.5 rounded-xl bg-sky-50 dark:bg-sky-950/40 border transition cursor-pointer ${
+                    filtroTipoCert360 === 'ADICIONAL'
+                      ? 'border-sky-500 ring-2 ring-sky-500/30'
+                      : 'border-sky-200 dark:border-sky-900/60 hover:border-sky-400'
+                  }`}
+                >
                   <span className="text-[10px] uppercase font-bold text-sky-700 dark:text-sky-400 block tracking-wider">
                     Adicionales
                   </span>
                   <strong className="text-lg font-black text-sky-900 dark:text-sky-200 block mt-0.5 tabular-nums">
                     {todasCertificaciones.filter((c: any) => c.tipo === 'CIP' || c.tipo === 'MIAMI' || c.tipo === 'EXTERNA').length}
                   </strong>
-                </div>
+                </button>
               </div>
 
               {/* Contenido: Tabla de certificaciones o Estado Vacío */}
@@ -1947,7 +1996,7 @@ export default function Ficha360Modal({
                       </h4>
                     </div>
                     <span className="text-[10px] text-slate-400 font-semibold tabular-nums">
-                      {todasCertificaciones.length} registro(s)
+                      {certificacionesFiltradas.length} registro(s)
                     </span>
                   </div>
 
@@ -1965,7 +2014,7 @@ export default function Ficha360Modal({
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                        {todasCertificaciones.map((cert: any, idx: number) => {
+                        {certificacionesFiltradas.map((cert: any, idx: number) => {
                           const codigo = cert.codigo_verificacion || cert.codigo || '-';
                           const esModular = cert.tipo === 'MODULAR';
                           const esDiploma = cert.tipo === 'DIPLOMA';
