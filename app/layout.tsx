@@ -1,5 +1,18 @@
 import type { Metadata } from "next";
-import { Figtree } from "next/font/google";
+import {
+  Figtree,
+  Libre_Bodoni,
+  Playfair_Display,
+  Cormorant_Garamond,
+  Lora,
+  Roboto_Slab,
+  Outfit,
+  Inter,
+  Lato,
+  Open_Sans,
+  Roboto,
+  Poppins,
+} from "next/font/google";
 import "./globals.css";
 import { DisableNumberWheel } from "@/components/ui/disable-number-wheel";
 
@@ -8,6 +21,32 @@ const figtree = Figtree({
   style: ["normal", "italic"],
   variable: "--font-sans",
 });
+
+const libreBodoni = Libre_Bodoni({ subsets: ["latin"], weight: ["400", "700"], style: ["normal", "italic"], variable: "--font-libre-bodoni" });
+const playfairDisplay = Playfair_Display({ subsets: ["latin"], weight: ["400", "700"], style: ["normal", "italic"], variable: "--font-playfair" });
+const cormorantGaramond = Cormorant_Garamond({ subsets: ["latin"], weight: ["400", "700"], style: ["normal", "italic"], variable: "--font-cormorant" });
+const lora = Lora({ subsets: ["latin"], weight: ["400", "700"], style: ["normal", "italic"], variable: "--font-lora" });
+const robotoSlab = Roboto_Slab({ subsets: ["latin"], weight: ["400", "700"], variable: "--font-roboto-slab" });
+const outfit = Outfit({ subsets: ["latin"], weight: ["400", "700"], variable: "--font-outfit" });
+const inter = Inter({ subsets: ["latin"], weight: ["400", "700"], style: ["normal", "italic"], variable: "--font-inter" });
+const lato = Lato({ subsets: ["latin"], weight: ["400", "700"], style: ["normal", "italic"], variable: "--font-lato" });
+const openSans = Open_Sans({ subsets: ["latin"], weight: ["400", "700"], style: ["normal", "italic"], variable: "--font-open-sans" });
+const roboto = Roboto({ subsets: ["latin"], weight: ["400", "700"], style: ["normal", "italic"], variable: "--font-roboto" });
+const poppins = Poppins({ subsets: ["latin"], weight: ["400", "700"], style: ["normal", "italic"], variable: "--font-poppins" });
+
+const certFontVariables = [
+  libreBodoni.variable,
+  playfairDisplay.variable,
+  cormorantGaramond.variable,
+  lora.variable,
+  robotoSlab.variable,
+  outfit.variable,
+  inter.variable,
+  lato.variable,
+  openSans.variable,
+  roboto.variable,
+  poppins.variable,
+].join(" ");
 
 export const metadata: Metadata = {
   title: {
@@ -29,16 +68,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
   return (
     <html
       lang="es"
-      className={`${figtree.variable} h-full antialiased`}
+      className={`${figtree.variable} ${certFontVariables} h-full antialiased`}
       suppressHydrationWarning
     >
       <head>
-        <link rel="preconnect" href="https://fonts.googleapis.com" />
-        <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <link 
-          rel="stylesheet" 
-          href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:ital,opsz,wght@0,6..96,400..900;1,6..96,400..900&family=Cormorant+Garamond:ital,wght@0,400;0,600;0,700;1,400;1,600;1,700&family=Inter:ital,wght@0,400;0,500;0,600;0,700;0,800;0,900;1,400;1,500;1,600;1,700;1,800;1,900&family=Lato:ital,wght@0,400;0,700;0,900;1,400;1,700;1,900&family=Lora:ital,wght@0,400;0,600;0,700;1,400;1,600;1,700&family=Open+Sans:ital,wght@0,400;0,500;0,600;0,700;0,800;1,400;1,500;1,600;1,700;1,800&family=Outfit:wght@400;500;600;700;800;900&family=Playfair+Display:ital,wght@0,400;0,600;0,700;0,900;1,400;1,600;1,700;1,900&family=Poppins:ital,wght@0,400;0,500;0,600;0,700;0,800;0,900;1,400;1,500;1,600;1,700;1,800;1,900&family=Roboto+Slab:wght@400;500;600;700;800;900&family=Roboto:ital,wght@0,400;0,500;0,700;0,900;1,400;1,500;1,700;1,900&display=swap" 
-        />
         <script
           dangerouslySetInnerHTML={{
             __html: `
