@@ -116,7 +116,12 @@ export function medirAnchoTextoPt(
   const ctx = _measureCanvas.getContext('2d');
   if (!ctx) return texto.length * (tamanoPt * 0.62);
 
-  const fontFam = obtenerFontFamily(fuenteId, '"Times New Roman", Times, Georgia, serif');
+  const rawFontFam = obtenerFontFamily(fuenteId, '"Times New Roman", Times, Georgia, serif');
+  const fontFam = rawFontFam.includes('var(')
+    ? rawFontFam.replace(/var\(\s*(--[a-zA-Z0-9_-]+)\s*\)/g, (_m, varName) => {
+        return getComputedStyle(document.documentElement).getPropertyValue(varName).trim() || 'sans-serif';
+      })
+    : rawFontFam;
   const style = esCursiva && fuenteSoportaCursiva(fuenteId) ? 'italic ' : '';
   const weight = esNegrita ? 'bold ' : 'normal ';
   ctx.font = `${style}${weight}${tamanoPt}px ${fontFam}`;
