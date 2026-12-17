@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { formatearFechaVisual, resolverFechaVencimiento } from '@/lib/utils/fechasCuotas';
+import { formatearHorasModulo } from '@/lib/utils/certificateUtils';
 import { HabilitarCertificadoModal } from '@/components/admin/habilitar-certificado-modal';
 import { PaqueteDefinicion } from '@/lib/types/paquetes';
 import { METODOS_PAGO } from '@/lib/utils/metodosPago';

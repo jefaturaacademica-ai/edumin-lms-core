@@ -319,7 +319,7 @@ export function HabilitarCertificadoModal({
 
   if (!abierto) return null;
 
-  const programaActualObj = listaProgramasActual.find((p) => (p.titulo || p.nombre) === programa);
+  const programaActualObj = listaProgramasActual.find((p: any) => (p.titulo || p.nombre) === programa);
 
   return (
     <div
@@ -465,13 +465,13 @@ export function HabilitarCertificadoModal({
                   <select
                     value={programa}
                     onChange={(e) => {
-                      const sel = listaProgramasActual.find((p) => (p.titulo || p.nombre) === e.target.value);
+                      const sel = listaProgramasActual.find((p: any) => (p.titulo || p.nombre) === e.target.value);
                       aplicarValoresPrograma(tipo, sel);
                       setModeloId(resolverModeloPorDefecto(tipo, e.target.value));
                     }}
                     className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl font-medium text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-600 cursor-pointer truncate"
                   >
-                    {listaProgramasActual.map((p, i) => (
+                    {listaProgramasActual.map((p: any, i: number) => (
                       <option key={p.id || i} value={p.titulo || p.nombre}>
                         {p.titulo || p.nombre}
                       </option>
