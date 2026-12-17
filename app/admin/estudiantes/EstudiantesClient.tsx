@@ -1280,8 +1280,10 @@ export default function AdminEstudiantesPage({ initialTab }: { initialTab?: 'dir
                                 <span className="text-slate-400">—</span>
                               )}
                             </td>
-                            <td className="py-3 px-4 max-w-[200px] truncate text-slate-700 dark:text-slate-300">
-                              {est.diplomado_actual || 'Sin programa asignado'}
+                            <td className="py-3 px-4 max-w-[240px] text-slate-700 dark:text-slate-300">
+                              <span className="line-clamp-2 leading-snug" title={est.diplomado_actual || 'Sin programa asignado'}>
+                                {est.diplomado_actual || 'Sin programa asignado'}
+                              </span>
                             </td>
                             <td className="py-3 px-4">
                               <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold bg-indigo-50 dark:bg-indigo-950 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800">

@@ -551,7 +551,7 @@ export async function POST(request: Request) {
       let diplomaAutoEmitido: any = null;
       if (String(tipo || '').toUpperCase() === 'MODULAR') {
         try {
-          const docLookup = profDoc?.numero_documento || dni;
+          const docLookup = dni;
           const [{ data: certsEst }, { data: profEst }] = await Promise.all([
             admin
               .from('certificaciones')
@@ -601,7 +601,7 @@ export async function POST(request: Request) {
 
               const sumaNotasDip = modularesProg.reduce((s: number, c: any) => s + (Number(c.nota_final) || 18), 0);
               const promedioDip = Number((sumaNotasDip / modularesProg.length).toFixed(1));
-              const codDip = generarCodigoVerificacion(docLookup, programa, 'DIPLOMA');
+              const codDip = normalizarCodigoCertificado(generarCodigoUnicoCertificado());
               const horasDip = dipEstMatch?.horas || '325 horas académicas y 13 créditos académicos';
               const cargaDip = separarHorasCreditos(horasDip);
 
