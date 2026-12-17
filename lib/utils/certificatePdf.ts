@@ -137,6 +137,15 @@ export function empaquetarJpegEnPdfA4(
   return empaquetarJpegsEnPdfA4([{ jpegBytes, orientacion, width: imgWidthPx, height: imgHeightPx }]);
 }
 
+function resolveCssFontVars(fontFamily: string): string {
+  if (typeof document === 'undefined' || !fontFamily.includes('var(')) return fontFamily;
+  const styles = getComputedStyle(document.documentElement);
+  return fontFamily.replace(/var\(\s*(--[a-zA-Z0-9_-]+)\s*\)/g, (_m, varName) => {
+    const val = styles.getPropertyValue(varName).trim();
+    return val || 'sans-serif';
+  });
+}
+
 function buildCanvasFont(
   fontSize: number,
   fontFamily: string,
@@ -145,7 +154,7 @@ function buildCanvasFont(
 ): string {
   const italic = cursiva ? 'italic ' : '';
   const weight = negrita ? 'bold ' : 'normal ';
-  return `${italic}${weight}${fontSize}px ${fontFamily}`;
+  return `${italic}${weight}${fontSize}px ${resolveCssFontVars(fontFamily)}`;
 }
 
 function drawStyledText(
