@@ -452,6 +452,9 @@ function CertificadosContent() {
     }
   };
 
+  // Estado para controlar la carga visual de la portada DreamBuilder en armonía con el resto de miniaturas
+  const [dreambuilderCargada, setDreambuilderCargada] = useState(false);
+
   // Control de despliegue de acordeón por diplomado en Certificados Modulares
   const [modularesAbiertos, setModularesAbiertos] = useState<Record<string, boolean>>({});
 
@@ -2220,9 +2223,10 @@ function CertificadosContent() {
                       </h3>
                       {cipEmitido ? (
                         <div className={`text-[11px] space-y-1 ${esOscuro ? 'text-slate-400' : 'text-slate-500'}`}>
-                          <p className="truncate">
-                            <span className={`font-bold ${esOscuro ? 'text-slate-300' : 'text-slate-700'}`}>Diplomado:</span> {limpiarTituloDiplomado(certCipDb.programa_titulo || tituloDipSlot)}
-                          </p>
+                          <div className="grid grid-cols-[78px_minmax(0,1fr)] gap-x-2 items-baseline">
+                            <span className={`font-bold ${esOscuro ? 'text-slate-300' : 'text-slate-700'}`}>Diplomado:</span>
+                            <span className="line-clamp-2">{limpiarTituloDiplomado(certCipDb.programa_titulo || tituloDipSlot)}</span>
+                          </div>
                           {obtenerMetadatosTarjeta({
                             modelo: modeloCip || undefined,
                             horas: certCipDb.horas_lectivas || '325 horas académicas',
@@ -2445,9 +2449,10 @@ function CertificadosContent() {
 
                       {miamiEmitido ? (
                         <div className={`text-[11px] space-y-1 ${esOscuro ? 'text-slate-400' : 'text-slate-500'}`}>
-                          <p className="truncate">
-                            <span className={`font-bold ${esOscuro ? 'text-slate-300' : 'text-slate-700'}`}>Diplomado:</span> {limpiarTituloDiplomado(certMiamiDb.programa_titulo || tituloDipSlot)}
-                          </p>
+                          <div className="grid grid-cols-[78px_minmax(0,1fr)] gap-x-2 items-baseline">
+                            <span className={`font-bold ${esOscuro ? 'text-slate-300' : 'text-slate-700'}`}>Diplomado:</span>
+                            <span className="line-clamp-2">{limpiarTituloDiplomado(certMiamiDb.programa_titulo || tituloDipSlot)}</span>
+                          </div>
                           {obtenerMetadatosTarjeta({
                             modelo: modeloMiami || undefined,
                             horas: certMiamiDb.horas_lectivas || '325 horas académicas',
@@ -2725,10 +2730,18 @@ function CertificadosContent() {
                   <div className={`relative w-full h-48 sm:h-52 border-b flex items-center justify-center p-3 overflow-hidden transition-colors ${
                     esOscuro ? 'bg-slate-950/75 border-slate-800/90' : 'bg-slate-100/85 border-slate-200/80'
                   }`}>
-                    <div className="h-full aspect-[297/210] max-w-full bg-white rounded-md shadow-md border border-slate-200/70 overflow-hidden">
+                    <div className="relative h-full aspect-[297/210] max-w-full bg-white rounded-md shadow-md border border-slate-200/70 overflow-hidden">
+                      {!dreambuilderCargada && (
+                        <div className="absolute inset-0 z-20 bg-slate-100 dark:bg-slate-900 flex items-center justify-center pointer-events-none">
+                          <div className="absolute inset-0 bg-slate-200/60 dark:bg-slate-800/60 animate-pulse" />
+                          <Loader2 className="relative z-10 w-6 h-6 animate-spin text-indigo-600 dark:text-indigo-400" />
+                        </div>
+                      )}
                       <img
                         src="/assets/dreambuilder/portada-a4.png"
                         alt="Portada oficial del Programa DreamBuilder"
+                        onLoad={() => setDreambuilderCargada(true)}
+                        onError={() => setDreambuilderCargada(true)}
                         className="h-full w-full object-cover object-top"
                       />
                     </div>
@@ -2738,7 +2751,7 @@ function CertificadosContent() {
                     <div className="space-y-2.5">
                       <div className="flex items-center justify-between gap-2">
                         <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-sky-600 text-white shadow-xs">
-                          <Globe className="size-3" /> Disponible
+                          <Award className="size-3" /> Incluido
                         </span>
                       </div>
                       <h3 className={`text-sm font-bold uppercase leading-snug text-balance line-clamp-2 min-h-[2.45rem] ${esOscuro ? 'text-white' : 'text-slate-900'}`}>

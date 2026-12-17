@@ -1872,40 +1872,49 @@ export default function Ficha360Modal({
                   <Award className="size-4" /> Habilitar certificado
                 </button>
               </div>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                <div className="p-4 rounded-2xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-900/60">
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+                <div className="px-3.5 py-2.5 rounded-xl bg-indigo-50 dark:bg-indigo-950/40 border border-indigo-200 dark:border-indigo-900/60">
                   <span className="text-[10px] uppercase font-bold text-indigo-700 dark:text-indigo-400 block tracking-wider">
                     Total emitidas
                   </span>
-                  <strong className="text-2xl font-black text-indigo-900 dark:text-indigo-200 block mt-1 tabular-nums">
+                  <strong className="text-lg font-black text-indigo-900 dark:text-indigo-200 block mt-0.5 tabular-nums">
                     {todasCertificaciones.length}
                   </strong>
                 </div>
 
-                <div className="p-4 rounded-2xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900/60">
+                <div className="px-3.5 py-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-900/60">
                   <span className="text-[10px] uppercase font-bold text-emerald-700 dark:text-emerald-400 block tracking-wider">
                     Modulares
                   </span>
-                  <strong className="text-2xl font-black text-emerald-900 dark:text-emerald-200 block mt-1 tabular-nums">
+                  <strong className="text-lg font-black text-emerald-900 dark:text-emerald-200 block mt-0.5 tabular-nums">
                     {todasCertificaciones.filter((c: any) => c.tipo === 'MODULAR').length}
                   </strong>
                 </div>
 
-                <div className="p-4 rounded-2xl bg-purple-50 dark:bg-purple-950/40 border border-purple-200 dark:border-purple-900/60">
+                <div className="px-3.5 py-2.5 rounded-xl bg-purple-50 dark:bg-purple-950/40 border border-purple-200 dark:border-purple-900/60">
                   <span className="text-[10px] uppercase font-bold text-purple-700 dark:text-purple-400 block tracking-wider">
                     Diplomas
                   </span>
-                  <strong className="text-2xl font-black text-purple-900 dark:text-purple-200 block mt-1 tabular-nums">
+                  <strong className="text-lg font-black text-purple-900 dark:text-purple-200 block mt-0.5 tabular-nums">
                     {todasCertificaciones.filter((c: any) => c.tipo === 'DIPLOMA').length}
                   </strong>
                 </div>
 
-                <div className="p-4 rounded-2xl bg-cyan-50 dark:bg-cyan-950/40 border border-cyan-200 dark:border-cyan-900/60">
+                <div className="px-3.5 py-2.5 rounded-xl bg-cyan-50 dark:bg-cyan-950/40 border border-cyan-200 dark:border-cyan-900/60">
                   <span className="text-[10px] uppercase font-bold text-cyan-700 dark:text-cyan-400 block tracking-wider">
                     Cursos / Talleres
                   </span>
-                  <strong className="text-2xl font-black text-cyan-900 dark:text-cyan-200 block mt-1 tabular-nums">
-                    {todasCertificaciones.filter((c: any) => c.tipo !== 'MODULAR' && c.tipo !== 'DIPLOMA').length}
+                  <strong className="text-lg font-black text-cyan-900 dark:text-cyan-200 block mt-0.5 tabular-nums">
+                    {todasCertificaciones.filter((c: any) => c.tipo === 'CURSO' || c.tipo === 'TALLER').length}
+                  </strong>
+                </div>
+
+                <div className="px-3.5 py-2.5 rounded-xl bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-900/60">
+                  <span className="text-[10px] uppercase font-bold text-sky-700 dark:text-sky-400 block tracking-wider">
+                    Adicionales
+                  </span>
+                  <strong className="text-lg font-black text-sky-900 dark:text-sky-200 block mt-0.5 tabular-nums">
+                    {todasCertificaciones.filter((c: any) => c.tipo === 'CIP' || c.tipo === 'MIAMI' || c.tipo === 'EXTERNA').length}
                   </strong>
                 </div>
               </div>
