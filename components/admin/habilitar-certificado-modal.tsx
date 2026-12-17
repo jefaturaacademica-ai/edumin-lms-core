@@ -215,7 +215,7 @@ export function HabilitarCertificadoModal({
             const mNom = m.nombre || m.titulo || `Módulo ${String(idx + 1).padStart(2, '0')}`;
             return !yaTieneCertificado('MODULAR', dip.titulo || dip.nombre, mNom);
           });
-          return { ...dip, modulosPendientes };
+          return { ...dip, modulosPendientes: modsPendientes };
         })
         .filter((dip: any) => dip.modulosPendientes.length > 0);
     }
