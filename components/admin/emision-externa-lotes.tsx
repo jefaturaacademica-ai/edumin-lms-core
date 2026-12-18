@@ -122,7 +122,9 @@ export default function EmisionExternaLotes({
   const [creditosLote, setCreditosLote] = useState<string>('');
   const [fechaEmision, setFechaEmision] = useState<string>(() => new Date().toISOString().slice(0, 10));
   const [modoCarga, setModoCarga] = useState<'excel' | 'pegar'>('excel');
-  const [textoPegado, setTextoPegado] = useState<string>('');
+  const [columnaNombres, setColumnaNombres] = useState<string>('');
+  const [columnaTipoDoc, setColumnaTipoDoc] = useState<string>('');
+  const [columnaNumDoc, setColumnaNumDoc] = useState<string>('');
   const [filas, setFilas] = useState<FilaExterna[]>([]);
   const [errorLocal, setErrorLocal] = useState<string | null>(null);
   const [emitiendo, setEmitiendo] = useState(false);
@@ -325,20 +327,47 @@ export default function EmisionExternaLotes({
   };
 
   const handleParsearPegado = () => {
-    const lineas = textoPegado
-      .split(/\r?\n/)
-      .map((l) => l.trim())
-      .filter(Boolean);
-    if (lineas.length === 0) {
+    const nombresArr = columnaNombres.split(/\r?\n/).map((l) => l.trim());
+    const tiposArr = columnaTipoDoc.split(/\r?\n/).map((l) => l.trim());
+    const numsArr = columnaNumDoc.split(/\r?\n/).map((l) => l.trim());
+
+    // Limpiar líneas vacías solo al final de cada columna
+    const recortarFinal = (arr: string[]) => {
+      const copy = [...arr];
+      while (copy.length > 0 && copy[copy.length - 1] === '') copy.pop();
+      return copy;
+    };
+
+    const nClean = recortarFinal(nombresArr);
+    const tClean = pideDocumento && mostrarTipoDoc ? recortarFinal(tiposArr) : [];
+    const dClean = pideDocumento ? recortarFinal(numsArr) : [];
+
+    const maxLen = Math.max(nClean.length, tClean.length, dClean.length);
+    if (maxLen === 0) {
       setFilas([]);
       return;
     }
-    const rows = lineas.map((linea) => {
-      if (linea.includes('\t')) return linea.split('\t').map((c) => c.trim());
-      if (linea.includes(';')) return linea.split(';').map((c) => c.trim());
-      return linea.split(',').map((c) => c.trim());
-    });
-    parsearMatriz(rows);
+
+    const parsed: FilaExterna[] = [];
+    for (let i = 0; i < maxLen; i++) {
+      const nombre = nClean[i] || '';
+      const numDoc = pideDocumento ? (dClean[i] || '') : '';
+      const rawTipo = pideDocumento && mostrarTipoDoc ? (tClean[i] || '') : '';
+      if (!nombre && !numDoc && !rawTipo) continue;
+
+      const tipoDoc = numDoc
+        ? normalizarTipoDocumento(rawTipo || (numDoc.length === 8 && /^\d+$/.test(numDoc) ? 'DNI' : 'OTRO'))
+        : (rawTipo ? normalizarTipoDocumento(rawTipo) : undefined);
+
+      parsed.push({
+        nombre,
+        tipo_documento: tipoDoc,
+        numero_documento: numDoc,
+      });
+    }
+
+    setFilas(validarFilas(parsed));
+    setErrorLocal(null);
   };
 
   const filasValidas = filas.filter((f) => !f.error);
@@ -386,7 +415,9 @@ export default function EmisionExternaLotes({
 
       onNotificar?.(`Se emitieron ${data.emitidos} certificados en el lote "${data.lote_nombre}".`);
       setFilas([]);
-      setTextoPegado('');
+      setColumnaNombres('');
+      setColumnaTipoDoc('');
+      setColumnaNumDoc('');
       setLoteNombre('');
       await cargarLotes();
     } catch (err: any) {
@@ -550,12 +581,13 @@ export default function EmisionExternaLotes({
               Programa {esProductoEspecifico ? '(tomado de la plantilla)' : ''}
             </label>
             {esProductoEspecifico ? (
-              <input
-                type="text"
-                value={programaSeleccionado}
-                readOnly
-                className="w-full px-3.5 py-2.5 bg-slate-100 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 cursor-not-allowed"
-              />
+              <div
+                aria-disabled="true"
+                className="w-full px-3.5 py-2.5 bg-slate-100 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-bold text-slate-600 dark:text-slate-300 cursor-not-allowed select-none truncate"
+                title="Este programa viene asignado desde la plantilla seleccionada"
+              >
+                {programaSeleccionado}
+              </div>
             ) : (
               <select
                 value={programaSeleccionado}
@@ -689,21 +721,92 @@ export default function EmisionExternaLotes({
               </p>
             </div>
           ) : (
-            <div className="space-y-2">
-              <textarea
-                rows={5}
-                value={textoPegado}
-                onChange={(e) => setTextoPegado(e.target.value)}
-                placeholder={
-                  pideDocumento
-                    ? (mostrarTipoDoc
-                        ? 'Quispe Ramos, Juan Carlos\tDNI\t12345678\nPérez Soto, Ana María\tCE\t001234567'
-                        : 'Quispe Ramos, Juan Carlos\t12345678\nPérez Soto, Ana María\t87654321')
-                    : 'Quispe Ramos, Juan Carlos\nPérez Soto, Ana María'
-                }
-                className="w-full px-3.5 py-2.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-2xl text-xs font-mono text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-emerald-600"
-              />
-              <div className="flex justify-end">
+            <div className="space-y-3">
+              <p className="text-[11px] text-slate-500">
+                Pega cada columna por separado (una fila por línea) respetando el mismo orden. Ideal cuando tus columnas no están juntas en Excel o Google Sheets.
+              </p>
+              <div
+                className={`grid grid-cols-1 gap-3 ${
+                  pideDocumento && mostrarTipoDoc
+                    ? 'md:grid-cols-3'
+                    : pideDocumento
+                    ? 'md:grid-cols-2'
+                    : 'md:grid-cols-1'
+                }`}
+              >
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                      Nombre completo
+                    </label>
+                    <span className="text-[10px] font-semibold text-slate-400">
+                      {columnaNombres.split(/\r?\n/).filter((l) => l.trim() !== '').length} filas
+                    </span>
+                  </div>
+                  <textarea
+                    rows={6}
+                    value={columnaNombres}
+                    onChange={(e) => setColumnaNombres(e.target.value)}
+                    placeholder={'Quispe Ramos, Juan Carlos\nPérez Soto, Ana María'}
+                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-emerald-600 resize-y"
+                  />
+                </div>
+
+                {pideDocumento && mostrarTipoDoc && (
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                        Tipo de documento
+                      </label>
+                      <span className="text-[10px] font-semibold text-slate-400">
+                        {columnaTipoDoc.split(/\r?\n/).filter((l) => l.trim() !== '').length} filas
+                      </span>
+                    </div>
+                    <textarea
+                      rows={6}
+                      value={columnaTipoDoc}
+                      onChange={(e) => setColumnaTipoDoc(e.target.value)}
+                      placeholder={'DNI\nCE'}
+                      className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-emerald-600 resize-y"
+                    />
+                  </div>
+                )}
+
+                {pideDocumento && (
+                  <div>
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                        Número de documento
+                      </label>
+                      <span className="text-[10px] font-semibold text-slate-400">
+                        {columnaNumDoc.split(/\r?\n/).filter((l) => l.trim() !== '').length} filas
+                      </span>
+                    </div>
+                    <textarea
+                      rows={6}
+                      value={columnaNumDoc}
+                      onChange={(e) => setColumnaNumDoc(e.target.value)}
+                      placeholder={'12345678\n001234567'}
+                      className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-mono text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-emerald-600 resize-y"
+                    />
+                  </div>
+                )}
+              </div>
+              <div className="flex justify-end gap-2">
+                {(columnaNombres || columnaTipoDoc || columnaNumDoc) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setColumnaNombres('');
+                      setColumnaTipoDoc('');
+                      setColumnaNumDoc('');
+                      setFilas([]);
+                    }}
+                    className="px-4 py-2 rounded-xl text-xs font-bold text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 transition cursor-pointer"
+                  >
+                    Limpiar columnas
+                  </button>
+                )}
                 <button
                   type="button"
                   onClick={handleParsearPegado}

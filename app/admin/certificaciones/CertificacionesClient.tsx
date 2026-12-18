@@ -1695,8 +1695,14 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
             <div className="flex border-b border-slate-200 dark:border-slate-800 gap-2 overflow-x-auto">
               
               {/* PESTAÑA 1: CERTIFICADOS EMITIDOS */}
-              <button
-                onClick={() => setActiveTab('emitidos')}
+              <a
+                href="/admin/certificaciones?tab=emitidos"
+                onClick={(e) => {
+                  if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button === 0) {
+                    e.preventDefault();
+                    setActiveTab('emitidos');
+                  }
+                }}
                 className={`pb-3 px-5 font-bold text-xs sm:text-sm transition border-b-2 cursor-pointer flex items-center gap-2 whitespace-nowrap ${
                   activeTab === 'emitidos' 
                     ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400' 
@@ -1705,11 +1711,17 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
               >
                 <Award className="w-4 h-4" />
                 Certificados emitidos ({certificadosEmitidos.length})
-              </button>
+              </a>
 
               {/* PESTAÑA 2: MODELOS DE CERTIFICADOS */}
-              <button
-                onClick={() => setActiveTab('modelos')}
+              <a
+                href="/admin/certificaciones?tab=modelos"
+                onClick={(e) => {
+                  if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button === 0) {
+                    e.preventDefault();
+                    setActiveTab('modelos');
+                  }
+                }}
                 className={`pb-3 px-5 font-bold text-xs sm:text-sm transition border-b-2 cursor-pointer flex items-center gap-2 whitespace-nowrap ${
                   activeTab === 'modelos' 
                     ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400' 
@@ -1718,11 +1730,17 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
               >
                 <LayoutTemplate className="w-4 h-4" /> 
                 Modelos de certificados ({modelosCertificados.length})
-              </button>
+              </a>
 
               {/* PESTAÑA 3: CERTIFICACIONES EXTERNAS (CONVENIOS Y SOLICITUDES) */}
-              <button
-                onClick={() => setActiveTab('cip')}
+              <a
+                href="/admin/certificaciones?tab=cip"
+                onClick={(e) => {
+                  if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button === 0) {
+                    e.preventDefault();
+                    setActiveTab('cip');
+                  }
+                }}
                 className={`pb-3 px-5 font-bold text-xs sm:text-sm transition border-b-2 cursor-pointer flex items-center gap-2 whitespace-nowrap ${
                   activeTab === 'cip' 
                     ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400' 
@@ -1731,11 +1749,17 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
               >
                 <Sparkles className="w-4 h-4" /> 
                 Certificaciones externas ({solicitudesCip.length})
-              </button>
+              </a>
 
               {/* PESTAÑA 4: EMISIÓN MASIVA */}
-              <button
-                onClick={() => setActiveTab('emision')}
+              <a
+                href="/admin/certificaciones?tab=emision"
+                onClick={(e) => {
+                  if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button === 0) {
+                    e.preventDefault();
+                    setActiveTab('emision');
+                  }
+                }}
                 className={`pb-3 px-5 font-bold text-xs sm:text-sm transition border-b-2 cursor-pointer flex items-center gap-2 whitespace-nowrap ${
                   activeTab === 'emision' 
                     ? 'border-indigo-600 text-indigo-600 dark:text-indigo-400' 
@@ -1744,7 +1768,7 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
               >
                 <Layers className="w-4 h-4" /> 
                 Emisión masiva
-              </button>
+              </a>
             </div>
           )}
 

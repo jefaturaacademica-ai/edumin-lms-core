@@ -1603,24 +1603,45 @@ export default function CatalogoAdminPage({ initialTab }: { initialTab?: 'diplom
           {/* Navegación por pestañas */}
           <div className="flex border-b border-slate-200 mb-6 justify-between items-center">
             <div className="flex">
-              <button 
-                onClick={() => { setActiveTab('diplomados'); setSeleccionados([]); }} 
+              <a
+                href="/admin/catalogo?tab=diplomados"
+                onClick={(e) => {
+                  if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button === 0) {
+                    e.preventDefault();
+                    setActiveTab('diplomados');
+                    setSeleccionados([]);
+                  }
+                }}
                 className={`pb-3 px-5 font-bold text-sm transition border-b-2 cursor-pointer ${activeTab === 'diplomados' ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-slate-500 hover:text-slate-700'}`}
               >
                 Diplomados oficiales ({catalogoDiplomados.length})
-              </button>
-              <button 
-                onClick={() => { setActiveTab('cursos'); setSeleccionados([]); }} 
+              </a>
+              <a
+                href="/admin/catalogo?tab=cursos"
+                onClick={(e) => {
+                  if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button === 0) {
+                    e.preventDefault();
+                    setActiveTab('cursos');
+                    setSeleccionados([]);
+                  }
+                }}
                 className={`pb-3 px-5 font-bold text-sm transition border-b-2 cursor-pointer ${activeTab === 'cursos' ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-slate-500 hover:text-slate-700'}`}
               >
                 Cursos de alta especialización ({catalogoCursos.length})
-              </button>
-              <button 
-                onClick={() => { setActiveTab('talleres'); setSeleccionados([]); }} 
+              </a>
+              <a
+                href="/admin/catalogo?tab=talleres"
+                onClick={(e) => {
+                  if (!e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey && e.button === 0) {
+                    e.preventDefault();
+                    setActiveTab('talleres');
+                    setSeleccionados([]);
+                  }
+                }}
                 className={`pb-3 px-5 font-bold text-sm transition border-b-2 cursor-pointer ${activeTab === 'talleres' ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-slate-500 hover:text-slate-700'}`}
               >
                 Talleres ({catalogoTalleres.length})
-              </button>
+              </a>
             </div>
 
             <div className="relative mb-3 w-72">
