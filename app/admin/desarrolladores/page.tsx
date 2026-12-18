@@ -287,6 +287,123 @@ requests.post("${host}/api/v1/estudiantes/matricular-curso", headers={"x-api-key
 requests.post("${host}/api/v1/estudiantes/matricular-diplomado", headers={"x-api-key": "${key}"}, json={"numero_documento": "79876543", "diplomado": "GESTIÓN LOGÍSTICA Y PROVEEDORES EN INDUSTRIA Y MINERÍA"})`
     },
     {
+      id: 'post-estado-masivo',
+      metodo: 'POST',
+      ruta: '/api/v1/estudiantes/estado-masivo',
+      titulo: 'Bloquear o desbloquear estudiantes en masa',
+      descripcion: 'Activa o suspende el acceso en profiles para múltiples DNIs en una sola petición.',
+      requiereAuth: true,
+      ejemploBody: JSON.stringify({
+        documentos: ["79876543", "71234567"],
+        bloqueado: true
+      }, null, 2),
+      ejemploRespuesta: JSON.stringify({
+        success: true,
+        message: "Se bloquearon 2 estudiante(s)",
+        actualizados: 2
+      }, null, 2),
+      snippetCurl: (key, host) => `curl -X POST "${host}/api/v1/estudiantes/estado-masivo" \\
+  -H "x-api-key: ${key}" \\
+  -H "Content-Type: application/json" \\
+  -d '{"documentos": ["79876543", "71234567"], "bloqueado": true}'`,
+      snippetJs: (key, host) => `await fetch("${host}/api/v1/estudiantes/estado-masivo", {
+  method: "POST",
+  headers: { "x-api-key": "${key}", "Content-Type": "application/json" },
+  body: JSON.stringify({ documentos: ["79876543", "71234567"], bloqueado: true })
+});`,
+      snippetPython: (key, host) => `import requests
+requests.post("${host}/api/v1/estudiantes/estado-masivo", headers={"x-api-key": "${key}"}, json={"documentos": ["79876543", "71234567"], "bloqueado": True})`
+    },
+    {
+      id: 'post-registrar-pago',
+      metodo: 'POST',
+      ruta: '/api/v1/estudiantes/registrar-pago',
+      titulo: 'Registrar pago de cuota',
+      descripcion: 'Registra un abono en el contrato activo, genera el recibo correlativo oficial y desbloquea al alumno.',
+      requiereAuth: true,
+      ejemploBody: JSON.stringify({
+        numero_documento: "79876543",
+        monto: 200,
+        metodo: "Yape / Plin",
+        nro_operacion: "OP-998811",
+        desbloquear: true
+      }, null, 2),
+      ejemploRespuesta: JSON.stringify({
+        success: true,
+        message: "Pago registrado exitosamente",
+        nro_recibo: "REC-2026-00520",
+        total_pagado: 400,
+        total_deuda: 500
+      }, null, 2),
+      snippetCurl: (key, host) => `curl -X POST "${host}/api/v1/estudiantes/registrar-pago" \\
+  -H "x-api-key: ${key}" \\
+  -H "Content-Type: application/json" \\
+  -d '{"numero_documento": "79876543", "monto": 200, "metodo": "Yape / Plin"}'`,
+      snippetJs: (key, host) => `await fetch("${host}/api/v1/estudiantes/registrar-pago", {
+  method: "POST",
+  headers: { "x-api-key": "${key}", "Content-Type": "application/json" },
+  body: JSON.stringify({ numero_documento: "79876543", monto: 200, metodo: "Yape / Plin" })
+});`,
+      snippetPython: (key, host) => `import requests
+requests.post("${host}/api/v1/estudiantes/registrar-pago", headers={"x-api-key": "${key}"}, json={"numero_documento": "79876543", "monto": 200, "metodo": "Yape / Plin"})`
+    },
+    {
+      id: 'post-renovar',
+      metodo: 'POST',
+      ruta: '/api/v1/estudiantes/renovar',
+      titulo: 'Renovar vigencia de paquete',
+      descripcion: 'Extiende la fecha_vencimiento del contrato activo en pagos.',
+      requiereAuth: true,
+      ejemploBody: JSON.stringify({
+        numero_documento: "79876543",
+        meses: 12,
+        desbloquear: true
+      }, null, 2),
+      ejemploRespuesta: JSON.stringify({
+        success: true,
+        message: "Vigencia renovada por 12 mes(es)",
+        fecha_vencimiento: "2027-12-17"
+      }, null, 2),
+      snippetCurl: (key, host) => `curl -X POST "${host}/api/v1/estudiantes/renovar" \\
+  -H "x-api-key: ${key}" \\
+  -H "Content-Type: application/json" \\
+  -d '{"numero_documento": "79876543", "meses": 12}'`,
+      snippetJs: (key, host) => `await fetch("${host}/api/v1/estudiantes/renovar", {
+  method: "POST",
+  headers: { "x-api-key": "${key}", "Content-Type": "application/json" },
+  body: JSON.stringify({ numero_documento: "79876543", meses: 12 })
+});`,
+      snippetPython: (key, host) => `import requests
+requests.post("${host}/api/v1/estudiantes/renovar", headers={"x-api-key": "${key}"}, json={"numero_documento": "79876543", "meses": 12})`
+    },
+    {
+      id: 'get-dashboard-exportar',
+      metodo: 'GET',
+      ruta: '/api/v1/dashboard/exportar',
+      titulo: 'Exportar toda la información para Dashboard',
+      descripcion: 'Descarga el resumen financiero y el listado completo de estudiantes con sus contratos, créditos, diplomados y cursos.',
+      requiereAuth: true,
+      ejemploRespuesta: JSON.stringify({
+        success: true,
+        resumen: {
+          total_estudiantes: 120,
+          activos: 110,
+          bloqueados: 10,
+          total_facturado: 95000,
+          total_recaudado: 72000,
+          total_deuda: 23000
+        },
+        estudiantes: []
+      }, null, 2),
+      snippetCurl: (key, host) => `curl -X GET "${host}/api/v1/dashboard/exportar" \\
+  -H "x-api-key: ${key}"`,
+      snippetJs: (key, host) => `const res = await fetch("${host}/api/v1/dashboard/exportar", {
+  headers: { "x-api-key": "${key}" }
+});`,
+      snippetPython: (key, host) => `import requests
+requests.get("${host}/api/v1/dashboard/exportar", headers={"x-api-key": "${key}"})`
+    },
+    {
       id: 'post-pago',
       metodo: 'POST',
       ruta: '/api/v1/pagos/registrar',

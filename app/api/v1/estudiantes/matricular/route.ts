@@ -8,6 +8,8 @@ import {
   getPaqueteInfo,
   parseJsonList,
 } from '@/lib/api/enrollment-helpers';
+import { obtenerSiguientePagare } from '@/lib/utils/pagareCorrelativo';
+import { obtenerSiguienteCorrelativo } from '@/lib/utils/reciboCorrelativo';
 
 export const dynamic = 'force-dynamic';
 
@@ -95,6 +97,21 @@ export async function POST(request: Request) {
     const saldoPendiente = Math.max(0, totalContrato - pagoInicial);
     const numCuotas = Math.min(6, Math.max(1, Number(numero_cuotas) || 3));
 
+    // Calcular correlativos oficiales si no se enviaron explícitamente
+    let nroPagareFinal = nro_pagare;
+    let nroReciboFinal = nro_recibo;
+    if (!nroPagareFinal || (pagoInicial > 0 && !nroReciboFinal)) {
+      const { data: pagosExistentes } = await admin
+        .from('pagos')
+        .select('nro_pagare, detalle_financiero');
+      if (!nroPagareFinal) {
+        nroPagareFinal = obtenerSiguientePagare(pagosExistentes || [], []);
+      }
+      if (pagoInicial > 0 && !nroReciboFinal) {
+        nroReciboFinal = obtenerSiguienteCorrelativo(pagosExistentes || [], []);
+      }
+    }
+
     const detalleFinanciero = buildDetalleFinanciero({
       tipo: tipo_pago || 'PAGARE',
       programa: diplomadoEntry.titulo,
@@ -102,7 +119,7 @@ export async function POST(request: Request) {
       pagoInicial,
       saldoPendiente,
       metodoPago: metodo_pago,
-      nroRecibo: nro_recibo,
+      nroRecibo: nroReciboFinal,
       nroOperacion: nro_operacion ?? null,
     });
 
@@ -175,7 +192,7 @@ export async function POST(request: Request) {
         profile_id: existente.id,
         numero_documento: numDoc,
         monto: totalContrato,
-        nro_pagare: nro_pagare || `${new Date().getFullYear()}-${String(Date.now()).slice(-7)}`,
+        nro_pagare: nroPagareFinal,
         paquete_id: pkgInfo.paquete_id,
         paquete_snapshot: pkgInfo.paquete_snapshot,
         creditos: pkgInfo.creditos,
@@ -249,7 +266,7 @@ export async function POST(request: Request) {
       profile_id: userId,
       numero_documento: numDoc,
       monto: totalContrato,
-      nro_pagare: nro_pagare || `${new Date().getFullYear()}-${String(Date.now()).slice(-7)}`,
+      nro_pagare: nroPagareFinal,
       paquete_id: pkgInfo.paquete_id,
       paquete_snapshot: pkgInfo.paquete_snapshot,
       creditos: pkgInfo.creditos,
