@@ -162,13 +162,13 @@ export function AnimatedLoginForm({ className = "" }: AnimatedLoginFormProps) {
     const emailLimpio = recuperarEmail.trim().toLowerCase();
 
     if (!usuarioLimpio || !emailLimpio) {
-      setRecuperarError("Completa tu usuario y correo electrónico registrado.");
+      setRecuperarError("Verifica que tu usuario y correo sean válidos.");
       return;
     }
 
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailRegex.test(emailLimpio)) {
-      setRecuperarError("Ingresa un correo electrónico con un formato válido.");
+      setRecuperarError("Verifica que tu usuario y correo sean válidos.");
       return;
     }
 
@@ -186,14 +186,14 @@ export function AnimatedLoginForm({ className = "" }: AnimatedLoginFormProps) {
 
       const data = await res.json();
       if (!res.ok || !data.success) {
-        setRecuperarError(data.error || "No se pudo verificar tu cuenta, inténtalo de nuevo.");
+        setRecuperarError(data.error || "Verifica que tu usuario y correo sean válidos.");
       } else {
         setRecuperarToken(data.token);
         setRecuperarNombre(data.nombre || "Estudiante");
         setRecuperarPaso(2);
       }
     } catch (err: any) {
-      setRecuperarError("Error de conexión al verificar los datos ingresados.");
+      setRecuperarError("Ocurrió un error de conexión, inténtalo nuevamente.");
     } finally {
       setCargandoRecuperar(false);
     }
@@ -228,12 +228,12 @@ export function AnimatedLoginForm({ className = "" }: AnimatedLoginFormProps) {
 
       const data = await res.json();
       if (!res.ok || !data.success) {
-        setRecuperarError(data.error || "No se pudo actualizar tu contraseña, intenta otra vez.");
+        setRecuperarError(data.error || "Ocurrió un error de conexión, inténtalo nuevamente.");
       } else {
         setRecuperarPaso(3);
       }
     } catch (err: any) {
-      setRecuperarError("Error de conexión al actualizar la nueva contraseña.");
+      setRecuperarError("Ocurrió un error de conexión, inténtalo nuevamente.");
     } finally {
       setCargandoRecuperar(false);
     }

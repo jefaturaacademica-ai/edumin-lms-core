@@ -74,7 +74,7 @@ export async function loginWithDni(
   const password = formData.get("password")?.toString()?.trim();
 
   if (!dni || !password) {
-    return { error: "Ingresa tu usuario y contraseña para poder continuar." };
+    return { error: "El usuario o la contraseña ingresados no son válidos." };
   }
 
   const admin = createAdminClient();
