@@ -28,10 +28,12 @@ import AvanzaCertificateRenderer, {
   capitalizarPalabras,
   resolverTextoHorasCreditos,
   resolverTextoHoras,
-  resolverTextoCreditos
+  resolverTextoCreditos,
+  resolverTextoDocumento
 } from '@/components/certificates/AvanzaCertificateRenderer';
 import { descargarCertificadoA4Pdf, optimizarImagenFondo } from '@/lib/utils/certificatePdf';
 import { formatearHorasModulo, calcularFechasCip } from '@/lib/utils/certificateUtils';
+import EmisionExternaLotes from '@/components/admin/emision-externa-lotes';
 
 function normalizarHorasAcademicas(valor: unknown): string {
   const texto = String(valor ?? '').trim();
@@ -2138,6 +2140,8 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                           tipo={modelo.tipo}
                           orientacion={modelo.orientacion || 'horizontal'}
                           estudiante="Quispe Ramos, Juan Carlos"
+                          tipoDocumento="DNI"
+                          numeroDocumento="12345678"
                           programa={
                             modelo.recursoAsignadoNombre && modelo.asignacionAlcance === 'PRODUCTO_ESPECIFICO'
                               ? modelo.recursoAsignadoNombre
@@ -2526,6 +2530,7 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                     <div className="grid grid-cols-2 sm:grid-cols-3 gap-1.5 p-1.5 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700">
                       {[
                         { key: 'estudiante', label: 'Estudiante' },
+                        { key: 'documento', label: 'Documento' },
                         { key: 'programa', label: 'Programa' },
                         { key: 'horas', label: 'Horas' },
                         { key: 'creditos', label: 'Créditos' },
@@ -2533,7 +2538,9 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                         { key: 'codigo', label: 'Código' },
                         { key: 'qr', label: 'Código QR' }
                       ].map((item) => {
-                        const estaVisible = editorDisenoCoordenadas[item.key as keyof DisenoCoordenadas]?.visible !== false;
+                        const estaVisible = item.key === 'documento'
+                          ? Boolean(editorDisenoCoordenadas.documento?.visible)
+                          : editorDisenoCoordenadas[item.key as keyof DisenoCoordenadas]?.visible !== false;
                         const esSeleccionado = elementoSeleccionado === item.key;
                         return (
                           <div
@@ -3079,6 +3086,62 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
 
                           {/* Configuración especial CIP: Fecha inicio y Fecha fin sin prefijo (formato compartido) */}
 
+                          {/* Variable independiente: Documento de identidad (sin prefijo/sufijo, ancho automático) */}
+                          {elementoSeleccionado === 'documento' && (
+                            <div className="p-2.5 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 space-y-2.5">
+                              <div>
+                                <label className="block text-[10px] font-bold text-slate-600 dark:text-slate-300 mb-1.5">
+                                  Formato de visualización
+                                </label>
+                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                                  <button
+                                    type="button"
+                                    onClick={() => actualizarPosicionElemento('documento', { mostrarTipoDocumento: false })}
+                                    className={`px-2.5 py-2 rounded-lg text-[11px] font-bold border transition cursor-pointer text-left ${
+                                      !act.mostrarTipoDocumento
+                                        ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
+                                        : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
+                                    }`}
+                                  >
+                                    <span className="block">Solo número</span>
+                                    <span className={`block text-[10px] font-normal mt-0.5 ${!act.mostrarTipoDocumento ? 'text-indigo-100' : 'text-slate-400'}`}>
+                                      Ej.: 12345678
+                                    </span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => actualizarPosicionElemento('documento', { mostrarTipoDocumento: true })}
+                                    className={`px-2.5 py-2 rounded-lg text-[11px] font-bold border transition cursor-pointer text-left ${
+                                      Boolean(act.mostrarTipoDocumento)
+                                        ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
+                                        : 'bg-slate-50 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700'
+                                    }`}
+                                  >
+                                    <span className="block">Con tipo de documento</span>
+                                    <span className={`block text-[10px] font-normal mt-0.5 ${Boolean(act.mostrarTipoDocumento) ? 'text-indigo-100' : 'text-slate-400'}`}>
+                                      Ej.: DNI - 12345678
+                                    </span>
+                                  </button>
+                                </div>
+                              </div>
+
+                              {/* Vista previa en vivo del documento */}
+                              <div className="p-2 bg-slate-50 dark:bg-slate-800/70 rounded-lg border border-slate-100 dark:border-slate-700/60 text-[11px]">
+                                <span className="text-[10px] text-slate-400 block font-bold mb-0.5">Texto resultante de documento</span>
+                                <span className="font-semibold text-slate-800 dark:text-slate-200">
+                                  &quot;{resolverTextoDocumento(act, '12345678', 'DNI')}&quot;
+                                </span>
+                              </div>
+
+                              <div className="pt-1.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[10px] text-slate-500">
+                                <span>Ancho:</span>
+                                <span className="font-semibold px-2 py-0.5 bg-slate-100 dark:bg-slate-800 rounded text-indigo-600 dark:text-indigo-400">
+                                  Automático (según contenido)
+                                </span>
+                              </div>
+                            </div>
+                          )}
+
                           {/* Variable independiente: Créditos */}
                           {elementoSeleccionado === 'creditos' && (
                             <div className="p-2.5 bg-white dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-700 space-y-2.5">
@@ -3411,6 +3474,8 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                             tipo: editorTipo,
                             orientacion: editorOrientacion,
                             estudiante: nombreSimuladoPrueba || 'Quispe Ramos, Juan Carlos',
+                            tipoDocumento: 'DNI',
+                            numeroDocumento: '12345678',
                             programa: programaParaPdf,
                             modulo: (editorTipo === 'MODULAR' || editorTipo === 'MIAMI') ? moduloSimuladoPrueba : undefined,
                             modulosEn: modulosEnPdf && modulosEnPdf.length > 0 ? modulosEnPdf : (editorTipo === 'MIAMI' ? [moduloSimuladoPrueba] : undefined),
@@ -3736,6 +3801,8 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                               tipo={editorTipo}
                               orientacion={editorOrientacion}
                               estudiante={nombreSimuladoPrueba || 'Quispe Ramos, Juan Carlos'}
+                              tipoDocumento="DNI"
+                              numeroDocumento="12345678"
                               programa={programaParaLienzo}
                               modulo={(editorTipo === 'MODULAR' || editorTipo === 'MIAMI') ? moduloSimuladoPrueba : undefined}
                               horas={horasDin}
@@ -3859,6 +3926,7 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
 
           {/* TAB 4: EMISIÓN MASIVA */}
           {activeTab === 'emision' && (
+            <>
             <div className="bg-white dark:bg-slate-900 rounded-3xl shadow-sm border border-slate-200 dark:border-slate-800 p-8 space-y-6">
               <div>
                 <h3 className="text-xl font-bold text-slate-900 dark:text-white">Emisión masiva de certificados</h3>
@@ -3927,6 +3995,17 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                 </button>
               </div>
             </div>
+
+            <div className="mt-6">
+              <EmisionExternaLotes
+                modelos={modelosCertificados}
+                catalogoDiplomados={catalogoDiplomados}
+                catalogoCursos={catalogoCursos}
+                catalogoTalleres={catalogoTalleres}
+                onNotificar={(msg) => setMensajeExito(msg)}
+              />
+            </div>
+            </>
           )}
 
         </div>
@@ -4243,6 +4322,8 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                       tipo={modeloParaPrevisualizar.tipo}
                       orientacion={modeloParaPrevisualizar.orientacion || 'horizontal'}
                       estudiante="Quispe Ramos, Juan Carlos"
+                      tipoDocumento="DNI"
+                      numeroDocumento="12345678"
                       programa={programaSimuladoEnModal}
                       modulo={(modeloParaPrevisualizar.tipo === 'MODULAR' || modeloParaPrevisualizar.tipo === 'MIAMI') ? moduloSimuladoEnModal : undefined}
                       horas={resolverHorasSimuladasModal(modeloParaPrevisualizar, programaSimuladoEnModal, moduloSimuladoEnModal)}
@@ -4277,6 +4358,8 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                         tipo: modeloParaPrevisualizar.tipo,
                         orientacion: modeloParaPrevisualizar.orientacion || 'horizontal',
                         estudiante: 'Quispe Ramos, Juan Carlos',
+                        tipoDocumento: 'DNI',
+                        numeroDocumento: '12345678',
                         programa: programaSimuladoEnModal,
                         modulo: (modeloParaPrevisualizar.tipo === 'MODULAR' || modeloParaPrevisualizar.tipo === 'MIAMI') ? moduloSimuladoEnModal : undefined,
                         modulosEn: modulosEnModalPdf && modulosEnModalPdf.length > 0 ? modulosEnModalPdf : (modeloParaPrevisualizar.tipo === 'MIAMI' ? [moduloSimuladoEnModal] : undefined),
@@ -4778,6 +4861,8 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                       tipo={certificadoParaVer.tipo}
                       orientacion={orientacionFinal}
                       estudiante={certificadoParaVer.estudiante}
+                      tipoDocumento={certificadoParaVer.tipo_documento || certificadoParaVer.plantilla_snapshot?.tipo_documento || undefined}
+                      numeroDocumento={certificadoParaVer.numero_documento || certificadoParaVer.plantilla_snapshot?.numero_documento || certificadoParaVer.dni || undefined}
                       programa={certificadoParaVer.programa}
                       modulo={certificadoParaVer.modulo}
                       horas={certificadoParaVer.horas}
@@ -4835,6 +4920,8 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                         fechaFin: snapshot.fechaFin,
                         codigo: certificadoParaVer.codigo,
                         dni: docDni,
+                        tipoDocumento: certificadoParaVer.tipo_documento || snapshot.tipo_documento || undefined,
+                        numeroDocumento: certificadoParaVer.numero_documento || snapshot.numero_documento || docDni || undefined,
                         imagenFondoUrl: imagenFondoFinal,
                         incluyeQr: incluyeQrFinal,
                         diseno: disenoFinal

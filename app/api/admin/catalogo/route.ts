@@ -494,7 +494,7 @@ export async function GET(request?: Request) {
       const cod = (c.codigo || c.id || '').toUpperCase();
       const tipo = (c.tipo || '').toLowerCase();
       const cat = (c.categoria || '').toLowerCase();
-      const esDip = tipo === 'diplomado' || cod.startsWith('DIP-') || cat.includes('diplomado');
+      const esDip = tipo === 'diplomado' || cod.startsWith('DIP-');
       return !esDip;
     }).map((c: any, index: number) => {
       let tipo = (c.tipo || '').toLowerCase();
@@ -586,7 +586,9 @@ export async function GET(request?: Request) {
 
     return NextResponse.json(resultado, {
       headers: {
-        'Cache-Control': 'public, s-maxage=120, stale-while-revalidate=300',
+        'Cache-Control': noCache
+          ? 'no-store, no-cache, must-revalidate, max-age=0'
+          : 'public, s-maxage=120, stale-while-revalidate=300',
         'X-Cache': 'MISS'
       }
     });

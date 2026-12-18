@@ -71,7 +71,7 @@ export default function CatalogoAdminPage({ initialTab }: { initialTab?: 'diplom
   const cargarCatalogoSupabase = async () => {
     setCargandoSupabase(true);
     try {
-      const res = await fetch('/api/admin/catalogo?fresh=true');
+      const res = await fetch('/api/admin/catalogo?fresh=true', { cache: 'no-store' });
       if (res.ok) {
         const data = await res.json();
         const dips = (data.diplomados || []).filter((d: any) => 

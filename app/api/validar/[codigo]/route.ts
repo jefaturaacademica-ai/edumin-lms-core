@@ -44,7 +44,11 @@ export async function GET(
       const limpiar = (s: string) => (s || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim();
       const titProgNorm = limpiar(certData.programa_titulo || '');
 
-      const modeloMatch = modelos.find((m: any) => {
+      const modeloPorId = snap.modelo_id
+        ? modelos.find((m: any) => String(m.id) === String(snap.modelo_id))
+        : null;
+
+      const modeloMatch = modeloPorId || modelos.find((m: any) => {
         const mTipo = String(m.tipo).toUpperCase();
         const coincideTipo = mTipo === tipoBusqueda || (tipoNorm === 'TALLER' && mTipo === 'TALLER');
         if (!coincideTipo || m.asignacionAlcance !== 'PRODUCTO_ESPECIFICO') return false;

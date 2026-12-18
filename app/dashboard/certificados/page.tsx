@@ -212,6 +212,8 @@ function CertificadoMiniatura({
   tipo,
   orientacion = 'horizontal',
   estudiante,
+  tipoDocumento,
+  numeroDocumento,
   programa,
   modulo,
   horas,
@@ -233,6 +235,8 @@ function CertificadoMiniatura({
   tipo: 'DIPLOMA' | 'MODULAR' | 'CURSO' | 'TALLER' | 'CIP' | 'MIAMI';
   orientacion?: 'horizontal' | 'vertical';
   estudiante: string;
+  tipoDocumento?: string | null;
+  numeroDocumento?: string | null;
   programa: string;
   modulo?: string | null;
   horas?: string;
@@ -273,6 +277,8 @@ function CertificadoMiniatura({
           tipo={tipo}
           orientacion={orientacion}
           estudiante={estudiante}
+          tipoDocumento={tipoDocumento}
+          numeroDocumento={numeroDocumento}
           programa={programa}
           modulo={modulo}
           horas={horas}
@@ -1019,6 +1025,8 @@ function CertificadosContent() {
           fecha: certParams.fecha,
           codigo: cod,
           dni: docDni,
+          tipoDocumento: perfilEstudiante?.tipo_documento || undefined,
+          numeroDocumento: docDni || undefined,
           orientacion: modelo.orientacion,
           imagenFondoUrl: modelo.imagenFondoUrl,
           diseno: modelo.disenoCoordenadas,
@@ -1485,6 +1493,8 @@ function CertificadosContent() {
                         tipo="DIPLOMA"
                         orientacion={modeloDip.orientacion}
                         estudiante={nombreEstudianteCompleto || 'ESTUDIANTE EDUMIN'}
+                        tipoDocumento={perfilEstudiante?.tipo_documento || undefined}
+                        numeroDocumento={(perfilEstudiante?.numero_documento || perfilEstudiante?.dni || '').trim() || undefined}
                         programa={dip.titulo}
                         horas={dip.horas}
                         fecha={dip.fecha || '15/03/2026'}
@@ -1575,6 +1585,8 @@ function CertificadosContent() {
                         tipo="DIPLOMA"
                         orientacion={modeloDip.orientacion}
                         estudiante={nombreEstudianteCompleto || 'ESTUDIANTE EDUMIN'}
+                        tipoDocumento={perfilEstudiante?.tipo_documento || undefined}
+                        numeroDocumento={(perfilEstudiante?.numero_documento || perfilEstudiante?.dni || '').trim() || undefined}
                         programa={dip.titulo}
                         horas={dip.horas}
                         fecha={dip.fecha || '15/03/2026'}
@@ -1787,6 +1799,8 @@ function CertificadosContent() {
                                 tipo="MODULAR"
                                 orientacion={modeloMod.orientacion}
                                 estudiante={nombreEstudianteCompleto || 'ESTUDIANTE EDUMIN'}
+                        tipoDocumento={perfilEstudiante?.tipo_documento || undefined}
+                        numeroDocumento={(perfilEstudiante?.numero_documento || perfilEstudiante?.dni || '').trim() || undefined}
                                 programa={cert.diplomado}
                                 modulo={cert.modulo}
                                 horas={cert.horas}
@@ -1960,6 +1974,8 @@ function CertificadosContent() {
                         tipo={curso.tipo === 'Taller' ? 'TALLER' : 'CURSO'}
                         orientacion={modeloCurso.orientacion}
                         estudiante={nombreEstudianteCompleto || 'ESTUDIANTE EDUMIN'}
+                        tipoDocumento={perfilEstudiante?.tipo_documento || undefined}
+                        numeroDocumento={(perfilEstudiante?.numero_documento || perfilEstudiante?.dni || '').trim() || undefined}
                         programa={curso.titulo}
                         horas={curso.horas}
                         fecha={curso.fecha}
@@ -2890,6 +2906,8 @@ function CertificadosContent() {
                             tipo="MIAMI"
                             orientacion={orientacionFinal}
                             estudiante={nombreEstudianteCompleto || modeloActivo?.estudiante_nombre || 'ESTUDIANTE EDUMIN'}
+                            tipoDocumento={perfilEstudiante?.tipo_documento || undefined}
+                            numeroDocumento={(perfilEstudiante?.numero_documento || perfilEstudiante?.dni || '').trim() || undefined}
                             programa={modeloActivo?.programa_titulo || modalVistaPrevia.titulo}
                             modulo={modEn}
                             horas={modalVistaPrevia.horas || '325 horas académicas'}
@@ -2920,6 +2938,8 @@ function CertificadosContent() {
                         tipo={modalVistaPrevia.tipo === 'Diplomado' ? 'DIPLOMA' : (modalVistaPrevia.tipo === 'Modular' ? 'MODULAR' : (modalVistaPrevia.tipo === 'CIP' ? 'CIP' : (modalVistaPrevia.tipo === 'MIAMI' ? 'MIAMI' : (modalVistaPrevia.tipo === 'Taller' ? 'TALLER' : 'CURSO'))))}
                         orientacion={orientacionFinal}
                         estudiante={nombreEstudianteCompleto || modeloActivo?.estudiante_nombre || 'ESTUDIANTE EDUMIN'}
+                        tipoDocumento={perfilEstudiante?.tipo_documento || undefined}
+                        numeroDocumento={(perfilEstudiante?.numero_documento || perfilEstudiante?.dni || '').trim() || undefined}
                         programa={modalVistaPrevia.tipo === 'Modular' ? (modalVistaPrevia.subtitulo || modalVistaPrevia.titulo) : (modeloActivo?.programa_titulo || modalVistaPrevia.titulo)}
                         modulo={modalVistaPrevia.tipo === 'Modular' ? modalVistaPrevia.titulo : (modalVistaPrevia.tipo === 'MIAMI' ? (modalVistaPrevia.modulosEn?.[0] || modalVistaPrevia.subtitulo) : undefined)}
                         horas={modalVistaPrevia.horas || (modalVistaPrevia.tipo === 'Diplomado' ? '325 horas académicas' : (modalVistaPrevia.tipo === 'Modular' ? '108 horas académicas' : '24 horas académicas'))}

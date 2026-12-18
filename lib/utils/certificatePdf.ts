@@ -18,6 +18,7 @@ import {
   resolverTextoHorasCreditos,
   resolverTextoHoras,
   resolverTextoCreditos,
+  resolverTextoDocumento,
   dividirTextoProgramaEnLineas,
   resolverEstiloEstudianteEfectivo
 } from '@/components/certificates/AvanzaCertificateRenderer';
@@ -38,6 +39,8 @@ export interface CertificadoPdfData {
   fechaFin?: string;
   codigo: string;
   dni?: string;
+  tipoDocumento?: string | null;
+  numeroDocumento?: string | null;
   ciudad?: string;
   imagenFondoUrl?: string | null;
   incluyeQr?: boolean;
@@ -382,6 +385,7 @@ async function renderizarCertificadoAJpeg(data: CertificadoPdfData): Promise<{
   const baseDefaults = isLandscape ? DISENO_DEFAULT_HORIZONTAL : DISENO_DEFAULT_VERTICAL;
   const cfg: DisenoCoordenadas = {
     estudiante: { ...baseDefaults.estudiante, ...(data.diseno?.estudiante || {}) },
+    documento: { ...baseDefaults.documento!, ...(data.diseno?.documento || {}) },
     programa: { ...baseDefaults.programa, ...(data.diseno?.programa || {}) },
     horas: { ...baseDefaults.horas, ...(data.diseno?.horas || {}) },
     creditos: { ...baseDefaults.creditos, ...(data.diseno?.creditos || {}) },
@@ -434,6 +438,14 @@ async function renderizarCertificadoAJpeg(data: CertificadoPdfData): Promise<{
         esDiploma,
         data.horas,
         (data as any).horasNumero
+      )
+    : '';
+
+  const documentoTexto = cfg.documento
+    ? resolverTextoDocumento(
+        cfg.documento,
+        data.numeroDocumento || data.dni,
+        data.tipoDocumento
       )
     : '';
   
@@ -611,6 +623,23 @@ async function renderizarCertificadoAJpeg(data: CertificadoPdfData): Promise<{
     drawStyledText(ctx, creditosTexto, credX, credY, fontSizeCred, cfg.creditos.subrayado);
   }
 
+  // 3.2. Documento de identidad (Variable independiente, ancho automático)
+  if (cfg.documento?.visible && documentoTexto) {
+    const docX = (cfg.documento.x / 100) * canvasW;
+    const docY = (cfg.documento.y / 100) * canvasH;
+    const fontDoc = obtenerFontFamily(cfg.documento.fuente, '"Segoe UI", Arial, sans-serif');
+    const colorDoc = cfg.documento.color || '#000000';
+    const fontSizeDoc = calcularTamanoPxCanvas(
+      cfg.documento.tamanoFuente || (isLandscape ? 12 : 11),
+      orientacion,
+      canvasW
+    );
+    ctx.font = buildCanvasFont(fontSizeDoc, fontDoc, !!cfg.documento.negrita, !!cfg.documento.cursiva && fuenteSoportaCursiva(cfg.documento.fuente));
+    ctx.fillStyle = colorDoc;
+    ctx.textAlign = cfg.documento.alineacion;
+    drawStyledText(ctx, documentoTexto, docX, docY, fontSizeDoc, cfg.documento.subrayado);
+  }
+
   // 4. Código QR 1:1 estricto (ancho == alto)
   const qrBloqueado = codigoCert === 'EDUMIN-BLOQUEADO';
   if (cfg.qr.visible && !qrBloqueado) {
@@ -747,10 +776,10 @@ async function renderizarCertificadoAJpeg(data: CertificadoPdfData): Promise<{
 }
 
 /**
- * Renderiza el certificado con máxima resolución sobre un canvas A4 y genera el PDF descargable
+ * Renderiza el certificado con máxima resolución sobre un canvas A4 y devuelve el PDF como Blob
  * (incluye soporte multipágina de 3 hojas para certificados MIAMI)
  */
-export async function descargarCertificadoA4Pdf(data: CertificadoPdfData, nombreArchivo?: string): Promise<void> {
+export async function generarCertificadoPdfBlob(data: CertificadoPdfData): Promise<{ blob: Blob; codigoCert: string }> {
   const tipoUpper = String(data.tipo).toUpperCase();
   const modulosMiami = tipoUpper === 'MIAMI' && Array.isArray(data.modulosEn) && data.modulosEn.length > 0
     ? data.modulosEn.slice(0, 3)
@@ -781,10 +810,19 @@ export async function descargarCertificadoA4Pdf(data: CertificadoPdfData, nombre
     pdfBytes = empaquetarJpegEnPdfA4(rendered.jpegBytes, rendered.orientacion, rendered.canvasW, rendered.canvasH);
   }
 
-  const pdfBlob = new Blob([pdfBytes as any], { type: 'application/pdf' });
+  const blob = new Blob([pdfBytes as any], { type: 'application/pdf' });
+  return { blob, codigoCert: codigoCertFinal };
+}
+
+/**
+ * Renderiza el certificado con máxima resolución sobre un canvas A4 y genera el PDF descargable
+ * (incluye soporte multipágina de 3 hojas para certificados MIAMI)
+ */
+export async function descargarCertificadoA4Pdf(data: CertificadoPdfData, nombreArchivo?: string): Promise<void> {
+  const { blob: pdfBlob, codigoCert: codigoCertFinal } = await generarCertificadoPdfBlob(data);
 
   // Disparar descarga directa en el navegador
-  const docIdentificador = (data.dni || '').trim();
+  const docIdentificador = (data.dni || data.numeroDocumento || '').trim();
   const sufijoDoc = docIdentificador ? `_${docIdentificador}` : '';
   const fileNameFinal = nombreArchivo || `Certificado_${codigoCertFinal}${sufijoDoc}.pdf`;
   const url = URL.createObjectURL(pdfBlob);

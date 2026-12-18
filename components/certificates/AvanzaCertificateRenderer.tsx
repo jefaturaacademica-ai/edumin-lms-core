@@ -4,6 +4,7 @@ import React, { useRef, useState, useEffect } from 'react';
 import { FileImage, Loader2 } from 'lucide-react';
 import QRCode from 'qrcode';
 import { generarUrlQRValidacion } from '@/lib/utils/certificateUtils';
+import { formatearDocumentoOficial } from '@/lib/utils/documento';
 
 export type ElementoAlineacion = 'left' | 'center' | 'right';
 
@@ -623,6 +624,19 @@ export function dividirTextoProgramaEnLineas(
   return { lineas: [linea2_1, linea2_2], tamanoFuentePt: tamFinal };
 }
 
+export function resolverTextoDocumento(
+  cfgDocumento?: PosicionElemento,
+  numeroDocumento?: string | null,
+  tipoDocumento?: string | null
+): string {
+  const num = String(numeroDocumento || '').trim();
+  if (!num) return '';
+  if (cfgDocumento?.mostrarTipoDocumento) {
+    return formatearDocumentoOficial(tipoDocumento, num);
+  }
+  return num;
+}
+
 export interface PosicionElemento {
   x: number; // Porcentaje 0 a 100 respecto al ancho A4
   y: number; // Porcentaje 0 a 100 respecto al alto A4
@@ -638,6 +652,7 @@ export interface PosicionElemento {
   textoPersonalizado?: string; // Texto completamente libre
   formatoFecha?: FormatoFechaCertificado;
   formatoNombre?: FormatoNombreEstudiante;
+  mostrarTipoDocumento?: boolean; // Variable 'documento': false = solo número (######), true = "TIPO - ######"
   modoHorasCreditos?: ModoHorasCreditos;
   horasValor?: string;
   creditosValor?: string;
@@ -656,6 +671,7 @@ export interface PosicionElemento {
 
 export interface DisenoCoordenadas {
   estudiante: PosicionElemento;
+  documento?: PosicionElemento;
   programa: PosicionElemento;
   horas: PosicionElemento;
   creditos: PosicionElemento;
@@ -668,6 +684,7 @@ export interface DisenoCoordenadas {
 
 export const DISENO_DEFAULT_HORIZONTAL: DisenoCoordenadas = {
   estudiante: { x: 7.9, y: 32, alineacion: 'center', visible: true, fuente: 'serif-elegante', formatoNombre: 'apellidos-nombres', anchoMaximoCm: 25.0, tamanoFuente: 36, color: '#000000', negrita: false, interlineado: 1.25 },
+  documento: { x: 50, y: 39, alineacion: 'center', visible: false, fuente: 'sans-formal', mostrarTipoDocumento: false, tamanoFuente: 12, color: '#000000' },
   programa: { x: 7.1, y: 53.5, alineacion: 'center', visible: true, fuente: 'sans-formal', anchoMaximoCm: 25.5, tamanoFuente: 22, color: '#000000', negrita: false, interlineado: 1.25, letterSpacing: 0 },
   horas: { x: 50, y: 61, alineacion: 'center', visible: true, fuente: 'sans-formal', textoPrefijo: '', sufijo: 'horas académicas', tamanoFuente: 12, color: '#000000' },
   creditos: { x: 50, y: 65, alineacion: 'center', visible: false, fuente: 'sans-formal', textoPrefijo: '', sufijo: 'créditos académicos', tamanoFuente: 12, color: '#000000' },
@@ -680,6 +697,7 @@ export const DISENO_DEFAULT_HORIZONTAL: DisenoCoordenadas = {
 
 export const DISENO_DEFAULT_VERTICAL: DisenoCoordenadas = {
   estudiante: { x: 6.0, y: 35, alineacion: 'center', visible: true, fuente: 'serif-elegante', formatoNombre: 'apellidos-nombres', anchoMaximoCm: 18.5, tamanoFuente: 30, color: '#000000', negrita: false, interlineado: 1.25 },
+  documento: { x: 50, y: 41, alineacion: 'center', visible: false, fuente: 'sans-formal', mostrarTipoDocumento: false, tamanoFuente: 11, color: '#000000' },
   programa: { x: 6.0, y: 52, alineacion: 'center', visible: true, fuente: 'sans-formal', anchoMaximoCm: 18.5, tamanoFuente: 18, color: '#000000', negrita: false, interlineado: 1.25, letterSpacing: 0 },
   horas: { x: 50, y: 59, alineacion: 'center', visible: true, fuente: 'sans-formal', textoPrefijo: '', sufijo: 'horas académicas', tamanoFuente: 10, color: '#000000' },
   creditos: { x: 50, y: 63, alineacion: 'center', visible: false, fuente: 'sans-formal', textoPrefijo: '', sufijo: 'créditos académicos', tamanoFuente: 10, color: '#000000' },
@@ -693,6 +711,8 @@ export const DISENO_DEFAULT_VERTICAL: DisenoCoordenadas = {
 export interface AvanzaCertificateProps {
   tipo: 'DIPLOMA' | 'MODULAR' | 'CURSO' | 'CIP' | 'MIAMI' | 'TALLER' | string;
   estudiante: string;
+  tipoDocumento?: string | null;
+  numeroDocumento?: string | null;
   programa: string;
   modulo?: string | null;
   horas?: string;
@@ -720,6 +740,8 @@ const QR_CACHE = new Map<string, string>();
 export default function AvanzaCertificateRenderer({
   tipo,
   estudiante,
+  tipoDocumento,
+  numeroDocumento,
   programa,
   modulo,
   horas,
@@ -807,6 +829,7 @@ export default function AvanzaCertificateRenderer({
   const baseDefaults = esVertical ? DISENO_DEFAULT_VERTICAL : DISENO_DEFAULT_HORIZONTAL;
   const cfg: DisenoCoordenadas = {
     estudiante: { ...baseDefaults.estudiante, ...(diseno?.estudiante || {}) },
+    documento: { ...baseDefaults.documento!, ...(diseno?.documento || {}) },
     programa: { ...baseDefaults.programa, ...(diseno?.programa || {}) },
     horas: { ...baseDefaults.horas, ...(diseno?.horas || {}) },
     creditos: { ...baseDefaults.creditos, ...(diseno?.creditos || {}) },
@@ -866,6 +889,7 @@ export default function AvanzaCertificateRenderer({
 
   // Redacción de Créditos (variable independiente)
   const textoCreditos = resolverTextoCreditos(cfg.creditos, creditos, esDiploma, horas);
+  const textoDocumento = resolverTextoDocumento(cfg.documento, numeroDocumento, tipoDocumento);
 
   const anchoEstudiantePct = resolverAnchoPct(cfg.estudiante.anchoMaximoCm, cfg.estudiante.anchoMaximo || 84);
   const anchoProgramaPct = resolverAnchoPct(cfg.programa.anchoMaximoCm, cfg.programa.anchoMaximo || 86);
@@ -953,6 +977,9 @@ export default function AvanzaCertificateRenderer({
   if (anchoMedidoCredPt > maxCredPt && maxCredPt > 0) {
     tamanoCreditosPt = Math.max(7, Number((tamanoBaseCredPt * (maxCredPt / anchoMedidoCredPt)).toFixed(1)));
   }
+
+  // 3.2. TAMAÑO DE FUENTE PARA DOCUMENTO (ancho automático)
+  const tamanoDocumentoPt = cfg.documento?.tamanoFuente || (esVertical ? 11 : 12);
 
   // 4. AJUSTE DE ANCHO Y ESCALA PARA FECHA (con prefijo y formato puro) y FECHAS CIP (sin prefijo)
   const calcularEstiloFecha = (elemCfg: PosicionElemento, texto: string) => {
@@ -1315,6 +1342,53 @@ export default function AvanzaCertificateRenderer({
             }}
           >
             {textoCreditos}
+          </p>
+        </div>
+      )}
+
+      {/* 3.2. DOCUMENTO DE IDENTIDAD (Variable independiente, ancho automático) */}
+      {cfg.documento?.visible && textoDocumento && (
+        <div 
+          onMouseDown={(e) => handleIniciarArrastre('documento', e)}
+          onTouchStart={(e) => handleIniciarArrastre('documento', e)}
+          onClick={(e) => {
+            e.stopPropagation();
+            if (onSeleccionarElemento) onSeleccionarElemento('documento');
+          }}
+          className={`absolute z-10 ${modoArrastrable ? 'transition-all duration-150' : ''} flex items-center ${
+            modoArrastrable ? 'cursor-grab active:cursor-grabbing pointer-events-auto' : 'pointer-events-none'
+          } ${
+            cfg.documento.alineacion === 'center' ? 'justify-center text-center' :
+            cfg.documento.alineacion === 'right' ? 'justify-end text-right' : 'justify-start text-left'
+          } ${
+            elementoActivo === 'documento' 
+              ? 'outline outline-2 outline-indigo-500 outline-offset-4 rounded-md bg-indigo-500/[0.04]' 
+              : ''
+          }`}
+          style={{
+            left: `${cfg.documento.x}%`,
+            top: `${cfg.documento.y}%`,
+            width: 'max-content',
+            maxWidth: 'none',
+            transform: getTransformAuto(cfg.documento.alineacion),
+            textAlign: cfg.documento.alineacion,
+            fontFamily: obtenerFontFamily(cfg.documento.fuente, '"Segoe UI", Arial, sans-serif'),
+            color: cfg.documento.color || '#000000',
+            fontWeight: cfg.documento.negrita ? 'bold' : 'normal',
+            fontStyle: cfg.documento.cursiva && fuenteSoportaCursiva(cfg.documento.fuente) ? 'italic' : 'normal',
+            textDecoration: cfg.documento.subrayado ? 'underline' : 'none'
+          }}
+        >
+          <p 
+            className="whitespace-nowrap inline-block"
+            style={{ 
+              fontFamily: obtenerFontFamily(cfg.documento.fuente, '"Segoe UI", Arial, sans-serif'),
+              fontSize: calcularTamanoCqw(tamanoDocumentoPt, orientacion),
+              lineHeight: 1,
+              textAlign: cfg.documento.alineacion 
+            }}
+          >
+            {textoDocumento}
           </p>
         </div>
       )}

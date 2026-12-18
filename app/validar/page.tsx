@@ -321,6 +321,8 @@ function ValidarCertificadoContent() {
                           tipo={certificado.tipo}
                           orientacion={orientacionFinal}
                           estudiante={certificado.estudiante}
+                          tipoDocumento={certificado.tipo_documento || snap.tipo_documento || undefined}
+                          numeroDocumento={certificado.numero_documento || snap.numero_documento || certificado.dni || undefined}
                           programa={certificado.programa}
                           modulo={certificado.modulo}
                           horas={certificado.horas}
