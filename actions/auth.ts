@@ -28,7 +28,7 @@ export type UpdatePasswordState = {
 };
 
 const INVALID_CREDENTIALS: LoginState = {
-  error: "El usuario o la contraseña no son válidos.",
+  error: "El usuario o la contraseña ingresados no son válidos.",
 };
 
 async function resolverFotoPerfil(admin: any, profile: any): Promise<string | null> {
@@ -74,7 +74,7 @@ export async function loginWithDni(
   const password = formData.get("password")?.toString()?.trim();
 
   if (!dni || !password) {
-    return { error: "Ingresa tu usuario y contraseña para continuar." };
+    return { error: "Ingresa tu usuario y contraseña para poder continuar." };
   }
 
   const admin = createAdminClient();
@@ -89,7 +89,7 @@ export async function loginWithDni(
   }
 
   if (profile.bloqueado) {
-    return { error: "Tu cuenta está desactivada, comunícate con la institución." };
+    return { error: "Tu cuenta está desactivada, contacta a la institución." };
   }
 
   const [{ data: rawPagos }, paquetesMap] = await Promise.all([
@@ -98,7 +98,7 @@ export async function loginWithDni(
   ]);
   const vigenciaAcceso = evaluarVigenciaAccesoEstudiante(profile, rawPagos || [], Object.values(paquetesMap));
   if (vigenciaAcceso.accesoRestringido) {
-    return { error: vigenciaAcceso.motivo || "Tu acceso ha sido restringido. Comunícate con la institución." };
+    return { error: vigenciaAcceso.motivo || "Tu periodo de acceso venció, contacta a la institución." };
   }
 
   // Verificar la contraseña proporcionada contra 'contrasena' (si existe) o contra el documento

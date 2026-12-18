@@ -106,25 +106,20 @@ export async function POST(req: Request) {
         );
       }
 
-      // Buscar perfil por número de documento (usuario) o por correo electrónico
-      let { data: profile } = await admin
+      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+      if (!emailRegex.test(email)) {
+        return NextResponse.json(
+          { success: false, error: 'Ingresa un correo electrónico con formato válido.' },
+          { status: 400 }
+        );
+      }
+
+      // Buscar perfil estrictamente por número de documento (usuario)
+      const { data: profile } = await admin
         .from('profiles')
         .select('id, numero_documento, email, nombres, apellidos, bloqueado')
         .eq('numero_documento', usuario)
         .maybeSingle();
-
-      if (!profile) {
-        // Fallback por si el usuario ingresó su correo en el campo usuario
-        const { data: profileByEmail } = await admin
-          .from('profiles')
-          .select('id, numero_documento, email, nombres, apellidos, bloqueado')
-          .ilike('email', usuario)
-          .maybeSingle();
-
-        if (profileByEmail) {
-          profile = profileByEmail;
-        }
-      }
 
       if (!profile) {
         registerFailedAttempt(ip);
@@ -141,12 +136,9 @@ export async function POST(req: Request) {
         );
       }
 
-      // Validar coincidencia con el correo registrado
+      // Validar coincidencia exacta de usuario (DNI/documento) y correo registrado
       const profileEmail = profile.email?.trim().toLowerCase();
-      const coincideCorreo = profileEmail && (profileEmail === email || profileEmail === usuario.toLowerCase());
-      const coincideDoc = profile.numero_documento === usuario || profile.numero_documento === email;
-
-      if (!coincideCorreo && !coincideDoc) {
+      if (!profileEmail || profileEmail !== email) {
         registerFailedAttempt(ip);
         return NextResponse.json(
           { success: false, error: 'El correo electrónico ingresado no coincide con el registrado en tu cuenta.' },

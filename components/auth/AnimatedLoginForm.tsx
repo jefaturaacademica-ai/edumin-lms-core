@@ -8,14 +8,14 @@ import {
   LoaderCircle, 
   LockKeyhole, 
   UserRound, 
-  Sparkles, 
   ShieldCheck, 
   GraduationCap, 
   ArrowRight,
   ArrowLeft,
-  KeyRound,
   Mail,
-  CheckCircle2
+  CheckCircle2,
+  AlertCircle,
+  Info
 } from "lucide-react";
 import { loginWithDni, type LoginState } from "@/actions/auth";
 import { limpiarSesionLocal } from "@/context/profile-context";
@@ -62,19 +62,53 @@ export function AnimatedLoginForm({ className = "" }: AnimatedLoginFormProps) {
     limpiarSesionLocal();
   }, []);
 
+  // Notificar al header cuando entra o sale del modo de recuperación de contraseña
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent("modo-recuperar-cambiado", { detail: { activo: modoRecuperar } }));
+  }, [modoRecuperar]);
+
+  // Auto-ocultar toasts temporales sin botón X
+  useEffect(() => {
+    if (!infoMessage) return;
+    const t = setTimeout(() => setInfoMessage(null), 4000);
+    return () => clearTimeout(t);
+  }, [infoMessage]);
+
+  useEffect(() => {
+    if (!recuperarError) return;
+    const t = setTimeout(() => setRecuperarError(null), 4500);
+    return () => clearTimeout(t);
+  }, [recuperarError]);
+
+  useEffect(() => {
+    const errActual = !ocultarStateError ? (state.error || urlErrorMessage) : null;
+    if (!errActual) return;
+    const t = setTimeout(() => {
+      setOcultarStateError(true);
+      setUrlErrorMessage(null);
+    }, 4500);
+    return () => clearTimeout(t);
+  }, [state.error, urlErrorMessage, ocultarStateError]);
+
   // Escuchar si se activa/desactiva el modo invitado desde el botón superior o URL
   useEffect(() => {
     const activarInvitado = () => {
+      setModoRecuperar(false);
+      setRecuperarPaso(1);
+      setRecuperarError(null);
       setModoInvitado(true);
       setOcultarStateError(true);
       setUrlErrorMessage(null);
       setDniValue("71234567");
       setPasswordValue("71234567");
-      setInfoMessage("Modo invitado activo, ingresa al aula virtual para explorar.");
+      setInfoMessage("Modo invitado activo, ingresa para explorar el aula.");
       window.dispatchEvent(new CustomEvent("modo-invitado-cambiado", { detail: { activo: true } }));
     };
 
     const activarEstudiante = () => {
+      setModoRecuperar(false);
+      setRecuperarPaso(1);
+      setRecuperarError(null);
       setModoInvitado(false);
       setOcultarStateError(true);
       setUrlErrorMessage(null);
@@ -90,9 +124,9 @@ export function AnimatedLoginForm({ className = "" }: AnimatedLoginFormProps) {
     }
     const errParam = searchParams?.get("error");
     if (errParam === "cuenta_desactivada") {
-      setUrlErrorMessage("Tu cuenta está desactivada, comunícate con la institución.");
+      setUrlErrorMessage("Tu cuenta está desactivada, contacta a la institución.");
     } else if (errParam === "paquete_vencido") {
-      setUrlErrorMessage("Tu periodo de acceso ha finalizado, comunícate con la institución.");
+      setUrlErrorMessage("Tu periodo de acceso venció, contacta a la institución.");
     } else {
       setUrlErrorMessage(null);
     }
@@ -128,7 +162,13 @@ export function AnimatedLoginForm({ className = "" }: AnimatedLoginFormProps) {
     const emailLimpio = recuperarEmail.trim().toLowerCase();
 
     if (!usuarioLimpio || !emailLimpio) {
-      setRecuperarError("Por favor completa tu usuario y correo electrónico registrado.");
+      setRecuperarError("Completa tu usuario y correo electrónico registrado.");
+      return;
+    }
+
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(emailLimpio)) {
+      setRecuperarError("Ingresa un correo electrónico con un formato válido.");
       return;
     }
 
@@ -146,14 +186,14 @@ export function AnimatedLoginForm({ className = "" }: AnimatedLoginFormProps) {
 
       const data = await res.json();
       if (!res.ok || !data.success) {
-        setRecuperarError(data.error || "No se pudo verificar tu cuenta.");
+        setRecuperarError(data.error || "No se pudo verificar tu cuenta, inténtalo de nuevo.");
       } else {
         setRecuperarToken(data.token);
         setRecuperarNombre(data.nombre || "Estudiante");
         setRecuperarPaso(2);
       }
     } catch (err: any) {
-      setRecuperarError("Error de conexión al verificar tus datos.");
+      setRecuperarError("Error de conexión al verificar los datos ingresados.");
     } finally {
       setCargandoRecuperar(false);
     }
@@ -165,12 +205,12 @@ export function AnimatedLoginForm({ className = "" }: AnimatedLoginFormProps) {
     setRecuperarError(null);
 
     if (nuevaPassword.length < 8) {
-      setRecuperarError("La contraseña debe tener al menos 8 caracteres.");
+      setRecuperarError("La nueva contraseña debe tener al menos 8 caracteres.");
       return;
     }
 
     if (nuevaPassword !== confirmarPassword) {
-      setRecuperarError("Las contraseñas no coinciden.");
+      setRecuperarError("Las contraseñas ingresadas no coinciden entre sí.");
       return;
     }
 
@@ -188,15 +228,46 @@ export function AnimatedLoginForm({ className = "" }: AnimatedLoginFormProps) {
 
       const data = await res.json();
       if (!res.ok || !data.success) {
-        setRecuperarError(data.error || "No se pudo actualizar la contraseña.");
+        setRecuperarError(data.error || "No se pudo actualizar tu contraseña, intenta otra vez.");
       } else {
         setRecuperarPaso(3);
       }
     } catch (err: any) {
-      setRecuperarError("Error de conexión al actualizar la contraseña.");
+      setRecuperarError("Error de conexión al actualizar la nueva contraseña.");
     } finally {
       setCargandoRecuperar(false);
     }
+  };
+
+  // Helper de toast anclado al borde inferior central de la columna de login (sin X, auto-cierre)
+  const renderToast = () => {
+    const errorLogin = !ocultarStateError ? (state.error || urlErrorMessage) : null;
+    const mensajeError = modoRecuperar ? recuperarError : errorLogin;
+    if (mensajeError) {
+      return (
+        <div
+          role="alert"
+          aria-live="polite"
+          className="absolute bottom-7 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-3rem)] max-w-[380px] rounded-2xl bg-slate-900/95 backdrop-blur-md border border-rose-500/40 px-4 py-3 text-xs text-rose-100 shadow-[0_14px_36px_rgba(0,0,0,0.5)] flex items-center gap-2.5 text-left animate-in fade-in slide-in-from-bottom-2 duration-200 pointer-events-none"
+        >
+          <AlertCircle className="size-4 text-rose-400 shrink-0" />
+          <p className="leading-snug font-medium text-balance">{mensajeError}</p>
+        </div>
+      );
+    }
+    if (!modoRecuperar && infoMessage) {
+      return (
+        <div
+          role="status"
+          aria-live="polite"
+          className="absolute bottom-7 left-1/2 -translate-x-1/2 z-40 w-[calc(100%-3rem)] max-w-[380px] rounded-2xl bg-slate-900/95 backdrop-blur-md border border-indigo-500/35 px-4 py-3 text-xs text-slate-100 shadow-[0_14px_36px_rgba(0,0,0,0.5)] flex items-center gap-2.5 text-left animate-in fade-in slide-in-from-bottom-2 duration-200 pointer-events-none"
+        >
+          <Info className="size-4 text-indigo-400 shrink-0" />
+          <p className="leading-snug font-medium text-balance">{infoMessage}</p>
+        </div>
+      );
+    }
+    return null;
   };
 
   // -------------------------------------------------------------
@@ -204,7 +275,8 @@ export function AnimatedLoginForm({ className = "" }: AnimatedLoginFormProps) {
   // -------------------------------------------------------------
   if (modoRecuperar) {
     return (
-      <div className={`w-full max-w-[380px] text-center animate-fadeInUp-box opacity-0 [animation-fill-mode:forwards] ${className}`}>
+      <>
+      <div className={`w-full max-w-[380px] min-h-[416px] flex flex-col justify-start text-center animate-fadeInUp-box opacity-0 [animation-fill-mode:forwards] ${className}`}>
         {/* Logotipo Oficial */}
         <div className="flex flex-col items-center justify-center mb-6 select-none">
           <img
@@ -217,11 +289,11 @@ export function AnimatedLoginForm({ className = "" }: AnimatedLoginFormProps) {
         {/* PASO 1: Ingreso de Usuario y Correo Registrado */}
         {recuperarPaso === 1 && (
           <div>
-            <div className="mb-6">
-              <h2 className="text-base sm:text-lg font-bold text-white tracking-wide">
+            <div className="mb-6 min-h-[48px]">
+              <h2 className="text-base sm:text-lg font-bold text-white tracking-wide leading-snug text-balance">
                 Restablecer contraseña
               </h2>
-              <p className="text-xs text-slate-400 mt-1">
+              <p className="text-xs text-slate-400 mt-0.5 leading-snug text-balance">
                 Ingresa tu usuario y correo registrado para verificar tu identidad
               </p>
             </div>
@@ -229,9 +301,11 @@ export function AnimatedLoginForm({ className = "" }: AnimatedLoginFormProps) {
             <form onSubmit={handleVerificarIdentidad} className="space-y-4 text-left" noValidate>
               {/* Campo Usuario */}
               <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-slate-300 tracking-wide block" htmlFor="rec-usuario">
-                  Usuario
-                </label>
+                <div className="flex items-center justify-between h-5">
+                  <label className="text-xs font-semibold text-slate-300 tracking-wide block" htmlFor="rec-usuario">
+                    Usuario
+                  </label>
+                </div>
                 <div className="relative">
                   <UserRound className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
                   <input
@@ -247,9 +321,11 @@ export function AnimatedLoginForm({ className = "" }: AnimatedLoginFormProps) {
 
               {/* Campo Correo Registrado */}
               <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-slate-300 tracking-wide block" htmlFor="rec-email">
-                  Correo electrónico registrado
-                </label>
+                <div className="flex items-center justify-between h-5">
+                  <label className="text-xs font-semibold text-slate-300 tracking-wide block" htmlFor="rec-email">
+                    Correo electrónico registrado
+                  </label>
+                </div>
                 <div className="relative">
                   <Mail className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
                   <input
@@ -264,29 +340,27 @@ export function AnimatedLoginForm({ className = "" }: AnimatedLoginFormProps) {
                 </div>
               </div>
 
-              {recuperarError && (
-                <p className="rounded-xl bg-rose-500/15 border border-rose-500/30 px-3 py-2 text-xs text-rose-300 leading-tight">
-                  {recuperarError}
-                </p>
-              )}
+              <div className="pt-2">
+                <button
+                  type="submit"
+                  disabled={cargandoRecuperar}
+                  className="w-full h-12 py-3 px-6 rounded-xl text-sm font-bold text-white transition-all duration-200 cursor-pointer shadow-lg disabled:cursor-not-allowed disabled:opacity-60 flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700 border border-indigo-500 shadow-[0_6px_20px_rgba(79,70,229,0.35)]"
+                >
+                  {cargandoRecuperar && <LoaderCircle className="size-4 animate-spin text-white" />}
+                  {cargandoRecuperar ? "Verificando identidad..." : "Verificar datos"}
+                </button>
 
-              <button
-                type="submit"
-                disabled={cargandoRecuperar}
-                className="w-full mt-2 py-3 px-6 rounded-xl text-sm font-bold text-white transition-all duration-200 cursor-pointer shadow-lg disabled:cursor-not-allowed disabled:opacity-60 flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700 border border-indigo-500 shadow-[0_6px_20px_rgba(79,70,229,0.35)]"
-              >
-                {cargandoRecuperar && <LoaderCircle className="size-4 animate-spin text-white" />}
-                {cargandoRecuperar ? "Verificando identidad..." : "Verificar datos"}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setModoRecuperar(false)}
-                className="w-full text-center text-xs text-slate-400 hover:text-white transition mt-3 flex items-center justify-center gap-1.5 cursor-pointer py-1"
-              >
-                <ArrowLeft className="size-3.5" />
-                <span>Volver al inicio de sesión</span>
-              </button>
+                <div className="h-9 flex items-center justify-center mt-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setModoRecuperar(false)}
+                    className="w-full text-center text-xs text-slate-400 hover:text-white transition flex items-center justify-center gap-1.5 cursor-pointer py-1"
+                  >
+                    <ArrowLeft className="size-3.5" />
+                    <span>Volver al inicio de sesión</span>
+                  </button>
+                </div>
+              </div>
             </form>
           </div>
         )}
@@ -294,14 +368,11 @@ export function AnimatedLoginForm({ className = "" }: AnimatedLoginFormProps) {
         {/* PASO 2: Nueva Contraseña */}
         {recuperarPaso === 2 && (
           <div>
-            <div className="mb-6">
-              <div className="size-12 mx-auto rounded-2xl bg-indigo-600/20 border border-indigo-500/30 flex items-center justify-center text-indigo-400 mb-3 shadow-inner">
-                <LockKeyhole className="size-6" />
-              </div>
-              <h2 className="text-base sm:text-lg font-bold text-white tracking-wide">
+            <div className="mb-6 min-h-[48px]">
+              <h2 className="text-base sm:text-lg font-bold text-white tracking-wide leading-snug text-balance">
                 Nueva contraseña
               </h2>
-              <p className="text-xs text-slate-400 mt-1">
+              <p className="text-xs text-slate-400 mt-0.5 leading-snug text-balance">
                 Hola {recuperarNombre}, ingresa tu nueva contraseña de acceso
               </p>
             </div>
@@ -309,9 +380,11 @@ export function AnimatedLoginForm({ className = "" }: AnimatedLoginFormProps) {
             <form onSubmit={handleGuardarNuevaPassword} className="space-y-4 text-left" noValidate>
               {/* Nueva Contraseña */}
               <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-slate-300 tracking-wide block" htmlFor="nueva-pass">
-                  Nueva contraseña
-                </label>
+                <div className="flex items-center justify-between h-5">
+                  <label className="text-xs font-semibold text-slate-300 tracking-wide block" htmlFor="nueva-pass">
+                    Nueva contraseña
+                  </label>
+                </div>
                 <div className="relative">
                   <LockKeyhole className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
                   <input
@@ -335,9 +408,11 @@ export function AnimatedLoginForm({ className = "" }: AnimatedLoginFormProps) {
 
               {/* Confirmar Contraseña */}
               <div className="space-y-1.5">
-                <label className="text-xs font-semibold text-slate-300 tracking-wide block" htmlFor="conf-pass">
-                  Confirmar contraseña
-                </label>
+                <div className="flex items-center justify-between h-5">
+                  <label className="text-xs font-semibold text-slate-300 tracking-wide block" htmlFor="conf-pass">
+                    Confirmar contraseña
+                  </label>
+                </div>
                 <div className="relative">
                   <LockKeyhole className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
                   <input
@@ -352,58 +427,63 @@ export function AnimatedLoginForm({ className = "" }: AnimatedLoginFormProps) {
                 </div>
               </div>
 
-              {recuperarError && (
-                <p className="rounded-xl bg-rose-500/15 border border-rose-500/30 px-3 py-2 text-xs text-rose-300 leading-tight">
-                  {recuperarError}
-                </p>
-              )}
+              <div className="pt-2">
+                <button
+                  type="submit"
+                  disabled={cargandoRecuperar}
+                  className="w-full h-12 py-3 px-6 rounded-xl text-sm font-bold text-white transition-all duration-200 cursor-pointer shadow-lg disabled:cursor-not-allowed disabled:opacity-60 flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700 border border-indigo-500 shadow-[0_6px_20px_rgba(79,70,229,0.35)]"
+                >
+                  {cargandoRecuperar && <LoaderCircle className="size-4 animate-spin text-white" />}
+                  {cargandoRecuperar ? "Guardando contraseña..." : "Guardar y actualizar"}
+                </button>
 
-              <button
-                type="submit"
-                disabled={cargandoRecuperar}
-                className="w-full mt-2 py-3 px-6 rounded-xl text-sm font-bold text-white transition-all duration-200 cursor-pointer shadow-lg disabled:cursor-not-allowed disabled:opacity-60 flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700 border border-indigo-500 shadow-[0_6px_20px_rgba(79,70,229,0.35)]"
-              >
-                {cargandoRecuperar && <LoaderCircle className="size-4 animate-spin text-white" />}
-                {cargandoRecuperar ? "Guardando contraseña..." : "Guardar y actualizar"}
-              </button>
+                <div className="h-9 flex items-center justify-center mt-1.5" />
+              </div>
             </form>
           </div>
         )}
 
         {/* PASO 3: Éxito */}
         {recuperarPaso === 3 && (
-          <div className="space-y-4 py-2">
-            <div className="size-14 mx-auto rounded-full bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
-              <CheckCircle2 className="size-8" />
+          <div className="space-y-6 pt-4">
+            <div className="space-y-3.5">
+              <div className="size-14 mx-auto rounded-full bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+                <CheckCircle2 className="size-8" />
+              </div>
+              <div>
+                <h2 className="text-lg font-bold text-white text-balance">
+                  ¡Contraseña restablecida!
+                </h2>
+                <p className="text-xs text-slate-300 leading-relaxed mt-1 max-w-xs mx-auto text-balance">
+                  Tu contraseña ha sido actualizada correctamente. Ya puedes ingresar al aula virtual con tus nuevas credenciales.
+                </p>
+              </div>
             </div>
+
             <div>
-              <h2 className="text-lg font-bold text-white">
-                ¡Contraseña restablecida!
-              </h2>
-              <p className="text-xs text-slate-300 leading-relaxed mt-1 max-w-xs mx-auto">
-                Tu contraseña ha sido actualizada correctamente. Ya puedes ingresar al aula virtual con tus nuevas credenciales.
-              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setDniValue(recuperarUsuario);
+                  setPasswordValue("");
+                  setModoRecuperar(false);
+                  setRecuperarPaso(1);
+                  setTimeout(() => {
+                    const passInput = document.getElementById("password");
+                    passInput?.focus();
+                  }, 100);
+                }}
+                className="w-full h-12 py-3 px-6 rounded-xl text-sm font-bold text-white transition-all duration-200 cursor-pointer shadow-lg flex items-center justify-center gap-2 bg-indigo-600 hover:bg-indigo-500 active:bg-indigo-700 border border-indigo-500 shadow-[0_6px_20px_rgba(79,70,229,0.35)]"
+              >
+                <span>Iniciar sesión ahora</span>
+                <ArrowRight className="size-4" />
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                setDniValue(recuperarUsuario);
-                setPasswordValue("");
-                setModoRecuperar(false);
-                setRecuperarPaso(1);
-                setTimeout(() => {
-                  const passInput = document.getElementById("password");
-                  passInput?.focus();
-                }, 100);
-              }}
-              className="w-full py-3 px-6 rounded-xl text-sm font-bold text-white transition-all duration-200 cursor-pointer shadow-lg flex items-center justify-center gap-2 bg-emerald-600 hover:bg-emerald-500 border border-emerald-500 shadow-[0_6px_20px_rgba(16,185,129,0.35)] mt-4"
-            >
-              <span>Iniciar sesión ahora</span>
-              <ArrowRight className="size-4" />
-            </button>
           </div>
         )}
       </div>
+      {renderToast()}
+      </>
     );
   }
 
@@ -507,7 +587,8 @@ export function AnimatedLoginForm({ className = "" }: AnimatedLoginFormProps) {
   // VISTA 3: Formulario de Inicio de Sesión Limpio y Unificado
   // -------------------------------------------------------------
   return (
-    <div className={`w-full max-w-[380px] text-center animate-fadeInUp-box opacity-0 [animation-fill-mode:forwards] ${className}`}>
+    <>
+    <div className={`w-full max-w-[380px] min-h-[416px] flex flex-col justify-start text-center animate-fadeInUp-box opacity-0 [animation-fill-mode:forwards] ${className}`}>
       {/* Logotipo Oficial Horizontal */}
       <div className="flex flex-col items-center justify-center mb-6 select-none">
         <img
@@ -518,11 +599,11 @@ export function AnimatedLoginForm({ className = "" }: AnimatedLoginFormProps) {
       </div>
 
       {/* Título Institucional */}
-      <div className="mb-6">
-        <h2 className="text-base sm:text-lg font-bold text-white tracking-wide">
+      <div className="mb-6 min-h-[48px]">
+        <h2 className="text-base sm:text-lg font-bold text-white tracking-wide leading-snug text-balance">
           Acceso a la plataforma
         </h2>
-        <p className="text-xs text-slate-400 mt-0.5">
+        <p className="text-xs text-slate-400 mt-0.5 leading-snug text-balance">
           Ingresa tus credenciales para acceder al aula virtual
         </p>
       </div>
@@ -536,9 +617,11 @@ export function AnimatedLoginForm({ className = "" }: AnimatedLoginFormProps) {
       >
         {/* Campo Usuario */}
         <div className="space-y-1.5">
-          <label className="text-xs font-semibold text-slate-300 tracking-wide block" htmlFor="dni">
-            Usuario
-          </label>
+          <div className="flex items-center justify-between h-5">
+            <label className="text-xs font-semibold text-slate-300 tracking-wide block" htmlFor="dni">
+              Usuario
+            </label>
+          </div>
           <div className="relative">
             <UserRound
               aria-hidden="true"
@@ -563,23 +646,25 @@ export function AnimatedLoginForm({ className = "" }: AnimatedLoginFormProps) {
 
         {/* Campo Contraseña con Enlace de Recuperación */}
         <div className="space-y-1.5">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between h-5">
             <label className="text-xs font-semibold text-slate-300 tracking-wide block" htmlFor="password">
               Contraseña
             </label>
-            <button
-              type="button"
-              onClick={() => {
-                setModoRecuperar(true);
-                setRecuperarPaso(1);
-                setRecuperarUsuario(dniValue);
-                setRecuperarEmail("");
-                setRecuperarError(null);
-              }}
-              className="text-[11px] text-indigo-400 hover:text-indigo-300 font-medium transition cursor-pointer hover:underline"
-            >
-              ¿Olvidaste tu contraseña?
-            </button>
+            {!modoInvitado && (
+              <button
+                type="button"
+                onClick={() => {
+                  setModoRecuperar(true);
+                  setRecuperarPaso(1);
+                  setRecuperarUsuario(dniValue);
+                  setRecuperarEmail("");
+                  setRecuperarError(null);
+                }}
+                className="text-[11px] text-indigo-400 hover:text-indigo-300 font-medium transition cursor-pointer hover:underline"
+              >
+                ¿Olvidaste tu contraseña?
+              </button>
+            )}
           </div>
           <div className="relative">
             <LockKeyhole
@@ -611,20 +696,6 @@ export function AnimatedLoginForm({ className = "" }: AnimatedLoginFormProps) {
           </div>
         </div>
 
-        {/* Espacio reservado fijo para mensajes de estado (evita que los campos se muevan) */}
-        <div className="min-h-[52px] flex items-center">
-          {(!ocultarStateError && (state.error || urlErrorMessage)) ? (
-            <p aria-live="polite" className="w-full rounded-xl bg-rose-500/15 border border-rose-500/30 px-3 py-2 text-xs text-rose-300 leading-tight">
-              {state.error || urlErrorMessage}
-            </p>
-          ) : infoMessage ? (
-            <div className="w-full flex items-center gap-2 rounded-xl bg-indigo-500/10 border border-indigo-500/25 px-3 py-2 text-xs text-indigo-200">
-              <Sparkles className="size-3.5 text-indigo-400 shrink-0" />
-              <p className="leading-tight text-[11px]">{infoMessage}</p>
-            </div>
-          ) : null}
-        </div>
-
         {/* Botón Principal de Acceso en Indigo Institucional */}
         <div className="pt-2">
           <button
@@ -635,8 +706,26 @@ export function AnimatedLoginForm({ className = "" }: AnimatedLoginFormProps) {
             {isPending && <LoaderCircle aria-hidden="true" className="size-4 animate-spin text-white" />}
             {isPending ? "Verificando acceso..." : "Ingresar al aula virtual"}
           </button>
+
+          {/* Espacio fijo de la fila secundaria para que Usuario, Contraseña e Ingresar no se muevan entre estados */}
+          <div className="h-9 flex items-center justify-center mt-1.5">
+            {modoInvitado && (
+              <button
+                type="button"
+                onClick={() => {
+                  window.dispatchEvent(new CustomEvent("toggle-modo-invitado", { detail: { modo: "estudiante" } }));
+                }}
+                className="w-full text-center text-xs text-slate-400 hover:text-white transition flex items-center justify-center gap-1.5 cursor-pointer py-1"
+              >
+                <ArrowLeft className="size-3.5" />
+                <span>Volver al inicio de sesión</span>
+              </button>
+            )}
+          </div>
         </div>
       </form>
     </div>
+    {renderToast()}
+    </>
   );
 }

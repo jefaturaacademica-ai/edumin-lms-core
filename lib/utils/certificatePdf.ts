@@ -397,7 +397,7 @@ async function renderizarCertificadoAJpeg(data: CertificadoPdfData): Promise<{
   };
 
   const esDiploma = String(data.tipo).toUpperCase() === 'DIPLOMA';
-  const rawEstudiante = (data.estudiante || 'Quispe Ramos, Juan Carlos').trim();
+  const rawEstudiante = (data.estudiante || 'Mendoza Ramos, Juan Carlos').trim();
   cfg.estudiante = resolverEstiloEstudianteEfectivo(data.tipo, rawEstudiante, cfg.estudiante, orientacion);
   const nombreEstudiante = formatearNombreSegunEstilo(rawEstudiante, cfg.estudiante.formatoNombre);
 

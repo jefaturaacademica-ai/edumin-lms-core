@@ -225,9 +225,9 @@ export function capitalizarPalabras(texto: string): string {
 
 /**
  * Formatea el nombre del estudiante según el formato deseado en el certificado:
- * - 'apellidos-nombres': Quispe Ramos, Juan Carlos (Primera letra en mayúscula, resto en minúscula)
- * - 'nombres-apellidos': Juan Carlos Quispe Ramos (Primera letra en mayúscula, resto en minúscula)
- * - 'mayusculas': QUISPE RAMOS, JUAN CARLOS (Todo en mayúsculas)
+ * - 'apellidos-nombres': Mendoza Ramos, Juan Carlos (Primera letra en mayúscula, resto en minúscula)
+ * - 'nombres-apellidos': Juan Carlos Mendoza Ramos (Primera letra en mayúscula, resto en minúscula)
+ * - 'mayusculas': MENDOZA RAMOS, JUAN CARLOS (Todo en mayúsculas)
  */
 export function formatearNombreSegunEstilo(
   nombre: string,
@@ -880,7 +880,7 @@ export default function AvanzaCertificateRenderer({
   };
 
   // Formateo del nombre según preferencia (Apellidos, Nombres | Nombres y Apellidos | Mayúsculas)
-  const nombreRaw = (estudiante || 'Quispe Ramos, Juan Carlos').trim();
+  const nombreRaw = (estudiante || 'Mendoza Ramos, Juan Carlos').trim();
   cfg.estudiante = resolverEstiloEstudianteEfectivo(tipo, nombreRaw, cfg.estudiante, orientacion);
   const nombreEstudiante = formatearNombreSegunEstilo(nombreRaw, cfg.estudiante.formatoNombre);
 

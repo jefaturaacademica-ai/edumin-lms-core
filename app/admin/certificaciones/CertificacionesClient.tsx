@@ -318,7 +318,7 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
   const [archivoFondoPendiente, setArchivoFondoPendiente] = useState<File | null>(null);
 
   // Estados para simulación interactiva manual y en tiempo real sobre el lienzo
-  const [nombreSimuladoPrueba, setNombreSimuladoPrueba] = useState('Quispe Ramos, Juan Carlos');
+  const [nombreSimuladoPrueba, setNombreSimuladoPrueba] = useState('Mendoza Ramos, Juan Carlos');
   const [programaSimuladoPrueba, setProgramaSimuladoPrueba] = useState('');
   const [moduloSimuladoPrueba, setModuloSimuladoPrueba] = useState('Módulo 01: Legislación Minera y Marco Legal del Sector');
   const [estadoSnapshotInicial, setEstadoSnapshotInicial] = useState<string>('');
@@ -2163,7 +2163,7 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                         <AvanzaCertificateRenderer
                           tipo={modelo.tipo}
                           orientacion={modelo.orientacion || 'horizontal'}
-                          estudiante="Quispe Ramos, Juan Carlos"
+                          estudiante="Mendoza Ramos, Juan Carlos"
                           tipoDocumento="DNI"
                           numeroDocumento="12345678"
                           programa={
@@ -2963,10 +2963,10 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                                   onChange={(e) => actualizarPosicionElemento('estudiante', { formatoNombre: e.target.value as any })}
                                   className="w-full px-2.5 py-1.5 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg text-xs font-bold text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-indigo-600"
                                 >
-                                  <option value="apellidos-nombres">Apellidos, Nombres (Ej: Quispe Ramos, Juan Carlos)</option>
-                                  <option value="nombres-apellidos">Nombres y Apellidos (Ej: Juan Carlos Quispe Ramos)</option>
-                                  <option value="mayusculas">MAYÚSCULAS COMPLETAS (Ej: QUISPE RAMOS, JUAN CARLOS)</option>
-                                  <option value="nombres-apellidos-mayusculas">Nombres y apellidos en mayúsculas (Ej: JUAN CARLOS QUISPE RAMOS)</option>
+                                  <option value="apellidos-nombres">Apellidos, Nombres (Ej: Mendoza Ramos, Juan Carlos)</option>
+                                  <option value="nombres-apellidos">Nombres y Apellidos (Ej: Juan Carlos Mendoza Ramos)</option>
+                                  <option value="mayusculas">MAYÚSCULAS COMPLETAS (Ej: MENDOZA RAMOS, JUAN CARLOS)</option>
+                                  <option value="nombres-apellidos-mayusculas">Nombres y apellidos en mayúsculas (Ej: JUAN CARLOS MENDOZA RAMOS)</option>
                                 </select>
                               </div>
 
@@ -3497,7 +3497,7 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                           await descargarCertificadoA4Pdf({
                             tipo: editorTipo,
                             orientacion: editorOrientacion,
-                            estudiante: nombreSimuladoPrueba || 'Quispe Ramos, Juan Carlos',
+                            estudiante: nombreSimuladoPrueba || 'Mendoza Ramos, Juan Carlos',
                             tipoDocumento: 'DNI',
                             numeroDocumento: '12345678',
                             programa: programaParaPdf,
@@ -3558,7 +3558,7 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                           </button>
                           <button
                             type="button"
-                            onClick={() => setNombreSimuladoPrueba('Quispe Ramos, Juan Carlos')}
+                            onClick={() => setNombreSimuladoPrueba('Mendoza Ramos, Juan Carlos')}
                             className="px-1.5 py-0.5 rounded text-[9px] font-bold bg-slate-800 hover:bg-slate-700 text-slate-300 transition cursor-pointer"
                           >
                             Estándar
@@ -3824,7 +3824,7 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                             <AvanzaCertificateRenderer
                               tipo={editorTipo}
                               orientacion={editorOrientacion}
-                              estudiante={nombreSimuladoPrueba || 'Quispe Ramos, Juan Carlos'}
+                              estudiante={nombreSimuladoPrueba || 'Mendoza Ramos, Juan Carlos'}
                               tipoDocumento="DNI"
                               numeroDocumento="12345678"
                               programa={programaParaLienzo}
@@ -4345,7 +4345,7 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                     <AvanzaCertificateRenderer
                       tipo={modeloParaPrevisualizar.tipo}
                       orientacion={modeloParaPrevisualizar.orientacion || 'horizontal'}
-                      estudiante="Quispe Ramos, Juan Carlos"
+                      estudiante="Mendoza Ramos, Juan Carlos"
                       tipoDocumento="DNI"
                       numeroDocumento="12345678"
                       programa={programaSimuladoEnModal}
@@ -4381,7 +4381,7 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                       await descargarCertificadoA4Pdf({
                         tipo: modeloParaPrevisualizar.tipo,
                         orientacion: modeloParaPrevisualizar.orientacion || 'horizontal',
-                        estudiante: 'Quispe Ramos, Juan Carlos',
+                        estudiante: 'Mendoza Ramos, Juan Carlos',
                         tipoDocumento: 'DNI',
                         numeroDocumento: '12345678',
                         programa: programaSimuladoEnModal,
@@ -4524,7 +4524,7 @@ export default function CertificacionesAdminPage({ initialTab }: { initialTab?: 
                     <input
                       type="text"
                       required
-                      placeholder="Ej. QUISPE RAMOS, JUAN CARLOS"
+                      placeholder="Ej. MENDOZA RAMOS, JUAN CARLOS"
                       value={nombreManualInput}
                       onChange={(e) => setNombreManualInput(e.target.value)}
                       className="w-full px-3 py-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 rounded-xl font-bold uppercase text-slate-800 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-600 text-xs"

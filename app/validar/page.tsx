@@ -187,10 +187,6 @@ function ValidarCertificadoContent() {
               <span>Validar otro certificado</span>
             </button>
           </div>
-
-          <div className="pt-4 border-t border-white/5 text-[11px] text-slate-500 leading-relaxed">
-            © {new Date().getFullYear()} EDUMIN. Portal oficial de validación académica.
-          </div>
         </div>
       </aside>
 

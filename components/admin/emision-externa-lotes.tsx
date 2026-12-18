@@ -251,7 +251,7 @@ export default function EmisionExternaLotes({
     }
     headers.push('Nota');
 
-    const ejemplo: string[] = ['Quispe Ramos, Juan Carlos'];
+    const ejemplo: string[] = ['Mendoza Ramos, Juan Carlos'];
     if (pideDocumento) {
       if (mostrarTipoDoc) ejemplo.push('DNI');
       ejemplo.push('12345678');
@@ -775,7 +775,7 @@ export default function EmisionExternaLotes({
                     rows={6}
                     value={columnaNombres}
                     onChange={(e) => setColumnaNombres(e.target.value)}
-                    placeholder={'Quispe Ramos, Juan Carlos\nPérez Soto, Ana María'}
+                    placeholder={'Mendoza Ramos, Juan Carlos\nPérez Soto, Ana María'}
                     className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-emerald-600 resize-y"
                   />
                 </div>

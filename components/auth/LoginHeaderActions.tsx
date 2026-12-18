@@ -6,6 +6,7 @@ import { ShieldCheck, UserRound, GraduationCap } from 'lucide-react';
 
 export function LoginHeaderActions() {
   const [esModoInvitado, setEsModoInvitado] = useState(false);
+  const [esModoRecuperar, setEsModoRecuperar] = useState(false);
 
   useEffect(() => {
     const handleModo = (e: any) => {
@@ -13,8 +14,17 @@ export function LoginHeaderActions() {
         setEsModoInvitado(e.detail.activo);
       }
     };
+    const handleRecuperar = (e: any) => {
+      if (typeof e.detail?.activo === 'boolean') {
+        setEsModoRecuperar(e.detail.activo);
+      }
+    };
     window.addEventListener('modo-invitado-cambiado', handleModo);
-    return () => window.removeEventListener('modo-invitado-cambiado', handleModo);
+    window.addEventListener('modo-recuperar-cambiado', handleRecuperar);
+    return () => {
+      window.removeEventListener('modo-invitado-cambiado', handleModo);
+      window.removeEventListener('modo-recuperar-cambiado', handleRecuperar);
+    };
   }, []);
 
   const handleToggleInvitado = () => {
@@ -31,33 +41,35 @@ export function LoginHeaderActions() {
 
   return (
     <div className="absolute top-4 right-4 sm:top-6 sm:right-6 z-30 flex items-center gap-2 sm:gap-3">
-      {/* Botón Alternable: Iniciar sesión como invitado / Iniciar sesión como estudiante */}
-      <button
-        type="button"
-        onClick={handleToggleInvitado}
-        className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer shadow-md backdrop-blur-md ${
-          esModoInvitado
-            ? 'text-indigo-200 bg-indigo-950/80 hover:bg-indigo-900/90 border border-indigo-500/50 ring-2 ring-indigo-500/20'
-            : 'text-slate-300 hover:text-white bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80'
-        }`}
-        title={
-          esModoInvitado
-            ? 'Limpiar credenciales y volver al modo estudiante'
-            : 'Cargar credenciales de demostración de invitado'
-        }
-      >
-        {esModoInvitado ? (
-          <>
-            <GraduationCap className="w-3.5 h-3.5 text-indigo-400" />
-            <span>Iniciar sesión como estudiante</span>
-          </>
-        ) : (
-          <>
-            <UserRound className="w-3.5 h-3.5 text-indigo-400" />
-            <span>Iniciar sesión como invitado</span>
-          </>
-        )}
-      </button>
+      {/* Botón Alternable: oculto mientras se restablece la contraseña */}
+      {!esModoRecuperar && (
+        <button
+          type="button"
+          onClick={handleToggleInvitado}
+          className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer shadow-md backdrop-blur-md ${
+            esModoInvitado
+              ? 'text-indigo-200 bg-indigo-950/80 hover:bg-indigo-900/90 border border-indigo-500/50 ring-2 ring-indigo-500/20'
+              : 'text-slate-300 hover:text-white bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80'
+          }`}
+          title={
+            esModoInvitado
+              ? 'Limpiar credenciales y volver al modo estudiante'
+              : 'Cargar credenciales de demostración de invitado'
+          }
+        >
+          {esModoInvitado ? (
+            <>
+              <GraduationCap className="w-3.5 h-3.5 text-indigo-400" />
+              <span>Iniciar sesión como estudiante</span>
+            </>
+          ) : (
+            <>
+              <UserRound className="w-3.5 h-3.5 text-indigo-400" />
+              <span>Iniciar sesión como invitado</span>
+            </>
+          )}
+        </button>
+      )}
 
       {/* Botón ÚNICO Validar certificado (Abre en una nueva pestaña) */}
       <Link
