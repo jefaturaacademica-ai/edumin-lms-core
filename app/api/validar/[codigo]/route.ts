@@ -48,39 +48,24 @@ export async function GET(
         ? modelos.find((m: any) => String(m.id) === String(snap.modelo_id))
         : null;
 
-      const modeloMatch = modeloPorId || modelos.find((m: any) => {
-        const mTipo = String(m.tipo).toUpperCase();
-        const coincideTipo = mTipo === tipoBusqueda || (tipoNorm === 'TALLER' && mTipo === 'TALLER');
-        if (!coincideTipo || m.asignacionAlcance !== 'PRODUCTO_ESPECIFICO') return false;
-        if (m.recursoAsignadoNombre) {
-          const nomNorm = limpiar(m.recursoAsignadoNombre);
-          if (nomNorm && titProgNorm && (titProgNorm.includes(nomNorm) || nomNorm.includes(titProgNorm))) return true;
-        }
-        if (m.nombre) {
-          const modNomNorm = limpiar(m.nombre);
-          if (modNomNorm && titProgNorm && (titProgNorm.includes(modNomNorm) || modNomNorm.includes(titProgNorm))) return true;
-        }
-        return false;
-      }) || modelos.find((m: any) =>
-        String(m.tipo).toUpperCase() === tipoBusqueda && (m.asignacionAlcance === 'SUPERPLANTILLA_GLOBAL' || m.esPredeterminado)
-      );
-
-      if (modeloMatch) {
+      if (modeloPorId) {
         snap = {
-          modelo_id: modeloMatch.id,
-          nombrePlantilla: modeloMatch.nombre,
-          horas: snap.horas || certData.horas_lectivas || modeloMatch.horas,
-          ciudad: snap.ciudad || 'Arequipa',
-          orientacion: modeloMatch.orientacion || (tipoBusqueda === 'CURSO' ? 'vertical' : 'horizontal'),
-          imagenFondoUrl: modeloMatch.imagenFondoUrl,
-          disenoCoordenadas: modeloMatch.disenoCoordenadas,
-          incluyeQr: modeloMatch.incluyeQr !== false,
+          modelo_id: modeloPorId.id,
+          nombrePlantilla: modeloPorId.nombre,
+          horas: snap.horas || certData.horas_lectivas || modeloPorId.horas,
+          ciudad: snap.ciudad || undefined,
+          orientacion: modeloPorId.orientacion || snap.orientacion || (tipoBusqueda === 'CURSO' ? 'vertical' : 'horizontal'),
+          imagenFondoUrl: modeloPorId.imagenFondoUrl,
+          disenoCoordenadas: modeloPorId.disenoCoordenadas,
+          incluyeQr: modeloPorId.incluyeQr !== false,
           fechaEmision: snap.fechaEmision || certData.fecha_emision
         };
+      } else if (snap.modelo_id && (!snap.imagenFondoUrl || !snap.disenoCoordenadas)) {
+        throw new Error('La plantilla oficial asociada a este certificado no fue encontrada. Por favor, contacta con el equipo de soporte.');
       }
 
       if (!snap.imagenFondoUrl || !snap.disenoCoordenadas) {
-        throw new Error('La plantilla oficial del certificado no está configurada correctamente.');
+        throw new Error('No se encontró la configuración oficial de la plantilla de este certificado. Por favor, contacta con el equipo de soporte.');
       }
 
       return {
@@ -88,14 +73,14 @@ export async function GET(
         codigo: certData.codigo_verificacion,
         tipo: certData.tipo,
         estudiante: certData.estudiante_nombre,
-        dni: certData.numero_documento || certData.numero_documento,
-        numero_documento: certData.numero_documento || certData.numero_documento,
-        tipo_documento: certData.tipo_documento || 'DNI',
+        dni: certData.numero_documento || null,
+        numero_documento: certData.numero_documento || null,
+        tipo_documento: certData.tipo_documento || null,
         programa: certData.programa_titulo,
         modulo: certData.modulo_titulo,
-        horas: certData.horas_lectivas || snap.horas || '24 horas académicas',
-        nota: Number(certData.nota_final) || 18,
-        fecha: certData.fecha_emision ? String(certData.fecha_emision) : '2026-03-15',
+        horas: certData.horas_lectivas || snap.horas || '',
+        nota: certData.nota_final !== null && certData.nota_final !== undefined ? Number(certData.nota_final) : null,
+        fecha: certData.fecha_emision ? String(certData.fecha_emision) : '',
         habilitado: certData.estado_financiero_al_dia !== false,
         plantilla_snapshot: snap
       };
