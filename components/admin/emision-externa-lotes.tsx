@@ -50,6 +50,7 @@ interface FilaExterna {
   nombre: string;
   tipo_documento?: string;
   numero_documento?: string;
+  nota?: string;
   error?: string;
 }
 
@@ -125,6 +126,7 @@ export default function EmisionExternaLotes({
   const [columnaNombres, setColumnaNombres] = useState<string>('');
   const [columnaTipoDoc, setColumnaTipoDoc] = useState<string>('');
   const [columnaNumDoc, setColumnaNumDoc] = useState<string>('');
+  const [columnaNotas, setColumnaNotas] = useState<string>('');
   const [filas, setFilas] = useState<FilaExterna[]>([]);
   const [errorLocal, setErrorLocal] = useState<string | null>(null);
   const [emitiendo, setEmitiendo] = useState(false);
@@ -212,20 +214,25 @@ export default function EmisionExternaLotes({
       return lista.map((f) => {
         const nombre = String(f.nombre || '').trim();
         const numDoc = String(f.numero_documento || '').trim();
+        const notaStr = String(f.nota ?? '').trim();
+        const notaNum = notaStr === '' ? NaN : Number(notaStr.replace(',', '.'));
         if (!nombre) {
-          return { ...f, nombre, numero_documento: numDoc, error: 'Nombre obligatorio' };
+          return { ...f, nombre, numero_documento: numDoc, nota: notaStr, error: 'Nombre obligatorio' };
         }
         if (pideDocumento && !numDoc) {
-          return { ...f, nombre, numero_documento: numDoc, error: 'Falta número de documento' };
+          return { ...f, nombre, numero_documento: numDoc, nota: notaStr, error: 'Falta número de documento' };
+        }
+        if (Number.isNaN(notaNum) || notaNum < 0 || notaNum > 20) {
+          return { ...f, nombre, numero_documento: numDoc, nota: notaStr, error: 'Nota inválida (0 a 20)' };
         }
         if (numDoc) {
           const clave = numDoc.toUpperCase();
           if (docsVistos.has(clave)) {
-            return { ...f, nombre, numero_documento: numDoc, error: 'Documento duplicado en la lista' };
+            return { ...f, nombre, numero_documento: numDoc, nota: notaStr, error: 'Documento duplicado en la lista' };
           }
           docsVistos.add(clave);
         }
-        return { ...f, nombre, numero_documento: numDoc, error: undefined };
+        return { ...f, nombre, numero_documento: numDoc, nota: notaStr, error: undefined };
       });
     },
     [pideDocumento]
@@ -242,12 +249,14 @@ export default function EmisionExternaLotes({
       if (mostrarTipoDoc) headers.push('Tipo de documento');
       headers.push('Número de documento');
     }
+    headers.push('Nota');
 
     const ejemplo: string[] = ['Quispe Ramos, Juan Carlos'];
     if (pideDocumento) {
       if (mostrarTipoDoc) ejemplo.push('DNI');
       ejemplo.push('12345678');
     }
+    ejemplo.push('18');
 
     const ws = XLSX.utils.aoa_to_sheet([headers, ejemplo]);
     const wb = XLSX.utils.book_new();
@@ -266,7 +275,7 @@ export default function EmisionExternaLotes({
 
       const primera = noVacias[0].map((c) => normalizarCabecera(String(c ?? '')));
       const tieneCabecera = primera.some((c) =>
-        ['nombre', 'nombre completo', 'estudiante', 'alumno', 'apellidos y nombres', 'documento', 'numero de documento', 'nro documento', 'dni', 'tipo de documento', 'tipo documento'].includes(c)
+        ['nombre', 'nombre completo', 'estudiante', 'alumno', 'apellidos y nombres', 'documento', 'numero de documento', 'nro documento', 'dni', 'tipo de documento', 'tipo documento', 'nota', 'nota final', 'calificacion'].includes(c)
       );
 
       const dataRows = tieneCabecera ? noVacias.slice(1) : noVacias;
@@ -274,25 +283,34 @@ export default function EmisionExternaLotes({
       let idxNombre = 0;
       let idxTipoDoc = -1;
       let idxNumDoc = -1;
+      let idxNota = -1;
 
       if (tieneCabecera) {
         idxNombre = primera.findIndex((c) => c.includes('nombre') || c.includes('estudiante') || c.includes('alumno'));
         if (idxNombre === -1) idxNombre = 0;
         idxTipoDoc = primera.findIndex((c) => c.includes('tipo'));
         idxNumDoc = primera.findIndex((c) => c.includes('numero') || c.includes('nro') || c === 'dni' || (c.includes('documento') && !c.includes('tipo')));
+        idxNota = primera.findIndex((c) => c.includes('nota') || c.includes('calificacion'));
       } else if (pideDocumento) {
-        if (mostrarTipoDoc && noVacias[0].length >= 3) {
+        if (mostrarTipoDoc && noVacias[0].length >= 4) {
           idxTipoDoc = 1;
           idxNumDoc = 2;
+          idxNota = 3;
+        } else if (noVacias[0].length >= 3) {
+          idxNumDoc = 1;
+          idxNota = 2;
         } else if (noVacias[0].length >= 2) {
           idxNumDoc = 1;
         }
+      } else if (noVacias[0].length >= 2) {
+        idxNota = 1;
       }
 
       const parsed: FilaExterna[] = dataRows.map((cols) => {
         const nombre = String(cols[idxNombre] ?? '').trim();
         const numDoc = idxNumDoc >= 0 ? String(cols[idxNumDoc] ?? '').trim() : '';
         const rawTipo = idxTipoDoc >= 0 ? String(cols[idxTipoDoc] ?? '').trim() : '';
+        const nota = idxNota >= 0 ? String(cols[idxNota] ?? '').trim() : '';
         const tipoDoc = numDoc
           ? normalizarTipoDocumento(rawTipo || (numDoc.length === 8 && /^\d+$/.test(numDoc) ? 'DNI' : 'OTRO'))
           : (rawTipo ? normalizarTipoDocumento(rawTipo) : undefined);
@@ -301,6 +319,7 @@ export default function EmisionExternaLotes({
           nombre,
           tipo_documento: tipoDoc,
           numero_documento: numDoc,
+          nota,
         };
       });
 
@@ -330,6 +349,7 @@ export default function EmisionExternaLotes({
     const nombresArr = columnaNombres.split(/\r?\n/).map((l) => l.trim());
     const tiposArr = columnaTipoDoc.split(/\r?\n/).map((l) => l.trim());
     const numsArr = columnaNumDoc.split(/\r?\n/).map((l) => l.trim());
+    const notasArr = columnaNotas.split(/\r?\n/).map((l) => l.trim());
 
     // Limpiar líneas vacías solo al final de cada columna
     const recortarFinal = (arr: string[]) => {
@@ -341,8 +361,9 @@ export default function EmisionExternaLotes({
     const nClean = recortarFinal(nombresArr);
     const tClean = pideDocumento && mostrarTipoDoc ? recortarFinal(tiposArr) : [];
     const dClean = pideDocumento ? recortarFinal(numsArr) : [];
+    const gClean = recortarFinal(notasArr);
 
-    const maxLen = Math.max(nClean.length, tClean.length, dClean.length);
+    const maxLen = Math.max(nClean.length, tClean.length, dClean.length, gClean.length);
     if (maxLen === 0) {
       setFilas([]);
       return;
@@ -353,7 +374,8 @@ export default function EmisionExternaLotes({
       const nombre = nClean[i] || '';
       const numDoc = pideDocumento ? (dClean[i] || '') : '';
       const rawTipo = pideDocumento && mostrarTipoDoc ? (tClean[i] || '') : '';
-      if (!nombre && !numDoc && !rawTipo) continue;
+      const nota = gClean[i] || '';
+      if (!nombre && !numDoc && !rawTipo && !nota) continue;
 
       const tipoDoc = numDoc
         ? normalizarTipoDocumento(rawTipo || (numDoc.length === 8 && /^\d+$/.test(numDoc) ? 'DNI' : 'OTRO'))
@@ -363,6 +385,7 @@ export default function EmisionExternaLotes({
         nombre,
         tipo_documento: tipoDoc,
         numero_documento: numDoc,
+        nota,
       });
     }
 
@@ -404,6 +427,7 @@ export default function EmisionExternaLotes({
             nombre: f.nombre,
             tipo_documento: f.tipo_documento,
             numero_documento: f.numero_documento,
+            nota: Number(String(f.nota || '').replace(',', '.')),
           })),
         }),
       });
@@ -418,6 +442,7 @@ export default function EmisionExternaLotes({
       setColumnaNombres('');
       setColumnaTipoDoc('');
       setColumnaNumDoc('');
+      setColumnaNotas('');
       setLoteNombre('');
       await cargarLotes();
     } catch (err: any) {
@@ -664,6 +689,9 @@ export default function EmisionExternaLotes({
                 Número de documento
               </span>
             )}
+            <span className="px-2.5 py-1 rounded-lg bg-indigo-50 dark:bg-indigo-950/50 text-indigo-700 dark:text-indigo-300 font-bold">
+              Nota (0 a 20)
+            </span>
             <span className="px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-300 font-semibold">
               Código y QR automáticos
             </span>
@@ -728,10 +756,10 @@ export default function EmisionExternaLotes({
               <div
                 className={`grid grid-cols-1 gap-3 ${
                   pideDocumento && mostrarTipoDoc
-                    ? 'md:grid-cols-3'
+                    ? 'md:grid-cols-4'
                     : pideDocumento
-                    ? 'md:grid-cols-2'
-                    : 'md:grid-cols-1'
+                    ? 'md:grid-cols-3'
+                    : 'md:grid-cols-2'
                 }`}
               >
                 <div>
@@ -791,15 +819,34 @@ export default function EmisionExternaLotes({
                     />
                   </div>
                 )}
+
+                <div>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                      Nota (0 a 20)
+                    </label>
+                    <span className="text-[10px] font-semibold text-slate-400">
+                      {columnaNotas.split(/\r?\n/).filter((l) => l.trim() !== '').length} filas
+                    </span>
+                  </div>
+                  <textarea
+                    rows={6}
+                    value={columnaNotas}
+                    onChange={(e) => setColumnaNotas(e.target.value)}
+                    placeholder={'18\n16'}
+                    className="w-full px-3 py-2 bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl text-xs font-mono text-slate-800 dark:text-slate-200 focus:ring-2 focus:ring-emerald-600 resize-y"
+                  />
+                </div>
               </div>
               <div className="flex justify-end gap-2">
-                {(columnaNombres || columnaTipoDoc || columnaNumDoc) && (
+                {(columnaNombres || columnaTipoDoc || columnaNumDoc || columnaNotas) && (
                   <button
                     type="button"
                     onClick={() => {
                       setColumnaNombres('');
                       setColumnaTipoDoc('');
                       setColumnaNumDoc('');
+                      setColumnaNotas('');
                       setFilas([]);
                     }}
                     className="px-4 py-2 rounded-xl text-xs font-bold text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 transition cursor-pointer"
@@ -860,6 +907,7 @@ export default function EmisionExternaLotes({
                     <th className="px-3 py-2 font-bold">Nombre completo</th>
                     {pideDocumento && mostrarTipoDoc && <th className="px-3 py-2 font-bold">Tipo doc.</th>}
                     {pideDocumento && <th className="px-3 py-2 font-bold">Número de documento</th>}
+                    <th className="px-3 py-2 font-bold">Nota</th>
                     <th className="px-3 py-2 font-bold">Estado</th>
                   </tr>
                 </thead>
@@ -870,6 +918,7 @@ export default function EmisionExternaLotes({
                       <td className="px-3 py-2 font-semibold text-slate-800 dark:text-slate-200">{f.nombre || '—'}</td>
                       {pideDocumento && mostrarTipoDoc && <td className="px-3 py-2 text-slate-600 dark:text-slate-300">{f.tipo_documento || 'DNI'}</td>}
                       {pideDocumento && <td className="px-3 py-2 font-mono text-slate-700 dark:text-slate-300">{f.numero_documento || '—'}</td>}
+                      <td className="px-3 py-2 font-mono font-bold text-slate-700 dark:text-slate-300">{f.nota || '—'}</td>
                       <td className="px-3 py-2">
                         {f.error ? (
                           <span className="text-red-600 dark:text-red-400 font-bold">{f.error}</span>

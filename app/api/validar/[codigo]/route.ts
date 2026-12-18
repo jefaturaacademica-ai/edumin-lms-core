@@ -68,6 +68,17 @@ export async function GET(
         throw new Error('No se encontró la configuración oficial de la plantilla de este certificado. Por favor, contacta con el equipo de soporte.');
       }
 
+      const rawHoras = String(certData.horas_lectivas || snap.horas || '').trim();
+      const matchCreditosEnHoras = rawHoras.match(/\s+y\s+(\d+(?:[.,]\d+)?(?:\s+cr[eé]ditos?.*)?)$/i);
+      const horasLimpias = matchCreditosEnHoras
+        ? rawHoras.replace(/\s+y\s+\d+(?:[.,]\d+)?(?:\s+cr[eé]ditos?.*)?$/i, '').trim()
+        : rawHoras;
+      const creditosRaw = certData.creditos !== null && certData.creditos !== undefined && String(certData.creditos).trim() !== ''
+        ? certData.creditos
+        : (snap.creditos !== null && snap.creditos !== undefined && String(snap.creditos).trim() !== ''
+            ? snap.creditos
+            : (matchCreditosEnHoras ? matchCreditosEnHoras[1].trim() : null));
+
       return {
         id: certData.id,
         codigo: certData.codigo_verificacion,
@@ -78,7 +89,8 @@ export async function GET(
         tipo_documento: certData.tipo_documento || null,
         programa: certData.programa_titulo,
         modulo: certData.modulo_titulo,
-        horas: certData.horas_lectivas || snap.horas || '',
+        horas: horasLimpias,
+        creditos: creditosRaw,
         nota: certData.nota_final !== null && certData.nota_final !== undefined ? Number(certData.nota_final) : null,
         fecha: certData.fecha_emision ? String(certData.fecha_emision) : '',
         habilitado: certData.estado_financiero_al_dia !== false,

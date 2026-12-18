@@ -169,6 +169,15 @@ export async function POST(request: Request) {
         ? Number(creditosRaw)
         : null;
       const fechaFila = String(est.fecha_emision || fechaEmisionBase).trim();
+      const notaRaw = est.nota !== undefined && est.nota !== null && String(est.nota).trim() !== ''
+        ? Number(String(est.nota).replace(',', '.'))
+        : NaN;
+      if (Number.isNaN(notaRaw) || notaRaw < 0 || notaRaw > 20) {
+        return NextResponse.json(
+          { error: `La nota de "${nombreLimpio}" es obligatoria y debe ser un número entre 0 y 20.` },
+          { status: 400 }
+        );
+      }
       const codigoVerificacion = generarCodigoLoteUnico();
 
       const snapshot = {
@@ -199,7 +208,7 @@ export async function POST(request: Request) {
         modulo_titulo: modulo_titulo ? String(modulo_titulo).trim() : null,
         horas_lectivas: horasFila,
         creditos: creditosNum,
-        nota_final: est.nota !== undefined && est.nota !== null && !Number.isNaN(Number(est.nota)) ? Number(est.nota) : null,
+        nota_final: notaRaw,
         fecha_emision: fechaFila,
         estado_financiero_al_dia: true,
         plantilla_snapshot: snapshot,
